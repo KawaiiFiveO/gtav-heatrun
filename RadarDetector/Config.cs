@@ -22,7 +22,9 @@ namespace RadarDetector
         };
         const int ClassCount = 23;
 
-        public Keys MuteKey, HideKey, MarkKey, UnmarkKey;
+        public Keys MuteKey, HideKey, PowerKey, MarkKey, UnmarkKey;
+        /// <summary>Detector power at load; the Power key saves it.</summary>
+        public bool On;
         public DetectorMode Mode;
         public bool HidePoliceRealistic;
         public Anchor Anchor;
@@ -60,6 +62,8 @@ namespace RadarDetector
             {
                 MuteKey = GetKey(ini, "Mute", Keys.F6),
                 HideKey = GetKey(ini, "Hide", Keys.Shift | Keys.F6),
+                PowerKey = GetKey(ini, "Power", Keys.Control | Keys.F6),
+                On = ini.GetValue("Detector", "On", true),
                 MarkKey = GetKey(ini, "Mark", Keys.F5),
                 UnmarkKey = GetKey(ini, "Unmark", Keys.Shift | Keys.F5),
                 Mode = Enum.TryParse(ini.GetValue("Detector", "Mode", "Realistic").Trim(), true, out DetectorMode mode) ? mode : DetectorMode.Realistic,

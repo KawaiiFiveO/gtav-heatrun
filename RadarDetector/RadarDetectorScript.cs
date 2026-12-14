@@ -30,7 +30,8 @@ namespace RadarDetector
         readonly Traps traps;
         readonly MovingRadar moving = new MovingRadar();
         readonly Clocker clocker = new Clocker();
-        readonly string spotsPath;
+        readonly string spotsPath, iniPath;
+        bool powered;
         int lastId, nextRoad;
         bool onHighway;
         readonly AlertBeeper beeper = new AlertBeeper();
@@ -62,7 +63,9 @@ namespace RadarDetector
         {
             string dataDir = Path.Combine(BaseDirectory, "RadarDetector");
             logPath = Path.Combine(dataDir, "debug.csv");
-            config = Config.Load(Path.Combine(BaseDirectory, "RadarDetector.ini"));
+            iniPath = Path.Combine(BaseDirectory, "RadarDetector.ini");
+            config = Config.Load(iniPath);
+            powered = config.On;
             audio = new ScriptAudio(Path.Combine(dataDir, "sounds"));
             SoundClip k = audio.Load("k"), ka = audio.Load("ka");
             kLength = k != null ? k.Frames / (float)ScriptAudio.Rate : kLength;
@@ -99,6 +102,10 @@ namespace RadarDetector
             {
                 hidden = !hidden;
             }
+            else if (config.PowerKey != Keys.None && e.KeyData == config.PowerKey)
+            {
+                TogglePower();
+            }
             else if (config.DebugMarkSpots && config.MarkKey != Keys.None && e.KeyData == config.MarkKey)
             {
                 MarkSpot();
@@ -124,14 +131,14 @@ namespace RadarDetector
             searching = wanted > 0 && GameApi.PoliceSearching();
             bool spotted = allBogeys && wasSearching && !searching;
             allBogeysTime = allBogeys ? allBogeysTime + dt : 0f;
-            SetPoliceShown(!(wanted > 0 && (allBogeys || config.HidePoliceRealistic)));
+            SetPoliceShown(!(powered && wanted > 0 && (allBogeys || config.HidePoliceRealistic)));
             Prune(now);
 
             Ped ped = Game.Player.Character;
             Vehicle car = ped.CurrentVehicle;
             car = car != null && car.Exists() ? car : null;
             UpdateWorld(now, dt, ped, car, wanted);
-            bool on = car != null && HasDetector(car);
+            bool on = powered && car != null && HasDetector(car);
             if (on && (!detectorOn || car.Handle != vehicle))
             {
                 sweepTime = 0f;
@@ -195,6 +202,25 @@ namespace RadarDetector
         }
 
         int NextId() => ++lastId;
+
+        /// <summary>Saves power to the INI; with no detector in the car to show it, a notification does.</summary>
+        void TogglePower()
+        {
+            powered = !powered;
+            try
+            {
+                IniEdit.Save(iniPath, "Detector", "On", powered ? "true" : "false");
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                GameApi.Notify("~b~Radar Detector~w~: power not saved to the INI.");
+            }
+            Vehicle car = Game.Player.Character.CurrentVehicle;
+            if (car == null || !car.Exists() || !HasDetector(car))
+            {
+                GameApi.Notify(powered ? "~b~Radar Detector~w~: on." : "~b~Radar Detector~w~: off.");
+            }
+        }
 
         /// <summary>
         /// Speed traps, moving radar, and clocking, in any car: the detector only hears them. Encounters, a trap or moving

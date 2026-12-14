@@ -51,6 +51,10 @@ namespace RadarDetector.Tests
                     Assert.Equal(empty.TwoAntennaChance, read.TwoAntennaChance);
                     Assert.Equal(empty.ClassChance, read.ClassChance);
                     Assert.Equal(empty.LiveSpeed, read.LiveSpeed);
+                    Assert.True(read.On);
+                    Assert.Equal(empty.On, read.On);
+                    Assert.Equal(Keys.Control | Keys.F6, read.PowerKey);
+                    Assert.Equal(empty.PowerKey, read.PowerKey);
                     Assert.Equal(SpeedUnit.Mph, empty.Unit);
                     Assert.Equal(empty.Unit, read.Unit);
                     Assert.Equal(0.8f, read.Volume);
@@ -67,9 +71,10 @@ namespace RadarDetector.Tests
             {
                 using (var dir = new TempDir())
                 {
-                    File.WriteAllText(dir.File("a.ini"), "[Detector]\nMode = arcade\nSensitivity = 200\n[Display]\nScale = 1.5\nAnchor = BottomRight\nLiveSpeed = true\nSpeedUnit = KPH\n[Sound]\nVolume = 3\n[Chance]\nSuper = 150\n[Keys]\nMute = None\n");
+                    File.WriteAllText(dir.File("a.ini"), "[Detector]\nOn = false\nMode = arcade\nSensitivity = 200\n[Display]\nScale = 1.5\nAnchor = BottomRight\nLiveSpeed = true\nSpeedUnit = KPH\n[Sound]\nVolume = 3\n[Chance]\nSuper = 150\n[Keys]\nMute = None\n");
                     Config c = Config.Load(dir.File("a.ini"));
                     Assert.Equal(DetectorMode.Arcade, c.Mode);
+                    Assert.False(c.On);
                     Assert.Equal(20f * (float)System.Math.Log10(2), c.SensitivityDb, 3);
                     Assert.Equal(1.5f, c.Scale);
                     Assert.Equal(Anchor.BottomRight, c.Anchor);
