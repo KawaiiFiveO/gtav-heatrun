@@ -1,16 +1,12 @@
-"""Draws the detector display's textures for radardetector.ytd, and the C# constants that place them.
+"""Draws the display's textures for radardetector.ytd, and the C# constants that place them.
 
 usage: build_display_textures.py <out_dir> [--cs <cs_file>] [--screen <screenshot>] [--fonts]
 
-Writes body and lit to out_dir as uncompressed DDS files. body holds the display with every light off, and below it
-the clocked speed readout; lit is an atlas of each light on, with its glow. Also writes preview.png: the display put
-together in several states, and with a 16:9 screenshot, preview_screen.png: the clocked state at the top left of that
-screen. With cs_file, also writes the C# constants. With --fonts, also writes preview_fonts.png: one state drawn with
-each pair of fonts in FONT_PAIRS that is installed.
+Writes to out_dir body.dds, the display with lights off and the speed readout below it; lit.dds, each light on; and
+preview.png. --screen adds preview_screen.png on a 16:9 screenshot, --cs writes the C# constants, and --fonts adds
+preview_fonts.png, one state in each pair of FONT_PAIRS.
 
-Layout is in texels of body, BODY_W × BODY_H; the readout is drawn where it sits in body, below the display. The
-display is DISPLAY_W pixels wide on a 720-high screen at scale 1. Needs Pillow and NumPy, DIN Next W1G Medium Italic and
-Gill Sans Bold Italic installed, and Arial for the preview titles.
+Layout is in texels of body. Needs Pillow, NumPy, DIN Next W1G Medium Italic, and Gill Sans Bold Italic.
 """
 import argparse
 import os
@@ -64,7 +60,7 @@ UNLIT = 0.16
 LABEL = (236, 236, 236)
 SMALL_LABEL = (190, 190, 194)
 
-# Matte black plastic, lit from above: face color, edge falloff, and the bevel's top and bottom colors.
+# Case: face color, edge falloff, and bevel colors, top and bottom.
 FACE = (20, 20, 22)
 VIGNETTE = 0.3
 BEVEL_TOP, BEVEL_BOTTOM, BEVEL_W = (92, 92, 98), (6, 6, 7), 3
@@ -94,15 +90,14 @@ STRENGTH_COLORS = [GREEN, GREEN, YELLOW, YELLOW, YELLOW, RED, RED, RED]
 ARROW_CX, ARROW_HALF = 888, 90
 ARROW_FRONT, ARROW_SIDE, ARROW_REAR = (36, 138), 194, (250, 352)  # front and rear: top and bottom y; side: center y
 
-# Clocked speed readout below the display: body, window, and three digits, each box x, y, width, height.
+# Speed readout below the display: case, window, and each digit's box.
 READOUT = (6, DISPLAY_H + 8, 256, BODY_H - 6)
 READOUT_RADIUS = 14
 READOUT_WINDOW = (16, DISPLAY_H + 18, 246, BODY_H - 16)
 SPEED_DIGITS = [(56 + i * 56, DISPLAY_H + 28, 34, 56) for i in range(3)]
 SPEED_T, SPEED_GAP = 8, 2
 
-# Count digit: seven segments, a to g, and two diagonals right of center: h up to the top right, i down to the bottom
-# right. Speed digits have a to g only.
+# Segments a to g; the count digit adds diagonals h, up right, and i, down right.
 SEGMENTS = "abcdefghi"
 SPEED_SEGMENTS = "abcdefg"
 GLYPHS = {
@@ -141,8 +136,7 @@ def rounded(box, radius, inset=0):
 
 
 def text_mask(text, spec, cap, x, y, anchor, max_width=None):
-    """Text in font spec with its cap height cap, anchored at x, y with a Pillow anchor such as "ls" or "rs"; smaller
-    if wider than max_width."""
+    """Text in font spec at cap height cap, at x, y by a Pillow anchor; shrunk to fit max_width."""
     path, oblique = spec
     f = font(path, cap * SS)
     if max_width:
@@ -153,7 +147,7 @@ def text_mask(text, spec, cap, x, y, anchor, max_width=None):
     def draw(d, s):
         d.text((x * s, y * s), text, font=f, fill=255, anchor=anchor)
         if oblique:
-            # Slant about the anchor's baseline: each row moves right by oblique times its height above it.
+            # Slant about the baseline.
             img = d._image
             sheared = img.transform(img.size, Image.AFFINE, (1, oblique, -oblique * y * s, 0, 1, 0), Image.BICUBIC)
             img.paste(sheared)
@@ -209,7 +203,7 @@ def segment_points(name, box, t, g):
         return [(x, a), (x + t / 2, a + t / 2), (x + t / 2, b - t / 2), (x, b), (x - t / 2, b - t / 2), (x - t / 2, a + t / 2)]
 
     def dseg(p0, p1, width):
-        """Bar from p0 to p1 with pointed tips, as the other segments have."""
+        """Bar from p0 to p1 with pointed tips."""
         dx, dy = p1[0] - p0[0], p1[1] - p0[1]
         n = np.hypot(dx, dy)
         ux, uy = dx / n * width / 2, dy / n * width / 2
@@ -252,7 +246,7 @@ def arrow_points(name):
 
 
 def lights():
-    """Each light: name, coverage mask, lit color, and shading, a function of x and y grids, or None."""
+    """Each light: name, mask, lit color, and shading function or None."""
     out = []
     for seg in SEGMENTS:
         out.append((f"seg_{seg}", mask(poly(segment_points(seg, DIGIT, SEG_T, SEG_GAP))), RED, None))
@@ -304,7 +298,7 @@ def within(a, b):
 
 
 def lens(canvas, cx, cy, r, lit):
-    """Glass lens over a round light: dark rim, sharp highlight up and left, and a faint reflection low and right."""
+    """Glass lens: dark rim, highlight up left, and faint reflection low right."""
     disc = mask(circle(cx, cy, r))
     rim = minus(disc, mask(circle(cx, cy, r * 0.84))).filter(ImageFilter.GaussianBlur(r * 0.05))
     paint(canvas, within(rim, disc), (0, 0, 0), LENS_RIM[lit])
@@ -322,7 +316,7 @@ def shaded(color, shade, k=1.0):
 
 
 def wave_mask(kind, y):
-    """Band symbol right of its light: a line for Laser, a tight wave for Ka, a wider one for K."""
+    """Band symbol: a line for Laser, a tight wave for Ka, a wider one for K."""
     a, b = WAVE_X
 
     def draw(d, s):
@@ -336,7 +330,7 @@ def wave_mask(kind, y):
 
 
 def housing(canvas, box, radius, window, window_radius):
-    """Matte black case with a top-lit bevel, and a deep black window with a thin rim and faint glass sheen."""
+    """Matte case with a top-lit bevel, and a black window with rim and sheen."""
     x0, y0, x1, y1 = box
     outer = rounded(box, radius)
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
@@ -347,11 +341,11 @@ def housing(canvas, box, radius, window, window_radius):
     wx0, wy0, wx1, wy1 = window
     win = rounded(window, window_radius)
     paint_array(canvas, win, solid(WINDOW_FACE))
-    # Inner shadow along the window's top edge, where the case overhangs it.
+    # Shadow under the window's top edge.
     shadow = minus(win, rounded(window, window_radius, 6).filter(ImageFilter.GaussianBlur(5)))
     paint(canvas, shadow, (0, 0, 0), 0.8)
     paint_array(canvas, minus(win, rounded(window, window_radius, 2)), vertical(WINDOW_RIM, (20, 20, 22), wy0, wy1))
-    # Sheen: a soft diagonal band across the glass.
+    # Sheen: a soft diagonal band.
     band = np.clip(1 - np.abs((GRID_X - wx0) * 0.35 + (GRID_Y - wy0) - (wy1 - wy0) * 0.35) / ((wy1 - wy0) * 0.3), 0, 1)
     sheen = Image.fromarray((np.asarray(win, np.float32) * band).astype(np.uint8))
     paint(canvas, sheen, (255, 255, 255), SHEEN_ALPHA)
@@ -361,7 +355,7 @@ def body(light_list):
     canvas = Image.new("RGBA", (BODY_W, BODY_H), (0, 0, 0, 0))
     housing(canvas, BODY, BODY_RADIUS, WINDOW, 16)
 
-    # Knob: knurled matte ring around a dome, in a thin bezel, with its label above.
+    # Knob, with its label above.
     kx, ky, kr = KNOB
     paint(canvas, mask(circle(kx, ky, kr + 3)), (52, 52, 56))
     paint(canvas, mask(circle(kx, ky, kr)), (17, 17, 19))
@@ -372,7 +366,7 @@ def body(light_list):
     paint_array(canvas, mask(circle(kx, ky, kr - 14)), shaded((44, 44, 48), dome(kx, ky, kr - 14), 0.8))
     paint(canvas, text_mask("Mute/Mode", LABEL_FONT, 16, kx, MUTE_LABEL_Y, "ms"), SMALL_LABEL)
 
-    # Name plate: light grey label with the model name in italics.
+    # Name plate.
     px0, py0, px1, py1 = PLATE
     plate = mask(lambda d, s: d.polygon([((px0 + 12) * s, py0 * s), (px1 * s, py0 * s), ((px1 - 12) * s, py1 * s), (px0 * s, py1 * s)], fill=255))
     paint_array(canvas, plate, vertical((216, 216, 220), (196, 196, 200), py0, py1))
@@ -399,7 +393,7 @@ def body(light_list):
 
 
 def lit_sprite(m, color, shade, hot, lens_at=None):
-    """Light on: its core, hot of the way to white at the center, over a blurred glow; full body size."""
+    """Light on: core, whiter at the center by hot, over a glow; body size."""
     canvas = Image.new("RGBA", (BODY_W, BODY_H), (0, 0, 0, 0))
     glow = m.filter(ImageFilter.GaussianBlur(GLOW_SIGMA))
     paint(canvas, glow, color, GLOW_ALPHA)
@@ -413,7 +407,7 @@ def lit_sprite(m, color, shade, hot, lens_at=None):
 
 
 def atlas(light_list):
-    """Packs each lit light, cropped with room for its glow, into rows; returns the atlas and each light's rects."""
+    """Packs each lit light with room for its glow; returns the atlas and each light's rects."""
     sprites = []
     for name, m, color, shade in light_list:
         l, t, r, b = m.getbbox()
@@ -452,7 +446,7 @@ def digit(text):
 
 
 def speed(value):
-    """Lights for the readout: up to three digits, right-aligned, with no leading zeros."""
+    """Readout lights: up to three digits, right-aligned."""
     text = str(value)[-3:].rjust(3)
     return [f"speed{d + 1}_{s}" for d, c in enumerate(text) if c != " " for s in GLYPHS[c]]
 
@@ -482,7 +476,7 @@ def preview(body_img, lit, rects, path):
 
 
 def preview_fonts(path):
-    """State 2 drawn with each installed pair in FONT_PAIRS."""
+    """State 2 in each installed pair of FONT_PAIRS."""
     global PLATE_FONT, LABEL_FONT
     saved = PLATE_FONT, LABEL_FONT
     pairs = [p for p in FONT_PAIRS if all(os.path.exists(os.path.join(FONTS, spec[0])) for spec in p[1:])]
@@ -535,17 +529,17 @@ def write_cs(path, rects, lit_size):
         "",
         "namespace RadarDetector",
         "{",
-        "    /// <summary>",
-        "    /// Textures in radardetector.ytd, and where each part sits, in pixels at scale 1 from the display's top left. body",
-        "    /// holds the display, its top DisplayV of V, and below it the readout.",
-        "    /// </summary>",
+        "    /// <summary>Textures in radardetector.ytd, and where each part sits, pixels at scale 1 from the display's top left.</summary>",
         "    static class DisplayTextures",
         "    {",
         '        public const string Dict = "radardetector", Body = "body", Lit = "lit";',
-        f"        public const float Width = {DISPLAY_W}f, Height = {DISPLAY_H * k:.3f}f, DisplayV = {DISPLAY_H / BODY_H:.6f}f;",
+        f"        public const float Width = {DISPLAY_W}f, Height = {DISPLAY_H * k:.3f}f;",
         f"        public const float BodyHeight = {BODY_H * k:.3f}f;",
         "",
-        "        /// <summary>Readout's case in body, x, y, width, and height.</summary>",
+        "        /// <summary>Display's share of body, from its top; the readout is below it.</summary>",
+        "        public const float DisplayV = " + f"{DISPLAY_H / BODY_H:.6f}f;",
+        "",
+        "        /// <summary>Readout's case: x, y, width, and height.</summary>",
         f"        public static readonly float[] Readout = {{ {rx0 * k:.3f}f, {ry0 * k:.3f}f, {(rx1 - rx0) * k:.3f}f, {(ry1 - ry0) * k:.3f}f }};",
         "",
         "        /// <summary>Segments for each glyph: a to g, and on the count digit, diagonals h and i.</summary>",

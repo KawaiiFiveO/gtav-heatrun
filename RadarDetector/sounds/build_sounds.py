@@ -1,15 +1,9 @@
-"""Writes the detector's sound files, synthesized from measurements of reference recordings.
+"""Writes the detector's sounds, synthesized from measurements of reference recordings.
 
 usage: build_sounds.py [--demo <wav>]
 
-Writes 48 kHz, 16-bit stereo WAV files next to this script: k.wav, the single beep for K alerts; ka.wav, the doubled
-beep for Ka alerts; power_on.wav, the single beep twice; and laser.wav, one loopable cycle of the Laser alert's two
-tones. With --demo, also writes a demo of each sound as the mod plays it: K and Ka repeating faster as strength
-rises, the power-on sweep, and the Laser alert at full volume, then quieter. Needs NumPy.
-
-Measurements, from the plan: the K and Ka tone is a 183.5 Hz buzz, strongest at harmonics 15 and 16; the doubled
-beep is two 52 ms pulses with 22 ms between. Laser alternates two tones with no gap: 1210 Hz for about 170 ms, then
-1008 Hz for about 130 ms, each with its own harmonic levels.
+Writes k.wav, ka.wav, power_on.wav, and laser.wav, one loopable cycle, next to this script, 48 kHz 16-bit stereo.
+With --demo, also writes each sound as the mod plays it. Needs NumPy.
 """
 import argparse
 import wave
@@ -19,14 +13,15 @@ import numpy as np
 
 RATE = 48000
 HERE = Path(__file__).resolve().parent
-PEAK = 0.8  # each file's peak, full scale 1
+PEAK = 0.8  # full scale is 1
 
+# Fundamental, Hz, and level of each harmonic, dB from the strongest.
 BUZZ = 183.5
-# Harmonic number and level in dB, relative to the strongest.
 BUZZ_HARMONICS = {11: -12.0, 12: -11.4, 13: -11.4, 14: -12.9, 15: -1.2, 16: 0.0, 17: -12.6, 18: -28.0, 22: -28.0}
+# Seconds.
 PULSE, PULSE_GAP = 0.052, 0.022
-EDGE = 0.002  # raised-cosine attack and release of each pulse, s
-POWER_ON_GAP = 0.3  # between the power-on sweep's two beeps, s
+EDGE = 0.002
+POWER_ON_GAP = 0.3
 
 LASER_A, LASER_B = 1210.0, 1008.0
 LASER_A_HARMONICS = {1: -10.3, 2: 0.0, 3: -9.3, 4: -12.8, 5: -30.6, 6: -28.5}
@@ -36,7 +31,7 @@ LASER_EDGE = 0.0015
 
 
 def tone(f0, harmonics, seconds):
-    """Sum of sine harmonics of f0, all starting at phase 0, which gives the buzz its pulse at f0."""
+    """Harmonics of f0 at phase 0; together they pulse at f0."""
     t = np.arange(round(seconds * RATE)) / RATE
     out = np.zeros_like(t)
     for n, db in harmonics.items():
@@ -45,7 +40,7 @@ def tone(f0, harmonics, seconds):
 
 
 def edges(x, seconds):
-    """Raised-cosine fade in and out over seconds at each end."""
+    """Raised-cosine fade over seconds at each end."""
     n = round(seconds * RATE)
     ramp = 0.5 - 0.5 * np.cos(np.pi * np.arange(n) / n)
     x = x.copy()
@@ -75,7 +70,7 @@ def power_on():
 
 
 def laser():
-    """One cycle: each tone a whole number of its periods, so the cycle loops with no click."""
+    """One cycle; each tone runs whole periods, so it loops with no click."""
     a_periods = round(LASER_A_TIME * LASER_A)
     b_periods = round(LASER_B_TIME * LASER_B)
     a = edges(tone(LASER_A, LASER_A_HARMONICS, a_periods / LASER_A), LASER_EDGE)
@@ -97,11 +92,11 @@ def save(path, mono):
 
 
 def demo(sounds):
-    """K, then Ka, from 1 to 8 strength segments, two beeps each; power-on; and 4 s of Laser, quieter after 2 s."""
+    """K and Ka at 1 to 8 segments, power-on, and Laser, quieter after 2 s."""
     parts = []
     for name in ("k", "ka"):
         for segment in range(1, 9):
-            # Beep interval from 2 s at 1 segment to 0.2 s at 8, even steps in log time.
+            # 2 s at 1 segment to 0.2 s at 8, in even steps of log time.
             interval = 2.0 * (0.2 / 2.0) ** ((segment - 1) / 7)
             beep = sounds[name]
             for _ in range(2):
@@ -120,7 +115,7 @@ def main():
     parser.add_argument("--demo")
     args = parser.parse_args()
     sounds = {"k": single(), "ka": doubled(), "power_on": power_on(), "laser": laser()}
-    # One gain for K, Ka, and power-on, which share a tone; Laser on its own.
+    # K, Ka, and power-on share a gain.
     buzz_gain = PEAK / max(np.max(np.abs(sounds[n])) for n in ("k", "ka", "power_on"))
     for name in ("k", "ka", "power_on"):
         sounds[name] = sounds[name] * buzz_gain
