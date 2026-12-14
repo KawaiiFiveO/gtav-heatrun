@@ -34,7 +34,7 @@ namespace RadarDetector
             public Spot Spot;
             public int Index;
             public Source Source;
-            public bool Active, Desired, Adversarial, InstantOn, Receding, TwoAntennas;
+            public bool Active, Desired, Adversarial, InstantOn, Receding, TwoAntennas, NoRoom;
             public Ped Cop;
             public Blip Blip;
             public int BurstUntil, NextBurstCheck, ResolveStart = -1;
@@ -47,6 +47,9 @@ namespace RadarDetector
 
         /// <summary>Debug: a CSV line for each spot, with how its beams were chosen; filled as they're set.</summary>
         public readonly List<string> SpotReport = new List<string>();
+        /// <summary>Debug: a CSV line for each activation, spawn, and removal, with the reason and distance.</summary>
+        public readonly List<string> Events = new List<string>();
+        int now;
 
         public Traps(List<Spot> spots, Func<int> nextId, Config config)
         {
@@ -89,6 +92,7 @@ namespace RadarDetector
         /// <summary>encounter: a trap or moving radar reached 3 segments; travel is the player's direction of travel.</summary>
         public void Update(int now, float dt, Vector3 player, Vector3 travel, bool onHighway, bool encounter, Config config)
         {
+            this.now = now;
             if (encounter)
             {
                 adversary.Encounter();
@@ -111,15 +115,23 @@ namespace RadarDetector
             foreach (Trap t in traps)
             {
                 float distance = t.Spot.Position.DistanceTo(player);
+                if (t.Source.Vehicle != null && !t.Source.Vehicle.Exists())
+                {
+                    Note(t, "car gone", distance);
+                    t.Source.Vehicle = null;
+                    t.Cop = null;
+                }
                 if (t.Active != t.Desired && (distance > RemoveDistance || config.DebugSpotsTransmit))
                 {
                     if (t.Desired)
                     {
                         Activate(t, config);
+                        Note(t, "activate", distance);
                     }
                     else
                     {
-                        Deactivate(t);
+                        Note(t, "deactivate", distance);
+                        Deactivate(t, distance);
                     }
                 }
                 ShowBlip(t, config);
@@ -135,11 +147,11 @@ namespace RadarDetector
                 {
                     if (t.Source.Vehicle == null && distance <= SpawnDistance)
                     {
-                        Spawn(t);
+                        Spawn(t, distance);
                     }
                     else if (t.Source.Vehicle != null && distance > RemoveDistance)
                     {
-                        Despawn(t);
+                        Despawn(t, "out of range", distance);
                     }
                 }
                 if (t.InstantOn && t.Source.Beams != null && now >= t.NextBurstCheck && distance <= config.TrapRange)
@@ -202,7 +214,7 @@ namespace RadarDetector
         {
             foreach (Trap t in traps)
             {
-                Despawn(t);
+                Despawn(t, "script stop", -1f);
                 t.Blip?.Delete();
                 t.Blip = null;
             }
@@ -249,11 +261,19 @@ namespace RadarDetector
             t.Source.Filter.Reset();
         }
 
-        static void Deactivate(Trap t)
+        void Deactivate(Trap t, float distance)
         {
             t.Active = false;
             t.Adversarial = false;
-            Despawn(t);
+            Despawn(t, "deactivated", distance);
+        }
+
+        /// <summary>Debug: an event for the trap: time, spot, event, distance, and its state after.</summary>
+        void Note(Trap t, string what, float distance)
+        {
+            Events.Add(string.Format(CultureInfo.InvariantCulture, "{0:0.00},{1},{2},{3:0},{4},{5},{6},{7},{8}",
+                now / 1000.0, t.Index, what, distance, t.Active, t.Desired, t.Adversarial, t.Source.Clocked,
+                t.Source.Vehicle != null && t.Source.Vehicle.Exists()));
         }
 
         /// <summary>
@@ -319,7 +339,7 @@ namespace RadarDetector
         }
 
         /// <summary>Requests the car's and officer's models, and spawns them on a later frame once both are loaded.</summary>
-        static void Spawn(Trap t)
+        void Spawn(Trap t, float distance)
         {
             bool county = t.Spot.Position.Y > CountyLine;
             string[] cars = county ? CountyCars : CityCars;
@@ -333,18 +353,26 @@ namespace RadarDetector
             Vehicle car = GameApi.CreateVehicle(carModel, t.Spot.Position, t.Spot.Heading);
             if (car == null)
             {
+                if (!t.NoRoom)
+                {
+                    t.NoRoom = true;
+                    Note(t, "no room for car", distance);
+                }
                 return;
             }
+            t.NoRoom = false;
             t.Source.Vehicle = car;
             t.Cop = GameApi.CreateCop(car, copModel);
+            Note(t, "spawn", distance);
         }
 
         /// <summary>A trap whose officer clocked the player is left to the game, which may be chasing; others are deleted.</summary>
-        static void Despawn(Trap t)
+        void Despawn(Trap t, string why, float distance)
         {
             Vehicle car = t.Source.Vehicle;
             if (car != null && car.Exists())
             {
+                Note(t, (t.Source.Clocked ? "release: " : "remove: ") + why, distance);
                 if (t.Source.Clocked)
                 {
                     GameApi.Release(t.Cop);

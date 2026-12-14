@@ -49,7 +49,7 @@ namespace RadarDetector
         StreamWriter debugLog;
         readonly string logPath;
         bool detectorOn, missingReported, hidden, searching;
-        int spotsReported;
+        int spotsReported, eventsWritten;
         /// <summary>Null until the mod sets it.</summary>
         bool? policeShown;
         float time, wantedTime, allBogeysTime, laserTime, sweepTime = -1f;
@@ -219,6 +219,16 @@ namespace RadarDetector
             if (config.DebugSpotsTransmit || config.DebugTrapBlips)
             {
                 traps.DrawDebug(ped.Position);
+            }
+            if (config.DebugLog && traps.Events.Count > eventsWritten)
+            {
+                string path = Path.Combine(Path.GetDirectoryName(logPath), "traps_debug.csv");
+                if (!File.Exists(path))
+                {
+                    File.WriteAllText(path, "time,spot,event,distance,active,desired,adversarial,clocked,car\n");
+                }
+                File.AppendAllText(path, string.Join("\n", traps.Events.Skip(eventsWritten)) + "\n");
+                eventsWritten = traps.Events.Count;
             }
             moving.Update(now, dt, ped.Position, Math.Max(config.MovingChance, traps.AdversaryChance(config)), NextId, config);
             transmitting.Clear();
