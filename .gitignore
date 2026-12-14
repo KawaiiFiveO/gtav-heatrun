@@ -1,0 +1,18 @@
+# Per-machine game paths (see GameDir.props.example)
+GameDir.props
+
+# Build output
+bin/
+obj/
+dist/
+
+# refs
+CLAUDE.md
+.claude/
+references/
+
+# Python bytecode
+__pycache__/
+
+# Display textures drawn by build_display_textures.py; packed into radardetector.ytd
+RadarDetector/display/textures/

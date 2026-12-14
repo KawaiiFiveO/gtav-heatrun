@@ -1,0 +1,5 @@
+<Project>
+  <!-- Imported by every project under this folder. The game path is set in GameDir.props, which is not committed;
+       create it from GameDir.props.example. -->
+  <Import Project="$(MSBuildThisFileDirectory)GameDir.props" Condition="Exists('$(MSBuildThisFileDirectory)GameDir.props')" />
+</Project>
