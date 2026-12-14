@@ -59,5 +59,10 @@ namespace RadarDetector
             live = value;
             liveLeft = LiveTime;
         }
+
+        public void Clear()
+        {
+            lockedLeft = liveLeft = 0f;
+        }
     }
 }

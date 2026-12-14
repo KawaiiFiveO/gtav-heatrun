@@ -209,12 +209,16 @@ namespace RadarDetector
             }
         }
 
-        /// <summary>Removes the traps' cars and blips, when the script stops.</summary>
-        public void Clear()
+        /// <summary>
+        /// Deactivates every trap, removing its car and blip, when the script stops or the mod powers off. A trap activates
+        /// again once the player is RemoveDistance away, out of sight.
+        /// </summary>
+        public void Clear(string why)
         {
             foreach (Trap t in traps)
             {
-                Despawn(t, "script stop", -1f);
+                t.Active = t.Adversarial = false;
+                Despawn(t, why, -1f);
                 t.Blip?.Delete();
                 t.Blip = null;
             }

@@ -84,7 +84,7 @@ namespace RadarDetector
             {
                 GameApi.SetPoliceOnMinimap(true);
             }
-            traps.Clear();
+            traps.Clear("script stop");
             moving.Release(config);
             audio.Dispose();
             debugLog?.Dispose();
@@ -137,7 +137,10 @@ namespace RadarDetector
             Ped ped = Game.Player.Character;
             Vehicle car = ped.CurrentVehicle;
             car = car != null && car.Exists() ? car : null;
-            UpdateWorld(now, dt, ped, car, wanted);
+            if (powered)
+            {
+                UpdateWorld(now, dt, ped, car, wanted);
+            }
             bool on = powered && car != null && HasDetector(car);
             if (on && (!detectorOn || car.Handle != vehicle))
             {
@@ -203,10 +206,20 @@ namespace RadarDetector
 
         int NextId() => ++lastId;
 
-        /// <summary>Saves power to the INI; with no detector in the car to show it, a notification does.</summary>
+        /// <summary>
+        /// Powers the mod on or off and saves it to the INI; off, there are no speed traps, moving radar, or clocking. With
+        /// no detector in the car to show it, a notification does.
+        /// </summary>
         void TogglePower()
         {
             powered = !powered;
+            if (!powered)
+            {
+                traps.Clear("power off");
+                moving.Release(config);
+                transmitting.Clear();
+                clocker.Readout.Clear();
+            }
             try
             {
                 IniEdit.Save(iniPath, "Detector", "On", powered ? "true" : "false");

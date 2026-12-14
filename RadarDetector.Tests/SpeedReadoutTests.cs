@@ -51,6 +51,8 @@ namespace RadarDetector.Tests
             r.Lock(155);
             r.Live(100);
             Assert.Equal(155, r.Value);
+            r.Clear();
+            Assert.Equal(-1, r.Value);
         }
 
         [Fact]
