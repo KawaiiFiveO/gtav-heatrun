@@ -2,7 +2,8 @@
 
 usage: build_sounds.py [--demo <wav>]
 
-Writes k.wav, ka.wav, power_on.wav, and laser.wav, one loopable cycle, next to this script, 48 kHz 16-bit stereo.
+Writes k.wav, ka.wav, power_on.wav, laser.wav, one loopable cycle, and lock.wav, the bogey lock tone, which is made
+up, next to this script, 48 kHz 16-bit stereo.
 With --demo, also writes each sound as the mod plays it. Needs NumPy.
 """
 import argparse
@@ -28,6 +29,11 @@ LASER_A_HARMONICS = {1: -10.3, 2: 0.0, 3: -9.3, 4: -12.8, 5: -30.6, 6: -28.5}
 LASER_B_HARMONICS = {1: -17.3, 2: -20.5, 3: 0.0, 4: -26.1, 5: -18.1, 7: -32.9}
 LASER_A_TIME, LASER_B_TIME = 0.170, 0.130
 LASER_EDGE = 0.0015
+
+# Bogey lock: a high double beep; tone, Hz, with its harmonics, and pulse and gap, s.
+LOCK = 3000.0
+LOCK_HARMONICS = {1: 0.0, 2: -15.0, 3: -24.0}
+LOCK_PULSE, LOCK_GAP = 0.045, 0.035
 
 
 def tone(f0, harmonics, seconds):
@@ -78,6 +84,11 @@ def laser():
     return np.concatenate([a, b])
 
 
+def lock():
+    beep = edges(tone(LOCK, LOCK_HARMONICS, LOCK_PULSE), EDGE)
+    return np.concatenate([beep, silence(LOCK_GAP), beep])
+
+
 def normalized(x):
     return x * (PEAK / np.max(np.abs(x)))
 
@@ -92,7 +103,7 @@ def save(path, mono):
 
 
 def demo(sounds):
-    """K and Ka at 1 to 8 segments, power-on, and Laser, quieter after 2 s."""
+    """K and Ka at 1 to 8 segments, power-on, bogey lock, and Laser, quieter after 2 s."""
     parts = []
     for name in ("k", "ka"):
         for segment in range(1, 9):
@@ -102,7 +113,7 @@ def demo(sounds):
             for _ in range(2):
                 parts += [beep, silence(max(0.0, interval - len(beep) / RATE))]
         parts.append(silence(1.0))
-    parts += [sounds["power_on"], silence(1.0)]
+    parts += [sounds["power_on"], silence(1.0), sounds["lock"], silence(1.0)]
     cycle = sounds["laser"]
     loop = np.tile(cycle, int(np.ceil(4.0 * RATE / len(cycle))))[: round(4.0 * RATE)]
     gain = np.where(np.arange(len(loop)) < 2.0 * RATE, 1.0, 0.4)
@@ -114,12 +125,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--demo")
     args = parser.parse_args()
-    sounds = {"k": single(), "ka": doubled(), "power_on": power_on(), "laser": laser()}
+    sounds = {"k": single(), "ka": doubled(), "power_on": power_on(), "laser": laser(), "lock": lock()}
     # K, Ka, and power-on share a gain.
     buzz_gain = PEAK / max(np.max(np.abs(sounds[n])) for n in ("k", "ka", "power_on"))
     for name in ("k", "ka", "power_on"):
         sounds[name] = sounds[name] * buzz_gain
     sounds["laser"] = normalized(sounds["laser"])
+    sounds["lock"] = normalized(sounds["lock"])
     for name, x in sounds.items():
         save(HERE / f"{name}.wav", x)
     print("wrote", ", ".join(f"{n}.wav ({len(x) / RATE * 1000:.0f} ms)" for n, x in sounds.items()), "to", HERE)
