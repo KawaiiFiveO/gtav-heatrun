@@ -55,8 +55,8 @@ namespace RadarDetector
             Function.Call(Hash.SET_STREAMED_TEXTURE_DICT_AS_NO_LONGER_NEEDED, T.Dict);
         }
 
-        /// <summary>Frame's lights, and the power light; readout, at or above 0, shows below the display.</summary>
-        public void Draw(DisplayFrame frame, int readout, Config config)
+        /// <summary>Frame's lights, the power light, and the readout below the display while it has a value.</summary>
+        public void Draw(DisplayFrame frame, SpeedReadout readout, Config config)
         {
             if (state != State.Installed || !Function.Call<bool>(Hash.HAS_STREAMED_TEXTURE_DICT_LOADED, T.Dict))
             {
@@ -112,19 +112,23 @@ namespace RadarDetector
                     Sprite(T.Lit, origin.X + (l[4] + l[6] / 2f) * k, origin.Y + (l[5] + l[7] / 2f) * k, l[6] * k, l[7] * k, l[0], l[1], l[2], l[3]);
                 }
             }
-            if (readout >= 0)
+            if (readout.Value >= 0)
             {
-                DrawReadout(readout, origin, k);
+                DrawReadout(readout.Value, readout.DigitsLit, origin, k);
             }
             Function.Call(Hash.SET_SCRIPT_GFX_DRAW_ORDER, DrawOrderDefault);
         }
 
-        /// <summary>The readout's case from body, below the display, and value's digits, right-aligned.</summary>
-        void DrawReadout(int value, PointF origin, float k)
+        /// <summary>The readout's case from body, below the display, and value's digits, right-aligned, when lit.</summary>
+        void DrawReadout(int value, bool lit, PointF origin, float k)
         {
             float[] r = T.Readout;
             Sprite(T.Body, origin.X + (r[0] + r[2] / 2f) * k, origin.Y + (r[1] + r[3] / 2f) * k, r[2] * k, r[3] * k,
                 r[0] / T.Width, r[1] / T.BodyHeight, (r[0] + r[2]) / T.Width, (r[1] + r[3]) / T.BodyHeight);
+            if (!lit)
+            {
+                return;
+            }
             string text = Math.Min(999, value).ToString(CultureInfo.InvariantCulture).PadLeft(3);
             for (int d = 0; d < 3; d++)
             {

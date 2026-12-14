@@ -241,9 +241,6 @@ namespace RadarDetector
             Function.Call(Hash.REPORT_CRIME, Game.Player.Handle, Speeding, threshold);
         }
 
-        /// <summary>The game's units are metric.</summary>
-        public static bool Metric() => Function.Call<bool>(Hash.SHOULD_USE_METRIC_MEASUREMENTS);
-
         /// <summary>Game date and time: month 0 to 11.</summary>
         public static void Clock(out int year, out int month, out int day, out int minuteOfDay)
         {

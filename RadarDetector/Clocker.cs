@@ -9,35 +9,34 @@ namespace RadarDetector
     /// <summary>
     /// Radar units checking the player every CheckMs, while not wanted: by eye within VisualRange, and by radar, with the
     /// strongest target, cover by a taller vehicle in the way, and the measured speed. A unit clocks once: it reports
-    /// speeding, turns on its siren, lets its officer chase, and can show the speed on the readout.
+    /// speeding, turns on its siren, lets its officer chase, and can lock the speed on the readout. With LiveSpeed, the
+    /// readout shows the highest speed a unit reads before then.
     /// </summary>
     sealed class Clocker
     {
         const int CheckMs = 200;
-        /// <summary>Readout shows this long, s.</summary>
-        const float ReadoutTime = 4f;
         /// <summary>The vehicle ray stops this far short of the player's car, m, so it can't hit it.</summary>
         const float RayShort = 3f;
-        const float MsToKmh = 3.6f, MsToMph = 2.23694f;
+        const float MsToKmh = 3.6f;
         /// <summary>Line of sight: the high ray's height, m, and heightmap samples' spacing and skip at the ends, m.</summary>
         const float HighRay = 3f, HeightStep = 25f, HeightSkip = 50f;
 
         int nextCheck;
 
-        /// <summary>Clocked speed in the game's units, shown while ReadoutLeft is above 0.</summary>
-        public int ReadoutValue { get; private set; }
-        public float ReadoutLeft { get; private set; }
+        public SpeedReadout Readout { get; } = new SpeedReadout();
 
         /// <summary>units are radar units with their car; transmitting, those that can clock by radar now.</summary>
         public void Update(int now, float dt, Vehicle car, bool wanted, bool arcade, IEnumerable<Source> units,
             ICollection<Source> transmitting, Func<Source, Ped> copOf, Config config)
         {
-            ReadoutLeft = Math.Max(0f, ReadoutLeft - dt);
+            Readout.Update(dt);
             if (wanted || now < nextCheck)
             {
                 return;
             }
             nextCheck = now + CheckMs;
+            bool showLive = config.LiveSpeed && ShowReadout(config, arcade);
+            float live = -1f;
             Vector3 up = car.UpVector;
             Vector3 roof = car.Position + up * 1.2f;
             var player = new Target(car.Position, car.Velocity, Clocking.Rcs(GameApi.VehicleClass(car)));
@@ -80,8 +79,16 @@ namespace RadarDetector
                     Clock(s, copOf(s), measured, arcade, config);
                     return;
                 }
+                live = Math.Max(live, measured);
+            }
+            if (showLive && live >= 0f)
+            {
+                Readout.Live(SpeedReadout.InUnit(live, config.Unit));
             }
         }
+
+        static bool ShowReadout(Config config, bool arcade) =>
+            config.Readout == ReadoutMode.Always || (config.Readout == ReadoutMode.Arcade && arcade);
 
         /// <summary>
         /// The radar sees the player, by the detector's rule with no detector needed: a direct ray or one HighRay above
@@ -118,11 +125,9 @@ namespace RadarDetector
             GameApi.ReportSpeeding();
             GameApi.SetSiren(s.Vehicle, true);
             GameApi.LetGo(cop ?? s.Vehicle.Driver);
-            bool show = config.Readout == ReadoutMode.Always || (config.Readout == ReadoutMode.Arcade && arcade);
-            if (measured >= 0f && show)
+            if (measured >= 0f && ShowReadout(config, arcade))
             {
-                ReadoutValue = (int)Math.Round(measured * (GameApi.Metric() ? MsToKmh : MsToMph));
-                ReadoutLeft = ReadoutTime;
+                Readout.Lock(SpeedReadout.InUnit(measured, config.Unit));
             }
         }
     }

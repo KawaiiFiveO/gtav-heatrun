@@ -185,7 +185,7 @@ namespace RadarDetector
             {
                 if (!hidden)
                 {
-                    display.Draw(frame, clocker.ReadoutLeft > 0f ? clocker.ReadoutValue : -1, config);
+                    display.Draw(frame, clocker.Readout, config);
                 }
                 if (config.DebugOverlay)
                 {

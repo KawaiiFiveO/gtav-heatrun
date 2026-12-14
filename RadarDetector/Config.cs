@@ -46,6 +46,8 @@ namespace RadarDetector
         /// <summary>Clocking speed by radar, and by eye within VisualRange, km/h.</summary>
         public float ClockSpeed, VisualSpeed, VisualRange;
         public ReadoutMode Readout;
+        public bool LiveSpeed;
+        public SpeedUnit Unit;
         public bool OwnCars;
         /// <summary>By class number, 0 to 1.</summary>
         public readonly float[] ClassChance = new float[ClassCount];
@@ -97,6 +99,8 @@ namespace RadarDetector
                 },
                 AdversarialTime = Math.Max(1f, ini.GetValue("Traps", "AdversarialTime", 120f)),
                 Readout = Enum.TryParse(ini.GetValue("Display", "ClockedSpeed", "Arcade").Trim(), true, out ReadoutMode readout) ? readout : ReadoutMode.Arcade,
+                LiveSpeed = ini.GetValue("Display", "LiveSpeed", false),
+                Unit = Enum.TryParse(ini.GetValue("Display", "SpeedUnit", "mph").Trim(), true, out SpeedUnit unit) ? unit : SpeedUnit.Mph,
                 DebugAlwaysDetector = ini.GetValue("Debug", "AlwaysDetector", false),
                 DebugSpotsTransmit = ini.GetValue("Debug", "SpotsTransmit", false),
                 DebugOverlay = ini.GetValue("Debug", "Overlay", false),
