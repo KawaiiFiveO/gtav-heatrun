@@ -24,10 +24,21 @@ namespace RadarDetector.Tests
         }
 
         [Fact]
-        public void RecedingUnitsClockOnlyCarsMovingAway()
+        public void RecedingUnitsClockCarsMovingEitherWay()
         {
             Assert.True(Margin(Car(200f, -South), RadarMode.Receding) > 0f);
-            Assert.Equal(float.NegativeInfinity, Margin(Car(200f, South), RadarMode.Receding));
+            Assert.True(Margin(Car(200f, South), RadarMode.Receding) > 0f);
+            Assert.Equal(float.NegativeInfinity, Margin(Car(200f, Vector3.Zero), RadarMode.Receding));
+        }
+
+        [Fact]
+        public void CountsFollowsTheMode()
+        {
+            Assert.True(Clocking.Counts(RadarMode.Approaching, 5f, 1f));
+            Assert.False(Clocking.Counts(RadarMode.Approaching, -5f, 1f));
+            Assert.True(Clocking.Counts(RadarMode.Receding, 5f, 1f));
+            Assert.True(Clocking.Counts(RadarMode.Receding, -5f, 1f));
+            Assert.False(Clocking.Counts(RadarMode.Receding, 0.5f, 1f));
         }
 
         [Fact]

@@ -159,7 +159,7 @@ namespace RadarDetector
                 if (t.InstantOn && t.Source.Beams != null && now >= t.NextBurstCheck && distance <= config.TrapRange)
                 {
                     t.NextBurstCheck = now + BurstCheckMs;
-                    if (now >= t.BurstUntil && SomethingApproaches(t))
+                    if (now >= t.BurstUntil && SomethingToClock(t))
                     {
                         t.BurstUntil = now + BurstMs;
                     }
@@ -334,7 +334,7 @@ namespace RadarDetector
         }
 
         /// <summary>A vehicle in a beam, within clocking range, moving the way the unit clocks.</summary>
-        static bool SomethingApproaches(Trap t)
+        static bool SomethingToClock(Trap t)
         {
             Source s = t.Source;
             foreach (Vehicle v in World.GetNearbyVehicles(s.Position, s.ClockRange))
@@ -349,7 +349,7 @@ namespace RadarDetector
                     continue;
                 }
                 float closing = -Vector3.Dot(v.Velocity, to) / Math.Max(1f, to.Length());
-                if (s.Mode == RadarMode.Approaching ? closing > 1f : closing < -1f)
+                if (Clocking.Counts(s.Mode, closing, 1f))
                 {
                     return true;
                 }

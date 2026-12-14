@@ -4,7 +4,10 @@ using GTA.Math;
 
 namespace RadarDetector
 {
-    /// <summary>Which traffic a radar unit clocks.</summary>
+    /// <summary>
+    /// Which traffic a radar unit clocks: Approaching, cars closing on it; Receding, beam set downstream, cars moving
+    /// either way.
+    /// </summary>
     enum RadarMode { Approaching, Receding }
 
     /// <summary>A vehicle a radar can read: where it is, its velocity, and its radar cross section, m².</summary>
@@ -47,6 +50,10 @@ namespace RadarDetector
             }
         }
 
+        /// <summary>A target closing on the radar at closing m/s, negative when moving away, is one mode clocks.</summary>
+        public static bool Counts(RadarMode mode, float closing, float minSpeed) =>
+            mode == RadarMode.Approaching ? closing > minSpeed : Math.Abs(closing) > minSpeed;
+
         /// <summary>
         /// Target's radar margin at the best of beams, dB; negative infinity when it isn't moving the way mode counts,
         /// relative to the radar's own velocity.
@@ -61,8 +68,7 @@ namespace RadarDetector
                 return float.NegativeInfinity;
             }
             float closing = Vector3.Dot(target.Velocity - radarVelocity, -to / distance);
-            bool counted = mode == RadarMode.Approaching ? closing > MinRadialSpeed : closing < -MinRadialSpeed;
-            if (!counted)
+            if (!Counts(mode, closing, MinRadialSpeed))
             {
                 return float.NegativeInfinity;
             }
