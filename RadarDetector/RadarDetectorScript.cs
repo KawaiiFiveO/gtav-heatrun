@@ -207,8 +207,8 @@ namespace RadarDetector
         int NextId() => ++lastId;
 
         /// <summary>
-        /// Powers the mod on or off and saves it to the INI; off, there are no speed traps, moving radar, or clocking. With
-        /// no detector in the car to show it, a notification does.
+        /// Powers the mod on or off, with a notification, and saves it to the INI; off, there are no speed traps, moving
+        /// radar, or clocking.
         /// </summary>
         void TogglePower()
         {
@@ -228,11 +228,7 @@ namespace RadarDetector
             {
                 GameApi.Notify("~b~Radar Detector~w~: power not saved to the INI.");
             }
-            Vehicle car = Game.Player.Character.CurrentVehicle;
-            if (car == null || !car.Exists() || !HasDetector(car))
-            {
-                GameApi.Notify(powered ? "~b~Radar Detector~w~: on." : "~b~Radar Detector~w~: off.");
-            }
+            GameApi.Notify(powered ? "~b~Radar Detector~w~: on." : "~b~Radar Detector~w~: off.");
         }
 
         /// <summary>
