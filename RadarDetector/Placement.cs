@@ -104,8 +104,11 @@ namespace RadarDetector
         public const float CheckInterval = 10f, Cooldown = 60f;
         /// <summary>Spot to activate: distance ahead, m, and angle off the direction of travel, deg.</summary>
         public const float MinAhead = 1500f, MaxAhead = 3000f, MaxAngle = 30f;
-        /// <summary>Spots activated this way go inactive this far behind the player, m.</summary>
-        public const float BehindDistance = 400f;
+        /// <summary>
+        /// Spots activated this way go inactive this far behind the player, m: the trap detection range, so a player who
+        /// turns back finds the trap still there.
+        /// </summary>
+        public const float BehindDistance = 1500f;
 
         float sinceCheck, cooldown;
 

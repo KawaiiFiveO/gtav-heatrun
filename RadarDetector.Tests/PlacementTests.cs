@@ -136,9 +136,10 @@ namespace RadarDetector.Tests
         public void BehindMeansPastAndFar()
         {
             var north = new Vector3(0f, 1f, 0f);
-            Assert.True(Adversary.IsBehind(new Spot(new Vector3(0f, -500f, 0f), 0f), Vector3.Zero, north));
-            Assert.False(Adversary.IsBehind(new Spot(new Vector3(0f, -100f, 0f), 0f), Vector3.Zero, north));
-            Assert.False(Adversary.IsBehind(new Spot(new Vector3(0f, 500f, 0f), 0f), Vector3.Zero, north));
+            float far = Adversary.BehindDistance + 100f;
+            Assert.True(Adversary.IsBehind(new Spot(new Vector3(0f, -far, 0f), 0f), Vector3.Zero, north));
+            Assert.False(Adversary.IsBehind(new Spot(new Vector3(0f, -Adversary.BehindDistance / 2f, 0f), 0f), Vector3.Zero, north));
+            Assert.False(Adversary.IsBehind(new Spot(new Vector3(0f, far, 0f), 0f), Vector3.Zero, north));
         }
     }
 
