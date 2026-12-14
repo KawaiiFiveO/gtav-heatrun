@@ -40,4 +40,4 @@ To build and deploy to the game's `scripts/` folder, run `deploy.ps1`.
 
 ## Licenses
 
-RadarDetector - 0BSD  
+RadarDetector - 0BSD
