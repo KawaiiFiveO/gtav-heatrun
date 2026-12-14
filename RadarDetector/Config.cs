@@ -5,6 +5,9 @@ namespace RadarDetector
 {
     enum DetectorMode { Realistic, Arcade }
 
+    /// <summary>When the clocked speed readout shows.</summary>
+    enum ReadoutMode { Arcade, Always, Never }
+
     /// <summary>Safe zone corner the display is placed from.</summary>
     enum Anchor { TopLeft, TopRight, BottomLeft, BottomRight }
 
@@ -19,7 +22,7 @@ namespace RadarDetector
         };
         const int ClassCount = 23;
 
-        public Keys MuteKey, HideKey;
+        public Keys MuteKey, HideKey, MarkKey, UnmarkKey;
         public DetectorMode Mode;
         public bool HidePoliceRealistic;
         public Anchor Anchor;
@@ -32,10 +35,21 @@ namespace RadarDetector
         /// <summary>Detector sensitivity, as dB added to every radar and police margin; from Sensitivity, percent of range.</summary>
         public float SensitivityDb;
         public float TrapRange, TwoAntennaChance, PoliceRange, HelicopterRange;
+        public Placement Placement;
+        /// <summary>Speed traps drawn each shift: day, evening, and night.</summary>
+        public int[] ShiftTraps;
+        /// <summary>Adversarial placement's time constant, s.</summary>
+        public float AdversarialTime;
+        /// <summary>0 to 1.</summary>
+        public float InstantOnChance, RecedingChance, MovingChance;
+        public float TrapClockRange, MovingRange, MovingClockRange, MovingCooldown;
+        /// <summary>Clocking speed by radar, and by eye within VisualRange, km/h.</summary>
+        public float ClockSpeed, VisualSpeed, VisualRange;
+        public ReadoutMode Readout;
         public bool OwnCars;
         /// <summary>By class number, 0 to 1.</summary>
         public readonly float[] ClassChance = new float[ClassCount];
-        public bool DebugAlwaysDetector, DebugSpotsTransmit, DebugOverlay, DebugLog;
+        public bool DebugAlwaysDetector, DebugSpotsTransmit, DebugOverlay, DebugLog, DebugTrapBlips, DebugMarkSpots;
 
         public static Config Load(string path)
         {
@@ -44,6 +58,8 @@ namespace RadarDetector
             {
                 MuteKey = GetKey(ini, "Mute", Keys.F6),
                 HideKey = GetKey(ini, "Hide", Keys.Shift | Keys.F6),
+                MarkKey = GetKey(ini, "Mark", Keys.F5),
+                UnmarkKey = GetKey(ini, "Unmark", Keys.Shift | Keys.F5),
                 Mode = Enum.TryParse(ini.GetValue("Detector", "Mode", "Realistic").Trim(), true, out DetectorMode mode) ? mode : DetectorMode.Realistic,
                 HidePoliceRealistic = ini.GetValue("Detector", "HidePoliceRealistic", false),
                 OwnCars = ini.GetValue("Detector", "OwnCars", true),
@@ -62,10 +78,31 @@ namespace RadarDetector
                 TwoAntennaChance = Clamp(ini.GetValue("Radar", "TwoAntennaChance", 30f), 0f, 100f) / 100f,
                 PoliceRange = Math.Max(1f, ini.GetValue("Radar", "PoliceRange", 300f)),
                 HelicopterRange = Math.Max(1f, ini.GetValue("Radar", "HelicopterRange", 400f)),
+                TrapClockRange = Math.Max(1f, ini.GetValue("Radar", "TrapClockRange", 400f)),
+                InstantOnChance = Clamp(ini.GetValue("Radar", "InstantOnChance", 25f), 0f, 100f) / 100f,
+                RecedingChance = Clamp(ini.GetValue("Radar", "RecedingChance", 15f), 0f, 100f) / 100f,
+                MovingRange = Math.Max(1f, ini.GetValue("Radar", "MovingRange", 300f)),
+                MovingClockRange = Math.Max(1f, ini.GetValue("Radar", "MovingClockRange", 150f)),
+                MovingChance = Clamp(ini.GetValue("Radar", "MovingChance", 40f), 0f, 100f) / 100f,
+                MovingCooldown = Math.Max(0f, ini.GetValue("Radar", "MovingCooldown", 120f)),
+                ClockSpeed = Math.Max(0f, ini.GetValue("Radar", "ClockSpeed", 150f)),
+                VisualSpeed = Math.Max(0f, ini.GetValue("Radar", "VisualSpeed", 200f)),
+                VisualRange = Math.Max(0f, ini.GetValue("Radar", "VisualRange", 100f)),
+                Placement = Enum.TryParse(ini.GetValue("Traps", "Placement", "Shifts").Trim(), true, out Placement placement) ? placement : Placement.Shifts,
+                ShiftTraps = new[]
+                {
+                    Math.Max(0, ini.GetValue("Traps", "DayTraps", 6)),
+                    Math.Max(0, ini.GetValue("Traps", "EveningTraps", 4)),
+                    Math.Max(0, ini.GetValue("Traps", "NightTraps", 2)),
+                },
+                AdversarialTime = Math.Max(1f, ini.GetValue("Traps", "AdversarialTime", 120f)),
+                Readout = Enum.TryParse(ini.GetValue("Display", "ClockedSpeed", "Arcade").Trim(), true, out ReadoutMode readout) ? readout : ReadoutMode.Arcade,
                 DebugAlwaysDetector = ini.GetValue("Debug", "AlwaysDetector", false),
                 DebugSpotsTransmit = ini.GetValue("Debug", "SpotsTransmit", false),
                 DebugOverlay = ini.GetValue("Debug", "Overlay", false),
                 DebugLog = ini.GetValue("Debug", "Log", false),
+                DebugTrapBlips = ini.GetValue("Debug", "TrapBlips", false),
+                DebugMarkSpots = ini.GetValue("Debug", "MarkSpots", false),
             };
             foreach ((int cls, string key, float percent) in ChanceKeys)
             {

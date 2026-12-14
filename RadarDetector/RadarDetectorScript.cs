@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 using GTA;
+using GTA.Math;
 using GTA.Native;
 using GTA.UI;
 
@@ -18,16 +19,26 @@ namespace RadarDetector
     {
         /// <summary>Realistic mode mutes beeps this long into a wanted level, s.</summary>
         const float WantedMuteDelay = 2f;
-        const int PruneMs = 30000, LogMs = 200;
+        const int PruneMs = 30000, LogMs = 200, RoadMs = 1000, HighwayFlag = 64;
+        /// <summary>Unmark removes the nearest spot within this, m.</summary>
+        const float UnmarkRange = 30f;
 
         readonly Config config;
         readonly ScriptAudio audio;
         readonly DisplayDraw display = new DisplayDraw();
         readonly Sources sources;
+        readonly Traps traps;
+        readonly MovingRadar moving = new MovingRadar();
+        readonly Clocker clocker = new Clocker();
+        readonly string spotsPath;
+        int lastId, nextRoad;
+        bool onHighway;
         readonly AlertBeeper beeper = new AlertBeeper();
         /// <summary>By handle, with the model, for the car's life; the game reuses handles.</summary>
         readonly Dictionary<int, (int Model, bool Has)> hasDetector = new Dictionary<int, (int, bool)>();
         readonly List<TextElement> overlay = new List<TextElement>();
+        /// <summary>Speed traps and moving radar transmitting this frame.</summary>
+        readonly HashSet<Source> transmitting = new HashSet<Source>();
 
         SoundVoice laserVoice, alertVoice;
         string alertClip;
@@ -56,7 +67,9 @@ namespace RadarDetector
             SoundClip k = audio.Load("k"), ka = audio.Load("ka");
             kLength = k != null ? k.Frames / (float)ScriptAudio.Rate : kLength;
             kaLength = ka != null ? ka.Frames / (float)ScriptAudio.Rate : kaLength;
-            sources = new Sources(SpotFile.Load(Path.Combine(dataDir, "spots.txt")));
+            spotsPath = Path.Combine(dataDir, "spots.txt");
+            sources = new Sources(NextId);
+            traps = new Traps(SpotFile.Load(spotsPath), NextId, config);
             Tick += OnTick;
             KeyDown += OnKeyDown;
             Aborted += OnAborted;
@@ -68,6 +81,8 @@ namespace RadarDetector
             {
                 GameApi.SetPoliceOnMinimap(true);
             }
+            traps.Clear();
+            moving.Release(config);
             audio.Dispose();
             debugLog?.Dispose();
             soundLog?.Dispose();
@@ -83,6 +98,14 @@ namespace RadarDetector
             else if (config.HideKey != Keys.None && e.KeyData == config.HideKey)
             {
                 hidden = !hidden;
+            }
+            else if (config.DebugMarkSpots && config.MarkKey != Keys.None && e.KeyData == config.MarkKey)
+            {
+                MarkSpot();
+            }
+            else if (config.DebugMarkSpots && config.UnmarkKey != Keys.None && e.KeyData == config.UnmarkKey)
+            {
+                UnmarkSpot();
             }
         }
 
@@ -104,8 +127,11 @@ namespace RadarDetector
             SetPoliceShown(!(wanted > 0 && (allBogeys || config.HidePoliceRealistic)));
             Prune(now);
 
-            Vehicle car = Game.Player.Character.CurrentVehicle;
-            bool on = car != null && car.Exists() && HasDetector(car);
+            Ped ped = Game.Player.Character;
+            Vehicle car = ped.CurrentVehicle;
+            car = car != null && car.Exists() ? car : null;
+            UpdateWorld(now, dt, ped, car, wanted);
+            bool on = car != null && HasDetector(car);
             if (on && (!detectorOn || car.Handle != vehicle))
             {
                 sweepTime = 0f;
@@ -128,12 +154,13 @@ namespace RadarDetector
                 missingReported = true;
                 GameApi.Notify("~b~Radar Detector~w~: radardetector.ytd not found.");
             }
-            sources.Update(now, dt, car, allBogeys, config);
-            if (config.DebugLog && sources.SpotReport.Count > spotsReported)
+            sources.Update(now, dt, car, allBogeys, transmitting, config);
+            if (config.DebugLog && traps.SpotReport.Count > spotsReported)
             {
-                spotsReported = sources.SpotReport.Count;
+                spotsReported = traps.SpotReport.Count;
                 File.WriteAllText(Path.Combine(Path.GetDirectoryName(logPath), "spots_debug.csv"),
-                    "spot,x,y,heading,node_found,traffic_heading,node_distance,lanes_forward,lanes_back,median,node_flags,undivided,two_antennas,beam,wait_ms\n" + string.Join("\n", sources.SpotReport) + "\n");
+                    "spot,x,y,heading,node_found,traffic_heading,node_distance,lanes_forward,lanes_back,median,node_flags,undivided,two_antennas,beam,mode,instant_on,wait_ms\n"
+                    + string.Join("\n", traps.SpotReport) + "\n");
             }
 
             DisplayFrame frame;
@@ -158,7 +185,7 @@ namespace RadarDetector
             {
                 if (!hidden)
                 {
-                    display.Draw(frame, config);
+                    display.Draw(frame, clocker.ReadoutLeft > 0f ? clocker.ReadoutValue : -1, config);
                 }
                 if (config.DebugOverlay)
                 {
@@ -167,7 +194,85 @@ namespace RadarDetector
             }
         }
 
-        /// <summary>Muted, to MutedVolume, by the key, and in realistic mode while wanted.</summary>
+        int NextId() => ++lastId;
+
+        /// <summary>
+        /// Speed traps, moving radar, and clocking, in any car: the detector only hears them. Encounters, a trap or moving
+        /// radar at 3 segments or more, reset adversarial placement.
+        /// </summary>
+        void UpdateWorld(int now, float dt, Ped ped, Vehicle car, int wanted)
+        {
+            if (now >= nextRoad)
+            {
+                nextRoad = now + RoadMs;
+                int flags = car != null ? GameApi.NodeFlags(car.Position) : -1;
+                onHighway = flags >= 0 && (flags & HighwayFlag) != 0;
+            }
+            Vector3 travel = car != null && car.Speed > 2f ? car.Velocity : ped.ForwardVector;
+            bool encounter = sources.InRange.Any(s => (s.Kind == SourceKind.Trap || s.Kind == SourceKind.Moving)
+                && Signal.SegmentsFor(Math.Max(s.FrontDb, s.RearDb)) >= 3);
+            traps.Update(now, dt, ped.Position, travel, onHighway, encounter, config);
+            if (wanted > 0)
+            {
+                traps.LetGoCops();
+            }
+            if (config.DebugSpotsTransmit || config.DebugTrapBlips)
+            {
+                traps.DrawDebug(ped.Position);
+            }
+            moving.Update(now, dt, ped.Position, Math.Max(config.MovingChance, traps.AdversaryChance(config)), NextId, config);
+            transmitting.Clear();
+            transmitting.UnionWith(traps.Transmitting(now, config));
+            transmitting.UnionWith(moving.Transmitting());
+            if (car != null)
+            {
+                clocker.Update(now, dt, car, wanted > 0, config.Mode == DetectorMode.Arcade, traps.Units().Concat(moving.Transmitting()),
+                    transmitting, traps.CopOf, config);
+            }
+        }
+
+        /// <summary>Debug: adds a spot where the car is, as the police car would park, to the spot file.</summary>
+        void MarkSpot()
+        {
+            Ped ped = Game.Player.Character;
+            Entity at = (Entity)ped.CurrentVehicle ?? ped;
+            Vector3 pos = at.Position;
+            GameApi.ClosestRoad(pos, out int lanesForward, out int lanesBack, out float median);
+            string line = string.Format(CultureInfo.InvariantCulture, "{0:0.00}, {1:0.00}, {2:0.00}, {3:0.0}  # {4}, flags 0x{5:X}, lanes {6}/{7}, median {8:0.0}",
+                pos.X, pos.Y, pos.Z, at.Heading, GameApi.StreetName(pos), GameApi.NodeFlags(pos), lanesForward, lanesBack, median);
+            File.AppendAllText(spotsPath, line + "\n");
+            GameApi.Notify("~b~Radar Detector~w~: spot marked; it takes effect when scripts reload.");
+        }
+
+        /// <summary>Debug: removes the spot nearest the player within UnmarkRange from the spot file.</summary>
+        void UnmarkSpot()
+        {
+            Vector3 pos = Game.Player.Character.Position;
+            if (!File.Exists(spotsPath))
+            {
+                return;
+            }
+            List<string> lines = File.ReadAllLines(spotsPath).ToList();
+            int nearest = -1;
+            float best = UnmarkRange;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                if (SpotFile.TryParse(lines[i], out Spot spot) && spot.Position.DistanceTo(pos) < best)
+                {
+                    best = spot.Position.DistanceTo(pos);
+                    nearest = i;
+                }
+            }
+            if (nearest < 0)
+            {
+                GameApi.Notify(string.Format(CultureInfo.InvariantCulture, "~b~Radar Detector~w~: no spot within {0:0} m.", UnmarkRange));
+                return;
+            }
+            lines.RemoveAt(nearest);
+            File.WriteAllText(spotsPath, lines.Count == 0 ? "" : string.Join("\n", lines) + "\n");
+            GameApi.Notify("~b~Radar Detector~w~: spot removed; it takes effect when scripts reload.");
+        }
+
         /// <summary>
         /// One alert sound at a time, for the source that sounds: K or Ka beeps repeating, timed by the mixer, or the
         /// Laser loop. The bogey lock tone plays over them: outside All Bogeys when a bogey joins, and in All Bogeys when

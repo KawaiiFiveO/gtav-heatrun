@@ -110,6 +110,28 @@ namespace RadarDetector
             return found;
         }
 
+        /// <summary>Debug: a 3D line, this frame.</summary>
+        public static void DrawLine(Vector3 a, Vector3 b, System.Drawing.Color color)
+        {
+            Function.Call(Hash.DRAW_LINE, a.X, a.Y, a.Z, b.X, b.Y, b.Z, (int)color.R, (int)color.G, (int)color.B, (int)color.A);
+        }
+
+        /// <summary>Debug: an upright cylinder standing on bottom, this frame.</summary>
+        public static void DrawCylinder(Vector3 bottom, float radius, float height, System.Drawing.Color color)
+        {
+            const int Cylinder = 1;
+            Function.Call(Hash.DRAW_MARKER, Cylinder, bottom.X, bottom.Y, bottom.Z, 0f, 0f, 0f, 0f, 0f, 0f,
+                radius * 2f, radius * 2f, height, (int)color.R, (int)color.G, (int)color.B, (int)color.A, false, false, 2, false, 0, 0, false);
+        }
+
+        public static string StreetName(Vector3 pos)
+        {
+            var street = new OutputArgument();
+            var crossing = new OutputArgument();
+            Function.Call(Hash.GET_STREET_NAME_AT_COORD, pos.X, pos.Y, pos.Z, street, crossing);
+            return Function.Call<string>(Hash.GET_STREET_NAME_FROM_HASH_KEY, street.GetResult<int>()) ?? "";
+        }
+
         /// <summary>The nearest road node's flags; -1 with none. Bit 64 marks a highway.</summary>
         public static int NodeFlags(Vector3 pos)
         {
@@ -120,6 +142,151 @@ namespace RadarDetector
 
         /// <summary>Lowest ground in the heightmap's cell; always loaded, and coarse.</summary>
         public static float HeightmapFloor(float x, float y) => Function.Call<float>(Hash.GET_APPROX_FLOOR_FOR_POINT, x, y);
+
+        /// <summary>
+        /// Requests a model, and is true once it's loaded. Call each frame until then; Model.Request with a timeout yields
+        /// frames inside the tick, which skips the display's drawing.
+        /// </summary>
+        public static bool Load(Model model)
+        {
+            if (model.IsLoaded)
+            {
+                return true;
+            }
+            model.Request();
+            return false;
+        }
+
+        /// <summary>Creates a vehicle from a loaded model; null when the game has no room for it.</summary>
+        public static Vehicle CreateVehicle(Model model, Vector3 position, float heading)
+        {
+            if (World.VehicleCount >= World.VehicleCapacity || !model.IsVehicle || !model.IsLoaded)
+            {
+                return null;
+            }
+            int handle = Function.Call<int>(Hash.CREATE_VEHICLE, model.Hash, position.X, position.Y, position.Z, heading, false, false, false);
+            model.MarkAsNoLongerNeeded();
+            var vehicle = Entity.FromHandle(handle) as Vehicle;
+            if (vehicle != null)
+            {
+                Function.Call<bool>(Hash.SET_VEHICLE_ON_GROUND_PROPERLY, vehicle.Handle, 5f);
+            }
+            return vehicle;
+        }
+
+        /// <summary>Creates a cop from a loaded model, driving vehicle, who stays put until let go.</summary>
+        public static Ped CreateCop(Vehicle vehicle, Model model)
+        {
+            if (!model.IsLoaded)
+            {
+                return null;
+            }
+            const int Cop = 6, Driver = -1;
+            int handle = Function.Call<int>(Hash.CREATE_PED_INSIDE_VEHICLE, vehicle.Handle, Cop, model.Hash, Driver, false, false);
+            model.MarkAsNoLongerNeeded();
+            var ped = Entity.FromHandle(handle) as Ped;
+            if (ped != null)
+            {
+                Function.Call(Hash.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS, ped.Handle, true);
+            }
+            return ped;
+        }
+
+        /// <summary>Lets a cop created by CreateCop react to the world again, such as to chase.</summary>
+        public static void LetGo(Ped ped)
+        {
+            if (ped != null && ped.Exists())
+            {
+                Function.Call(Hash.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS, ped.Handle, false);
+            }
+        }
+
+        public static bool IsMissionEntity(Entity e) => Function.Call<bool>(Hash.IS_ENTITY_A_MISSION_ENTITY, e.Handle);
+
+        public static bool Exists(int handle) => Function.Call<bool>(Hash.DOES_ENTITY_EXIST, handle);
+
+        /// <summary>World.CreateBlip; Blip.Create, its replacement on Legacy, is missing on Enhanced.</summary>
+        public static Blip CreateBlip(Vector3 position)
+        {
+#pragma warning disable CS0618
+            return World.CreateBlip(position);
+#pragma warning restore CS0618
+        }
+
+        /// <summary>Keeps an ambient entity from being unloaded, until Release.</summary>
+        public static void Claim(Entity e) => Function.Call(Hash.SET_ENTITY_AS_MISSION_ENTITY, e.Handle, true, true);
+
+        /// <summary>Gives a claimed or created entity back to the game, which unloads it when it likes.</summary>
+        public static void Release(Entity e)
+        {
+            if (e != null && e.Exists())
+            {
+                e.MarkAsNoLongerNeeded();
+            }
+        }
+
+        public static void SetSiren(Vehicle v, bool on)
+        {
+            if (v != null && v.Exists())
+            {
+                Function.Call(Hash.SET_VEHICLE_SIREN, v.Handle, on);
+            }
+        }
+
+        /// <summary>Reports crime type 4, speeding vehicle, to the game's police.</summary>
+        public static void ReportSpeeding()
+        {
+            const int Speeding = 4;
+            int threshold = Function.Call<int>(Hash.GET_WANTED_LEVEL_THRESHOLD, 1);
+            Function.Call(Hash.REPORT_CRIME, Game.Player.Handle, Speeding, threshold);
+        }
+
+        /// <summary>The game's units are metric.</summary>
+        public static bool Metric() => Function.Call<bool>(Hash.SHOULD_USE_METRIC_MEASUREMENTS);
+
+        /// <summary>Game date and time: month 0 to 11.</summary>
+        public static void Clock(out int year, out int month, out int day, out int minuteOfDay)
+        {
+            year = Function.Call<int>(Hash.GET_CLOCK_YEAR);
+            month = Function.Call<int>(Hash.GET_CLOCK_MONTH);
+            day = Function.Call<int>(Hash.GET_CLOCK_DAY_OF_MONTH);
+            minuteOfDay = Function.Call<int>(Hash.GET_CLOCK_HOURS) * 60 + Function.Call<int>(Hash.GET_CLOCK_MINUTES);
+        }
+
+        /// <summary>Height of a model's bounding box, m.</summary>
+        public static float ModelHeight(Model model)
+        {
+            var min = new OutputArgument();
+            var max = new OutputArgument();
+            Function.Call(Hash.GET_MODEL_DIMENSIONS, model.Hash, min, max);
+            return max.GetResult<Vector3>().Z - min.GetResult<Vector3>().Z;
+        }
+
+        /// <summary>First vehicle a ray hits now, ignoring ignore; null for none.</summary>
+        public static Vehicle VehicleOnRay(Vector3 from, Vector3 to, Entity ignore)
+        {
+            const int Vehicles = 2;
+            int handle = Function.Call<int>(Hash.START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE, from.X, from.Y, from.Z, to.X, to.Y, to.Z,
+                Vehicles, ignore?.Handle ?? 0, 7);
+            var hit = new OutputArgument();
+            var end = new OutputArgument();
+            var normal = new OutputArgument();
+            var entity = new OutputArgument();
+            int status = Function.Call<int>(Hash.GET_SHAPE_TEST_RESULT, handle, hit, end, normal, entity);
+            return status == 2 && hit.GetResult<int>() != 0 ? Entity.FromHandle(entity.GetResult<int>()) as Vehicle : null;
+        }
+
+        /// <summary>A ray against map collision is clear now.</summary>
+        public static bool MapClear(Vector3 from, Vector3 to)
+        {
+            int handle = Function.Call<int>(Hash.START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE, from.X, from.Y, from.Z, to.X, to.Y, to.Z,
+                MapCollision, 0, 7);
+            var hit = new OutputArgument();
+            var end = new OutputArgument();
+            var normal = new OutputArgument();
+            var entity = new OutputArgument();
+            return Function.Call<int>(Hash.GET_SHAPE_TEST_RESULT, handle, hit, end, normal, entity) == 2 && hit.GetResult<int>() == 0;
+        }
 
         /// <summary>Ray against map collision, read with RayResult on a later frame.</summary>
         public static int StartRay(Vector3 from, Vector3 to)

@@ -1,0 +1,129 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using GTA;
+using GTA.Math;
+
+namespace RadarDetector
+{
+    /// <summary>
+    /// Radar units checking the player every CheckMs, while not wanted: by eye within VisualRange, and by radar, with the
+    /// strongest target, cover by a taller vehicle in the way, and the measured speed. A unit clocks once: it reports
+    /// speeding, turns on its siren, lets its officer chase, and can show the speed on the readout.
+    /// </summary>
+    sealed class Clocker
+    {
+        const int CheckMs = 200;
+        /// <summary>Readout shows this long, s.</summary>
+        const float ReadoutTime = 4f;
+        /// <summary>The vehicle ray stops this far short of the player's car, m, so it can't hit it.</summary>
+        const float RayShort = 3f;
+        const float MsToKmh = 3.6f, MsToMph = 2.23694f;
+        /// <summary>Line of sight: the high ray's height, m, and heightmap samples' spacing and skip at the ends, m.</summary>
+        const float HighRay = 3f, HeightStep = 25f, HeightSkip = 50f;
+
+        int nextCheck;
+
+        /// <summary>Clocked speed in the game's units, shown while ReadoutLeft is above 0.</summary>
+        public int ReadoutValue { get; private set; }
+        public float ReadoutLeft { get; private set; }
+
+        /// <summary>units are radar units with their car; transmitting, those that can clock by radar now.</summary>
+        public void Update(int now, float dt, Vehicle car, bool wanted, bool arcade, IEnumerable<Source> units,
+            ICollection<Source> transmitting, Func<Source, Ped> copOf, Config config)
+        {
+            ReadoutLeft = Math.Max(0f, ReadoutLeft - dt);
+            if (wanted || now < nextCheck)
+            {
+                return;
+            }
+            nextCheck = now + CheckMs;
+            Vector3 up = car.UpVector;
+            Vector3 roof = car.Position + up * 1.2f;
+            var player = new Target(car.Position, car.Velocity, Clocking.Rcs(GameApi.VehicleClass(car)));
+            float speed = car.Velocity.Length() * MsToKmh;
+            List<Target> others = null;
+            GameApi.Weather(out int weatherFrom, out int weatherTo, out float blend);
+
+            foreach (Source s in units.ToList())
+            {
+                if (s.Clocked || s.Vehicle == null || !s.Vehicle.Exists())
+                {
+                    continue;
+                }
+                Vector3 radar = s.Kind == SourceKind.Trap ? s.Position : s.Vehicle.Position + s.Vehicle.UpVector * Sources.RadarHeight;
+                float distance = radar.DistanceTo(player.Position);
+                if (distance <= config.VisualRange && speed > config.VisualSpeed && GameApi.MapClear(radar, roof))
+                {
+                    Clock(s, copOf(s), -1f, arcade, config);
+                    return;
+                }
+                if (!transmitting.Contains(s) || s.Beams == null || distance > s.ClockRange * 1.5f || !LineOfSight(radar, roof))
+                {
+                    continue;
+                }
+                others = others ?? World.GetNearbyVehicles(player.Position, Clocking.CoverDistance)
+                    .Where(v => v != car && v.Exists())
+                    .Select(v => new Target(v.Position, v.Velocity, Clocking.Rcs(GameApi.VehicleClass(v))))
+                    .ToList();
+                Vector3 radarVelocity = s.Kind == SourceKind.Moving ? s.Vehicle.Velocity : Vector3.Zero;
+                float weather = WeatherLoss.DbPerKm(weatherFrom, weatherTo, blend, s.Band);
+                var nearOthers = others.Where(o => o.Position.DistanceTo(s.Vehicle.Position) > 1f);
+                if (!Clocking.Clocks(radar, radarVelocity, s.Beams, s.Mode, s.Band, s.ClockRange, weather, player, nearOthers)
+                    || Covered(radar, roof, car, s.Vehicle))
+                {
+                    continue;
+                }
+                float measured = Clocking.MeasuredSpeed(s.Kind == SourceKind.Moving, radar, player);
+                if (measured * MsToKmh > config.ClockSpeed)
+                {
+                    Clock(s, copOf(s), measured, arcade, config);
+                    return;
+                }
+            }
+        }
+
+        /// <summary>
+        /// The radar sees the player, by the detector's rule with no detector needed: a direct ray or one HighRay above
+        /// both ends is clear of map collision, and beyond Sight.RayRange, the heightmap doesn't rise above the line.
+        /// </summary>
+        static bool LineOfSight(Vector3 radar, Vector3 roof)
+        {
+            if (radar.DistanceTo(roof) > Sight.RayRange
+                && Terrain.Blocks(radar, roof, GameApi.HeightmapFloor, HeightStep, 0f, HeightSkip))
+            {
+                return false;
+            }
+            Vector3 high = Vector3.WorldUp * HighRay;
+            return GameApi.MapClear(radar, roof) || GameApi.MapClear(radar + high, roof + high);
+        }
+
+        /// <summary>A vehicle taller than the player's car is in the way.</summary>
+        static bool Covered(Vector3 radar, Vector3 roof, Vehicle car, Vehicle unit)
+        {
+            Vector3 to = roof - radar;
+            float length = to.Length();
+            if (length <= RayShort)
+            {
+                return false;
+            }
+            Vehicle hit = GameApi.VehicleOnRay(radar, radar + to * ((length - RayShort) / length), unit);
+            return hit != null && hit != car && GameApi.ModelHeight(hit.Model) > GameApi.ModelHeight(car.Model);
+        }
+
+        /// <summary>measured is m/s, or below 0 when clocked by eye, with no readout.</summary>
+        void Clock(Source s, Ped cop, float measured, bool arcade, Config config)
+        {
+            s.Clocked = true;
+            GameApi.ReportSpeeding();
+            GameApi.SetSiren(s.Vehicle, true);
+            GameApi.LetGo(cop ?? s.Vehicle.Driver);
+            bool show = config.Readout == ReadoutMode.Always || (config.Readout == ReadoutMode.Arcade && arcade);
+            if (measured >= 0f && show)
+            {
+                ReadoutValue = (int)Math.Round(measured * (GameApi.Metric() ? MsToKmh : MsToMph));
+                ReadoutLeft = ReadoutTime;
+            }
+        }
+    }
+}

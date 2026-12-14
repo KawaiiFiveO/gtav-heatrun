@@ -1,0 +1,378 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Globalization;
+using System.Linq;
+using GTA;
+using GTA.Math;
+
+namespace RadarDetector
+{
+    /// <summary>
+    /// Speed traps at the spots: which are active, by placement; their parked cars, spawned within SpawnDistance and
+    /// removed beyond RemoveDistance; their beams, set once the area's road nodes load; and instant-on bursts. A spot
+    /// switches on or off only beyond RemoveDistance.
+    /// </summary>
+    sealed class Traps
+    {
+        const float SpawnDistance = 400f, RemoveDistance = 500f;
+        const int PlacementMs = 1000, BurstCheckMs = 1000, BurstMs = 1500;
+        /// <summary>Instant-on: a vehicle within this angle of a beam, deg, makes the officer transmit.</summary>
+        const float BurstAngle = 30f;
+        /// <summary>Farther road nodes are a wrong match, m; nodes requested around a spot, m each way, and the wait for them, ms.</summary>
+        const float MaxNodeDistance = 50f, NodeArea = 100f;
+        const int NodeWaitMs = 3000, HighwayFlag = 64;
+        /// <summary>Spots north of this, m, are in Blaine County, with sheriff's cars.</summary>
+        const float CountyLine = 1500f;
+        static readonly string[] CityCars = { "police", "police2", "police3" }, CountyCars = { "sheriff", "sheriff2" };
+        const string CityCop = "s_m_y_cop_01", CountyCop = "s_m_y_sheriff_01";
+        /// <summary>Debug drawing: traps this close, m, and each beam's arrow and arrowhead length, m.</summary>
+        const float DrawDistance = 600f, ArrowLength = 30f, ArrowHead = 4f;
+
+        sealed class Trap
+        {
+            public Spot Spot;
+            public int Index;
+            public Source Source;
+            public bool Active, Desired, Adversarial, InstantOn, Receding, TwoAntennas;
+            public Ped Cop;
+            public Blip Blip;
+            public int BurstUntil, NextBurstCheck, ResolveStart = -1;
+        }
+
+        readonly List<Trap> traps = new List<Trap>();
+        readonly Adversary adversary = new Adversary();
+        readonly Random random = new Random();
+        int nextPlacement;
+
+        /// <summary>Debug: a CSV line for each spot, with how its beams were chosen; filled as they're set.</summary>
+        public readonly List<string> SpotReport = new List<string>();
+
+        public Traps(List<Spot> spots, Func<int> nextId, Config config)
+        {
+            for (int i = 0; i < spots.Count; i++)
+            {
+                traps.Add(new Trap
+                {
+                    Spot = spots[i],
+                    Index = i,
+                    Source = new Source
+                    {
+                        Id = nextId(),
+                        Kind = SourceKind.Trap,
+                        Band = Band.Ka,
+                        Range = config.TrapRange,
+                        ClockRange = config.TrapClockRange,
+                        Position = spots[i].Position + Vector3.WorldUp * Sources.RadarHeight,
+                        Beams = null,
+                        Sight = new Sight(random.Next(Sources.ScanMs)),
+                    },
+                });
+            }
+        }
+
+        /// <summary>Adversarial placement's chance now, 0 to 1; 0 with shifts.</summary>
+        public float AdversaryChance(Config config) =>
+            config.Placement == Placement.Adversarial ? Adversary.Chance(adversary.SinceEncounter, config.AdversarialTime) : 0f;
+
+        /// <summary>Active traps transmitting now: all of them, aside from instant-on traps between bursts.</summary>
+        public IEnumerable<Source> Transmitting(int now, Config config) =>
+            traps.Where(t => t.Active && (!t.InstantOn || config.DebugSpotsTransmit || now < t.BurstUntil)).Select(t => t.Source);
+
+        /// <summary>Active traps with their car parked, which can clock.</summary>
+        public IEnumerable<Source> Units() =>
+            traps.Where(t => t.Active && t.Source.Vehicle != null && t.Source.Vehicle.Exists()).Select(t => t.Source);
+
+        /// <summary>The officer at a trap.</summary>
+        public Ped CopOf(Source source) => traps.FirstOrDefault(t => t.Source == source)?.Cop;
+
+        /// <summary>encounter: a trap or moving radar reached 3 segments; travel is the player's direction of travel.</summary>
+        public void Update(int now, float dt, Vector3 player, Vector3 travel, bool onHighway, bool encounter, Config config)
+        {
+            if (encounter)
+            {
+                adversary.Encounter();
+            }
+            if (config.Placement == Placement.Adversarial && adversary.Update(dt, onHighway, config.AdversarialTime, random.NextDouble()))
+            {
+                var active = new HashSet<int>(traps.Where(t => t.Desired).Select(t => t.Index));
+                int pick = Adversary.PickAhead(traps.Select(t => t.Spot).ToList(), active, player, travel, random.NextDouble());
+                if (pick >= 0)
+                {
+                    traps[pick].Desired = traps[pick].Adversarial = true;
+                }
+            }
+            if (now >= nextPlacement)
+            {
+                nextPlacement = now + PlacementMs;
+                Place(player, travel, config);
+            }
+
+            foreach (Trap t in traps)
+            {
+                float distance = t.Spot.Position.DistanceTo(player);
+                if (t.Active != t.Desired && (distance > RemoveDistance || config.DebugSpotsTransmit))
+                {
+                    if (t.Desired)
+                    {
+                        Activate(t, config);
+                    }
+                    else
+                    {
+                        Deactivate(t);
+                    }
+                }
+                ShowBlip(t, config);
+                if (!t.Active)
+                {
+                    continue;
+                }
+                if (t.Source.Beams == null && distance <= config.TrapRange)
+                {
+                    ResolveBeams(t, now);
+                }
+                if (!config.DebugSpotsTransmit)
+                {
+                    if (t.Source.Vehicle == null && distance <= SpawnDistance)
+                    {
+                        Spawn(t);
+                    }
+                    else if (t.Source.Vehicle != null && distance > RemoveDistance)
+                    {
+                        Despawn(t);
+                    }
+                }
+                if (t.InstantOn && t.Source.Beams != null && now >= t.NextBurstCheck && distance <= config.TrapRange)
+                {
+                    t.NextBurstCheck = now + BurstCheckMs;
+                    if (now >= t.BurstUntil && SomethingApproaches(t))
+                    {
+                        t.BurstUntil = now + BurstMs;
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Debug: each active trap within DrawDistance as a marker, red for approaching, orange for receding, purple for
+        /// two antennas, and yellow until its beams are set, with an arrow along each beam.
+        /// </summary>
+        public void DrawDebug(Vector3 player)
+        {
+            foreach (Trap t in traps)
+            {
+                if (!t.Active || t.Spot.Position.DistanceTo(player) > DrawDistance)
+                {
+                    continue;
+                }
+                Vector3[] beams = t.Source.Beams;
+                Color color = beams == null ? Color.FromArgb(160, 255, 220, 0)
+                    : beams.Length > 1 ? Color.FromArgb(160, 180, 60, 255)
+                    : t.Source.Mode == RadarMode.Receding ? Color.FromArgb(160, 255, 140, 0)
+                    : Color.FromArgb(160, 255, 40, 40);
+                GameApi.DrawCylinder(t.Spot.Position - Vector3.WorldUp, 0.6f, 4f, color);
+                if (beams == null)
+                {
+                    continue;
+                }
+                Vector3 from = t.Spot.Position + Vector3.WorldUp;
+                Color line = Color.FromArgb(255, color.R, color.G, color.B);
+                foreach (Vector3 beam in beams)
+                {
+                    Vector3 tip = from + beam * ArrowLength;
+                    var side = new Vector3(-beam.Y, beam.X, 0f);
+                    GameApi.DrawLine(from, tip, line);
+                    GameApi.DrawLine(tip, tip - beam * ArrowHead + side * ArrowHead * 0.5f, line);
+                    GameApi.DrawLine(tip, tip - beam * ArrowHead - side * ArrowHead * 0.5f, line);
+                }
+            }
+        }
+
+        /// <summary>While the player is wanted, lets every trap's officer react, such as to join a chase.</summary>
+        public void LetGoCops()
+        {
+            foreach (Trap t in traps)
+            {
+                GameApi.LetGo(t.Cop);
+            }
+        }
+
+        /// <summary>Removes the traps' cars and blips, when the script stops.</summary>
+        public void Clear()
+        {
+            foreach (Trap t in traps)
+            {
+                Despawn(t);
+                t.Blip?.Delete();
+                t.Blip = null;
+            }
+        }
+
+        void Place(Vector3 player, Vector3 travel, Config config)
+        {
+            if (config.DebugSpotsTransmit)
+            {
+                traps.ForEach(t => t.Desired = true);
+                return;
+            }
+            if (config.Placement == Placement.Shifts)
+            {
+                GameApi.Clock(out int year, out int month, out int day, out int minute);
+                HashSet<int> onDuty = ShiftSchedule.OnDuty(ShiftSchedule.DayNumber(year, month, day), minute, traps.Count, config.ShiftTraps);
+                foreach (Trap t in traps)
+                {
+                    t.Desired = onDuty.Contains(t.Index);
+                }
+                return;
+            }
+            foreach (Trap t in traps)
+            {
+                if (t.Adversarial && Adversary.IsBehind(t.Spot, player, travel))
+                {
+                    t.Desired = t.Adversarial = false;
+                }
+                t.Desired &= t.Adversarial;
+            }
+        }
+
+        /// <summary>Rolls once for instant-on, receding, and two antennas; the beams are set again when the player comes near.</summary>
+        void Activate(Trap t, Config config)
+        {
+            t.Active = true;
+            t.InstantOn = !config.DebugSpotsTransmit && random.NextDouble() < config.InstantOnChance;
+            t.Receding = random.NextDouble() < config.RecedingChance;
+            t.TwoAntennas = random.NextDouble() < config.TwoAntennaChance;
+            t.BurstUntil = 0;
+            t.ResolveStart = -1;
+            t.Source.Beams = null;
+            t.Source.Clocked = false;
+            t.Source.Filter.Reset();
+        }
+
+        static void Deactivate(Trap t)
+        {
+            t.Active = false;
+            t.Adversarial = false;
+            Despawn(t);
+        }
+
+        /// <summary>
+        /// Sets a trap's beams once its road nodes are loaded, or after NodeWaitMs: on the antenna facing oncoming traffic,
+        /// from the nearest road node within MaxNodeDistance, else the front antenna; a receding unit's faces the other way.
+        /// On a road with no divider, a two-antenna unit uses both, clocking approaching traffic both ways.
+        /// </summary>
+        void ResolveBeams(Trap t, int now)
+        {
+            if (t.ResolveStart < 0)
+            {
+                t.ResolveStart = now;
+            }
+            Spot spot = t.Spot;
+            if (!GameApi.RequestNodes(spot.Position, NodeArea) && now - t.ResolveStart < NodeWaitMs)
+            {
+                return;
+            }
+            Vector3 facing = Signal.HeadingVector(spot.Heading);
+            Vector3 antenna = facing;
+            bool found = GameApi.TrafficHeading(spot.Position, out float traffic, out Vector3 node)
+                && node.DistanceTo(spot.Position) <= MaxNodeDistance;
+            if (found)
+            {
+                Vector3 oncoming = -Signal.HeadingVector(traffic);
+                antenna = Vector3.Dot(facing, oncoming) >= 0f ? facing : -facing;
+            }
+            GameApi.ClosestRoad(spot.Position, out int lanesForward, out int lanesBack, out float median);
+            int flags = GameApi.NodeFlags(spot.Position);
+            bool undivided = lanesForward > 0 && lanesBack > 0 && flags >= 0 && (flags & HighwayFlag) == 0;
+            bool both = undivided && t.TwoAntennas;
+            bool receding = !both && t.Receding;
+            t.Source.Beams = both ? new[] { facing, -facing } : new[] { receding ? -antenna : antenna };
+            t.Source.Mode = receding ? RadarMode.Receding : RadarMode.Approaching;
+            SpotReport.Add(string.Format(CultureInfo.InvariantCulture, "{0},{1:0.0},{2:0.0},{3:0.0},{4},{5:0.0},{6:0.0},{7},{8},{9},{10},{11:0.0},{12},{13},{14},{15},{16}",
+                t.Index, spot.Position.X, spot.Position.Y, spot.Heading, found, traffic, node == Vector3.Zero ? -1f : node.DistanceTo(spot.Position),
+                lanesForward, lanesBack, median, flags, undivided, both, both ? "both" : Vector3.Dot(antenna, facing) > 0f ? "front" : "rear",
+                t.Source.Mode, t.InstantOn, now - t.ResolveStart));
+        }
+
+        /// <summary>A vehicle in a beam, within clocking range, moving the way the unit clocks.</summary>
+        static bool SomethingApproaches(Trap t)
+        {
+            Source s = t.Source;
+            foreach (Vehicle v in World.GetNearbyVehicles(s.Position, s.ClockRange))
+            {
+                if (v == s.Vehicle || !v.Exists())
+                {
+                    continue;
+                }
+                Vector3 to = v.Position - s.Position;
+                if (!s.Beams.Any(b => Signal.Angle(Signal.Flat(b), Signal.Flat(to)) < BurstAngle))
+                {
+                    continue;
+                }
+                float closing = -Vector3.Dot(v.Velocity, to) / Math.Max(1f, to.Length());
+                if (s.Mode == RadarMode.Approaching ? closing > 1f : closing < -1f)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Requests the car's and officer's models, and spawns them on a later frame once both are loaded.</summary>
+        static void Spawn(Trap t)
+        {
+            bool county = t.Spot.Position.Y > CountyLine;
+            string[] cars = county ? CountyCars : CityCars;
+            var carModel = new Model(cars[t.Index % cars.Length]);
+            var copModel = new Model(county ? CountyCop : CityCop);
+            bool carLoaded = GameApi.Load(carModel), copLoaded = GameApi.Load(copModel);
+            if (!carLoaded || !copLoaded)
+            {
+                return;
+            }
+            Vehicle car = GameApi.CreateVehicle(carModel, t.Spot.Position, t.Spot.Heading);
+            if (car == null)
+            {
+                return;
+            }
+            t.Source.Vehicle = car;
+            t.Cop = GameApi.CreateCop(car, copModel);
+        }
+
+        /// <summary>A trap whose officer clocked the player is left to the game, which may be chasing; others are deleted.</summary>
+        static void Despawn(Trap t)
+        {
+            Vehicle car = t.Source.Vehicle;
+            if (car != null && car.Exists())
+            {
+                if (t.Source.Clocked)
+                {
+                    GameApi.Release(t.Cop);
+                    GameApi.Release(car);
+                }
+                else
+                {
+                    t.Cop?.Delete();
+                    car.Delete();
+                }
+            }
+            t.Source.Vehicle = null;
+            t.Cop = null;
+        }
+
+        /// <summary>Debug: active spots on the map with TrapBlips, every spot with MarkSpots.</summary>
+        static void ShowBlip(Trap t, Config config)
+        {
+            bool show = (config.DebugTrapBlips && t.Active) || config.DebugMarkSpots;
+            if (show && t.Blip == null)
+            {
+                t.Blip = GameApi.CreateBlip(t.Spot.Position);
+            }
+            else if (!show && t.Blip != null)
+            {
+                t.Blip.Delete();
+                t.Blip = null;
+            }
+        }
+    }
+}
