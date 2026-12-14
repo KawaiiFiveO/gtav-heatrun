@@ -146,6 +146,16 @@ namespace RadarDetector
             float length = f.Length();
             return length <= 0f ? Vector3.Zero : f / length;
         }
+
+        /// <summary>
+        /// Beam turned onto the road's axis, whichever way is nearer; unchanged when more than maxTurn deg off it. Both
+        /// unit length.
+        /// </summary>
+        public static Vector3 AimAlongRoad(Vector3 beam, Vector3 road, float maxTurn)
+        {
+            Vector3 axis = Vector3.Dot(beam, road) >= 0f ? road : -road;
+            return Angle(beam, axis) <= maxTurn ? axis : beam;
+        }
     }
 
     /// <summary>Loss in rain and snow, dB per km one way, by weather name hash. No game calls.</summary>

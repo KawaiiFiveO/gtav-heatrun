@@ -22,6 +22,8 @@ namespace RadarDetector
         /// <summary>Farther road nodes are a wrong match, m; nodes requested around a spot, m each way, and the wait for them, ms.</summary>
         const float MaxNodeDistance = 50f, NodeArea = 100f;
         const int NodeWaitMs = 3000, HighwayFlag = 64;
+        /// <summary>A beam within this of the road, deg, is aimed along it.</summary>
+        const float MaxAim = 45f;
         /// <summary>Spots north of this, m, are in Blaine County, with sheriff's cars.</summary>
         const float CountyLine = 1500f;
         static readonly string[] CityCars = { "police", "police2", "police3" }, CountyCars = { "sheriff", "sheriff2" };
@@ -283,7 +285,8 @@ namespace RadarDetector
         /// <summary>
         /// Sets a trap's beams once its road nodes are loaded, or after NodeWaitMs: on the antenna facing oncoming traffic,
         /// from the nearest road node within MaxNodeDistance, else the front antenna; a receding unit's faces the other way.
-        /// On a road with no divider, a two-antenna unit uses both, clocking approaching traffic both ways.
+        /// On a road with no divider, a two-antenna unit uses both, clocking approaching traffic both ways. With a node,
+        /// each beam is aimed along the road within MaxAim.
         /// </summary>
         void ResolveBeams(Trap t, int now)
         {
@@ -310,12 +313,24 @@ namespace RadarDetector
             bool undivided = lanesForward > 0 && lanesBack > 0 && flags >= 0 && (flags & HighwayFlag) == 0;
             bool both = undivided && t.TwoAntennas;
             bool receding = !both && t.Receding;
-            t.Source.Beams = both ? new[] { facing, -facing } : new[] { receding ? -antenna : antenna };
+            Vector3[] beams = both ? new[] { facing, -facing } : new[] { receding ? -antenna : antenna };
+            float turn = 0f;
+            if (found)
+            {
+                Vector3 road = Signal.HeadingVector(traffic);
+                for (int i = 0; i < beams.Length; i++)
+                {
+                    Vector3 aimed = Signal.AimAlongRoad(beams[i], road, MaxAim);
+                    turn = Math.Max(turn, Signal.Angle(beams[i], aimed));
+                    beams[i] = aimed;
+                }
+            }
+            t.Source.Beams = beams;
             t.Source.Mode = receding ? RadarMode.Receding : RadarMode.Approaching;
-            SpotReport.Add(string.Format(CultureInfo.InvariantCulture, "{0},{1:0.0},{2:0.0},{3:0.0},{4},{5:0.0},{6:0.0},{7},{8},{9},{10},{11:0.0},{12},{13},{14},{15},{16}",
+            SpotReport.Add(string.Format(CultureInfo.InvariantCulture, "{0},{1:0.0},{2:0.0},{3:0.0},{4},{5:0.0},{6:0.0},{7},{8},{9:0.0},{10},{11},{12},{13},{14:0.0},{15},{16},{17}",
                 t.Index, spot.Position.X, spot.Position.Y, spot.Heading, found, traffic, node == Vector3.Zero ? -1f : node.DistanceTo(spot.Position),
                 lanesForward, lanesBack, median, flags, undivided, both, both ? "both" : Vector3.Dot(antenna, facing) > 0f ? "front" : "rear",
-                t.Source.Mode, t.InstantOn, now - t.ResolveStart));
+                turn, t.Source.Mode, t.InstantOn, now - t.ResolveStart));
         }
 
         /// <summary>A vehicle in a beam, within clocking range, moving the way the unit clocks.</summary>

@@ -151,6 +151,23 @@ namespace RadarDetector.Tests
             Assert.Equal(1f, f.Length(), 4);
             Assert.Equal(Vector3.Zero, Signal.Flat(new Vector3(0f, 0f, 5f)));
         }
+
+        [Fact]
+        public void BeamNearTheRoadIsAimedAlongIt()
+        {
+            Vector3 road = Signal.HeadingVector(0f);
+            Vector3 ahead = Signal.AimAlongRoad(Signal.HeadingVector(20f), road, 45f);
+            Assert.Equal(0f, Signal.Angle(ahead, road), 3);
+            Vector3 behind = Signal.AimAlongRoad(Signal.HeadingVector(200f), road, 45f);
+            Assert.Equal(180f, Signal.Angle(behind, road), 3);
+        }
+
+        [Fact]
+        public void BeamFarOffTheRoadKeepsItsDirection()
+        {
+            Vector3 beam = Signal.HeadingVector(87f);
+            Assert.Equal(0f, Signal.Angle(beam, Signal.AimAlongRoad(beam, Signal.HeadingVector(0f), 45f)), 3);
+        }
     }
 
     public class WeatherLossTests
