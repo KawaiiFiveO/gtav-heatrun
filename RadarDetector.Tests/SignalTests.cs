@@ -59,6 +59,7 @@ namespace RadarDetector.Tests
             Assert.Equal(0f, Signal.BeamLoss(north, new Vector3(0f, 100f, 0f), Band.Ka), 3);
             Assert.Equal(12f, Signal.PatternLoss(10f, 10f, 100f), 3);
             Assert.Equal(Signal.BeamFloorDb, Signal.BeamLoss(north, new Vector3(0f, -100f, 0f), Band.K));
+            Assert.True(Signal.MainLobeLoss(north, new Vector3(0f, -100f, 0f), Band.K) > Signal.BeamFloorDb);
             Assert.Equal(Signal.AntennaFloorDb, Signal.AntennaLoss(180f));
             var aside = new Vector3(20f, 100f, 0f);
             Assert.True(Signal.BeamLoss(north, aside, Band.Ka) > Signal.BeamLoss(north, aside, Band.K));

@@ -69,7 +69,7 @@ namespace RadarDetector
             float best = float.NegativeInfinity;
             foreach (Vector3 beam in beams)
             {
-                best = Math.Max(best, Signal.RadarMargin(clockRange, distance, Signal.BeamLoss(beam, to, band), weatherDbPerKm, target.Rcs));
+                best = Math.Max(best, Signal.RadarMargin(clockRange, distance, Signal.MainLobeLoss(beam, to, band), weatherDbPerKm, target.Rcs));
             }
             return best;
         }

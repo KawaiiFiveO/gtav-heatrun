@@ -31,6 +31,13 @@ namespace RadarDetector.Tests
         }
 
         [Fact]
+        public void CarsBehindTheUnitAreNotClocked()
+        {
+            Assert.True(Margin(Car(-20f, -South)) < 0f);
+            Assert.True(Margin(Car(20f, -South), RadarMode.Receding) > 0f);
+        }
+
+        [Fact]
         public void ClockedWithinRangeOnly()
         {
             var none = new List<Target>();

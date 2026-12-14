@@ -17,7 +17,7 @@ namespace RadarDetector
         public const float FrontSector = 55f, ArrowHysteresis = 5f;
         /// <summary>Loss with line of sight blocked; reflections still get through, dB.</summary>
         public const float BlockDb = 20f;
-        /// <summary>Most beam loss, from scatter, dB.</summary>
+        /// <summary>Most beam loss at a detector, from scatter, dB.</summary>
         public const float BeamFloorDb = 18f;
         public const float AntennaWidth = 70f, AntennaFloorDb = 20f;
         /// <summary>Radar cross section of a car, m².</summary>
@@ -43,16 +43,19 @@ namespace RadarDetector
             return Math.Min(12f * x * x, floorDb);
         }
 
+        /// <summary>Loss at a detector: MainLobeLoss, at most BeamFloorDb.</summary>
+        public static float BeamLoss(Vector3 beam, Vector3 toCar, Band band) => Math.Min(MainLobeLoss(beam, toCar, band), BeamFloorDb);
+
         /// <summary>
-        /// Loss off a level beam: 12·((h/width)² + (v/VerticalBeamWidth)²) dB for h, the angle off the beam on the
-        /// ground, and v, the angle above or below it; at most BeamFloorDb.
+        /// Loss off a level beam with no scatter, for clocking: 12·((h/width)² + (v/VerticalBeamWidth)²) dB for h, the
+        /// angle off the beam on the ground, and v, the angle above or below it.
         /// </summary>
-        public static float BeamLoss(Vector3 beam, Vector3 toCar, Band band)
+        public static float MainLobeLoss(Vector3 beam, Vector3 toCar, Band band)
         {
             float h = Angle(Flat(beam), Flat(toCar)) / BeamWidth(band);
             float ground = new Vector2(toCar.X, toCar.Y).Length();
             float v = (float)(Math.Atan2(Math.Abs(toCar.Z), ground) * 180.0 / Math.PI) / VerticalBeamWidth;
-            return Math.Min(12f * (h * h + v * v), BeamFloorDb);
+            return 12f * (h * h + v * v);
         }
 
         public static float AntennaLoss(float angle) => PatternLoss(angle, AntennaWidth, AntennaFloorDb);
