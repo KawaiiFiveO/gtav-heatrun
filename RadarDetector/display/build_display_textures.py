@@ -76,8 +76,8 @@ POWER_LED = (128 + 44, 212 - 44, 8)
 MUTE_LABEL_Y = 124
 
 # Count digit: box, segment thickness, gap between segments; slant in x per y for every digit.
-DIGIT = (300, 104, 112, 170)
-SEG_T, SEG_GAP, SLANT = 20, 3, 0.1
+DIGIT = (318, 116, 80, 140)
+SEG_T, SEG_GAP, SLANT = 12, 3, 0.1
 PLATE = (300, 38, 760, 88)
 PLATE_CAP = 27
 BANDS = [("laser", "Laser", BLUE, 126), ("ka", "Ka", RED, 186), ("k", "K", YELLOW, 246)]
@@ -87,6 +87,8 @@ COUNT_LABEL_Y = 300
 STRENGTH_Y, STRENGTH_X0, STRENGTH_STEP, STRENGTH_R = 326, 318, 58, 16
 STRENGTH_LABEL_Y = 368
 STRENGTH_COLORS = [GREEN, GREEN, YELLOW, YELLOW, YELLOW, RED, RED, RED]
+# Count/Mode and Strength labels, from the strength lights' left edge.
+LABEL_X = STRENGTH_X0 - STRENGTH_R - 6
 ARROW_CX, ARROW_HALF = 888, 90
 ARROW_FRONT, ARROW_SIDE, ARROW_REAR = (36, 138), 194, (250, 352)  # front and rear: top and bottom y; side: center y
 
@@ -94,8 +96,8 @@ ARROW_FRONT, ARROW_SIDE, ARROW_REAR = (36, 138), 194, (250, 352)  # front and re
 READOUT = (6, DISPLAY_H + 8, 256, BODY_H - 6)
 READOUT_RADIUS = 14
 READOUT_WINDOW = (16, DISPLAY_H + 18, 246, BODY_H - 16)
-SPEED_DIGITS = [(56 + i * 56, DISPLAY_H + 28, 34, 56) for i in range(3)]
-SPEED_T, SPEED_GAP = 8, 2
+SPEED_DIGITS = [(62 + i * 52, DISPLAY_H + 28, 30, 56) for i in range(3)]
+SPEED_T, SPEED_GAP = 6, 2
 
 # Segments a to g; the count digit adds diagonals h, up right, and i, down right.
 SEGMENTS = "abcdefghi"
@@ -211,7 +213,7 @@ def segment_points(name, box, t, g):
         return [p0, (p0[0] + ux + nx, p0[1] + uy + ny), (p1[0] - ux + nx, p1[1] - uy + ny), p1,
                 (p1[0] - ux - nx, p1[1] - uy - ny), (p0[0] + ux - nx, p0[1] + uy - ny)]
 
-    center, inset, dw = (left + right) / 2 - 2, t / 2 + g - 2, t * 0.75
+    center, inset, dw = (left + right) / 2 - 1, t / 2 + g, t
     shapes = {
         "a": lambda: hseg(left + g, right - g, top),
         "b": lambda: vseg(right, top + g, mid - g),
@@ -387,8 +389,8 @@ def body(light_list):
         cap = BAND_CAP * (0.8 if key == "laser" else 1.0)
         paint(canvas, text_mask(label, LABEL_FONT, cap, BAND_LABEL_RIGHT, y + cap / 2, "rs"), LABEL)
         paint(canvas, wave_mask(key, y), LABEL)
-    paint(canvas, text_mask("Count/Mode", LABEL_FONT, 16, DIGIT[0] - 4, COUNT_LABEL_Y, "ls"), SMALL_LABEL)
-    paint(canvas, text_mask("Strength", LABEL_FONT, 16, DIGIT[0] - 4, STRENGTH_LABEL_Y, "ls"), SMALL_LABEL)
+    paint(canvas, text_mask("Count/Mode", LABEL_FONT, 16, LABEL_X, COUNT_LABEL_Y, "ls"), SMALL_LABEL)
+    paint(canvas, text_mask("Strength", LABEL_FONT, 16, LABEL_X, STRENGTH_LABEL_Y, "ls"), SMALL_LABEL)
     return canvas
 
 
