@@ -1,0 +1,80 @@
+using System.IO;
+using System.Windows.Forms;
+using Xunit;
+
+namespace RadarDetector.Tests
+{
+    public class ConfigTests
+    {
+        [Theory]
+        [InlineData("F6", Keys.F6)]
+        [InlineData("Ctrl+F6", Keys.Control | Keys.F6)]
+        [InlineData("alt+shift+k", Keys.Alt | Keys.Shift | Keys.K)]
+        public void ParsesKeysWithModifiers(string text, Keys expected)
+        {
+            Assert.True(Config.TryParseKey(text, out Keys key));
+            Assert.Equal(expected, key);
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("Ctrl")]
+        [InlineData("NotAKey")]
+        public void RejectsOtherKeys(string text)
+        {
+            Assert.False(Config.TryParseKey(text, out _));
+        }
+
+        [Fact]
+        public void ShippedIniGivesTheDefaults()
+        {
+            Culture.Run("pt-BR", () =>
+            {
+                using (var dir = new TempDir())
+                {
+                    Config empty = Config.Load(dir.File("missing.ini"));
+                    string shipped = Path.Combine(Path.GetDirectoryName(typeof(ConfigTests).Assembly.Location), "RadarDetector.ini");
+                    Config read = Config.Load(shipped);
+                    Assert.Equal(empty.Mode, read.Mode);
+                    Assert.Equal(empty.MuteKey, read.MuteKey);
+                    Assert.Equal(empty.HideKey, read.HideKey);
+                    Assert.Equal(Keys.Shift | Keys.F6, read.HideKey);
+                    Assert.Equal(empty.Scale, read.Scale);
+                    Assert.Equal(empty.Volume, read.Volume);
+                    Assert.Equal(empty.MutedVolume, read.MutedVolume);
+                    Assert.Equal(empty.LaserVolume, read.LaserVolume);
+                    Assert.Equal(empty.LaserQuietVolume, read.LaserQuietVolume);
+                    Assert.Equal(0f, read.MutedVolume);
+                    Assert.False(read.DebugAlwaysDetector);
+                    Assert.Equal(0f, read.SensitivityDb, 4);
+                    Assert.Equal(empty.TrapRange, read.TrapRange);
+                    Assert.Equal(empty.TwoAntennaChance, read.TwoAntennaChance);
+                    Assert.Equal(empty.ClassChance, read.ClassChance);
+                    Assert.Equal(0.8f, read.Volume);
+                    Assert.Equal(0.6f, read.ChanceFor(7), 4);
+                    Assert.Equal(0f, read.ChanceFor(18));
+                }
+            });
+        }
+
+        [Fact]
+        public void ReadsValuesAndClampsThem()
+        {
+            Culture.Run("pt-BR", () =>
+            {
+                using (var dir = new TempDir())
+                {
+                    File.WriteAllText(dir.File("a.ini"), "[Detector]\nMode = arcade\nSensitivity = 200\n[Display]\nScale = 1.5\nAnchor = BottomRight\n[Sound]\nVolume = 3\n[Chance]\nSuper = 150\n[Keys]\nMute = None\n");
+                    Config c = Config.Load(dir.File("a.ini"));
+                    Assert.Equal(DetectorMode.Arcade, c.Mode);
+                    Assert.Equal(20f * (float)System.Math.Log10(2), c.SensitivityDb, 3);
+                    Assert.Equal(1.5f, c.Scale);
+                    Assert.Equal(Anchor.BottomRight, c.Anchor);
+                    Assert.Equal(1f, c.Volume);
+                    Assert.Equal(1f, c.ChanceFor(7));
+                    Assert.Equal(Keys.None, c.MuteKey);
+                }
+            });
+        }
+    }
+}

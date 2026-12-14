@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>Library</OutputType>
+    <AssemblyName>RadarDetector</AssemblyName>
+    <RootNamespace>RadarDetector</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <Version>0.1.0</Version>
+    <!-- .NET analyzers; on net48 they run only with AnalysisLevel set. Rules turned off are in ../.editorconfig. -->
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <!-- GameDir comes from ../GameDir.props via ../Directory.Build.props. It is the Legacy game: the DLL is compiled
+         against ScriptHookVDotNet 3.7 nightly and runs on Enhanced too. -->
+    <!-- Game folder that Deploy copies to: GameDir, or EnhancedGameDir with -p:Edition=Enhanced. -->
+    <DeployDir Condition="'$(DeployDir)' == '' and '$(Edition)' == 'Enhanced'">$(EnhancedGameDir)</DeployDir>
+    <DeployDir Condition="'$(DeployDir)' == ''">$(GameDir)</DeployDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Compile against the SHVDN v3 API that the game actually loads. Not copied to output. -->
+    <Reference Include="ScriptHookVDotNet3">
+      <HintPath>$(GameDir)\ScriptHookVDotNet3.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Tests in ../RadarDetector.Tests/ use the internal types. -->
+    <InternalsVisibleTo Include="RadarDetector.Tests" />
+  </ItemGroup>
+
+  <!-- dotnet build -t:Deploy : copies the DLL into scripts/, and the sounds and spot file into scripts/RadarDetector/.
+       The INI is copied if none exists; an installed INI gets the keys and sections it lacks. -->
+  <Import Project="MergeIni.targets" />
+  <ItemGroup>
+    <Sound Include="sounds\*.wav" />
+  </ItemGroup>
+  <Target Name="Deploy" DependsOnTargets="Build">
+    <Error Condition="'$(Edition)' == 'Enhanced' and '$(EnhancedGameDir)' == ''" Text="EnhancedGameDir is not set in GameDir.props." />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(DeployDir)\scripts" />
+    <Copy SourceFiles="@(Sound)" DestinationFolder="$(DeployDir)\scripts\RadarDetector\sounds" />
+    <Copy SourceFiles="spots.txt" DestinationFolder="$(DeployDir)\scripts\RadarDetector" />
+    <MergeIni Shipped="RadarDetector.ini" Installed="$(DeployDir)\scripts\RadarDetector.ini" />
+    <Copy SourceFiles="RadarDetector.ini" DestinationFolder="$(DeployDir)\scripts" Condition="!Exists('$(DeployDir)\scripts\RadarDetector.ini')" />
+    <Message Importance="high" Text="Deployed to $(DeployDir)\scripts" />
+  </Target>
+
+  <!-- Deploys to GameDir, then to EnhancedGameDir if set. -->
+  <Target Name="DeployAll">
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="Deploy" Properties="Edition=Legacy" />
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="Deploy" Properties="Edition=Enhanced" Condition="'$(EnhancedGameDir)' != ''" />
+  </Target>
+
+</Project>

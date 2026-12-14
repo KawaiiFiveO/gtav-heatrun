@@ -19,6 +19,10 @@ dotnet_diagnostic.CA1805.severity = none
 # Inline arrays in calls are allowed.
 dotnet_diagnostic.CA1861.severity = none
 
+# Written by build_display_textures.py.
+[RadarDetector/DisplayTextures.cs]
+generated_code = true
+
 [*.{csproj,props,targets,slnx,xml,yml,yaml,json}]
 indent_size = 2
 

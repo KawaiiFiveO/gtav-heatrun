@@ -1,0 +1,137 @@
+using System.Collections.Generic;
+using System.Drawing;
+using GTA.Native;
+using GTA.UI;
+using T = RadarDetector.DisplayTextures;
+
+namespace RadarDetector
+{
+    /// <summary>In pixels of a screen 720 high.</summary>
+    sealed class DisplayDraw
+    {
+        const float ScreenHeight = 720f;
+        /// <summary>Not loaded after this counts as not installed.</summary>
+        const int MissingAfterMs = 5000;
+        // Draw order layers: before the HUD, so help text draws over the display, and the default.
+        const int DrawOrderBeforeHud = 1, DrawOrderDefault = 4;
+
+        enum State { Unknown, Installed, Missing }
+
+        readonly List<string> lit = new List<string>();
+        State state;
+        bool requested;
+        int requestTime;
+        float width = 1280f;
+
+        public bool Missing => state == State.Missing;
+
+        /// <summary>Requests the dictionary; a missing one never loads.</summary>
+        public void Probe(int now)
+        {
+            if (state != State.Unknown)
+            {
+                return;
+            }
+            if (!requested)
+            {
+                requested = true;
+                requestTime = now;
+                Function.Call(Hash.REQUEST_STREAMED_TEXTURE_DICT, T.Dict, false);
+            }
+            if (Function.Call<bool>(Hash.HAS_STREAMED_TEXTURE_DICT_LOADED, T.Dict))
+            {
+                state = State.Installed;
+            }
+            else if (now - requestTime > MissingAfterMs)
+            {
+                state = State.Missing;
+            }
+        }
+
+        public static void Release()
+        {
+            Function.Call(Hash.SET_STREAMED_TEXTURE_DICT_AS_NO_LONGER_NEEDED, T.Dict);
+        }
+
+        /// <summary>Frame's lights, and the power light.</summary>
+        public void Draw(DisplayFrame frame, Config config)
+        {
+            if (state != State.Installed || !Function.Call<bool>(Hash.HAS_STREAMED_TEXTURE_DICT_LOADED, T.Dict))
+            {
+                return;
+            }
+            width = ScreenHeight * Screen.AspectRatio;
+            float k = config.Scale;
+            PointF origin = Origin(config, T.Width * k, T.Height * k);
+
+            lit.Clear();
+            lit.Add("power");
+            if (frame.Digit is char digit && T.Glyphs.TryGetValue(digit, out string segments))
+            {
+                foreach (char s in segments)
+                {
+                    lit.Add("seg_" + s);
+                }
+            }
+            if (frame.DecimalPoint)
+            {
+                lit.Add("seg_dp");
+            }
+            for (int i = 1; i <= frame.Strength; i++)
+            {
+                lit.Add("strength_" + i);
+            }
+            if (frame.Front)
+            {
+                lit.Add("arrow_front");
+            }
+            if (frame.Side)
+            {
+                lit.Add("arrow_side");
+            }
+            if (frame.Rear)
+            {
+                lit.Add("arrow_rear");
+            }
+            switch (frame.Band)
+            {
+                case Band.K: lit.Add("band_k"); break;
+                case Band.Ka: lit.Add("band_ka"); break;
+                case Band.Laser: lit.Add("band_laser"); break;
+            }
+
+            // Every SHVDN script shares the draw order.
+            Function.Call(Hash.SET_SCRIPT_GFX_DRAW_ORDER, DrawOrderBeforeHud);
+            Sprite(T.Body, origin.X + T.Width * k / 2f, origin.Y + T.Height * k / 2f, T.Width * k, T.Height * k, 0f, 0f, 1f, T.DisplayV);
+            foreach (string name in lit)
+            {
+                if (T.Lights.TryGetValue(name, out float[] l))
+                {
+                    Sprite(T.Lit, origin.X + (l[4] + l[6] / 2f) * k, origin.Y + (l[5] + l[7] / 2f) * k, l[6] * k, l[7] * k, l[0], l[1], l[2], l[3]);
+                }
+            }
+            Function.Call(Hash.SET_SCRIPT_GFX_DRAW_ORDER, DrawOrderDefault);
+        }
+
+        /// <summary>Top left: X and Y in from the anchor.</summary>
+        PointF Origin(Config config, float w, float h)
+        {
+            float margin = (1f - GameApi.SafeZone()) / 2f;
+            float left = margin * width + config.X, top = margin * ScreenHeight + config.Y;
+            float right = width - margin * width - config.X - w, bottom = ScreenHeight - margin * ScreenHeight - config.Y - h;
+            switch (config.Anchor)
+            {
+                case Anchor.TopRight: return new PointF(right, top);
+                case Anchor.BottomLeft: return new PointF(left, bottom);
+                case Anchor.BottomRight: return new PointF(right, bottom);
+                default: return new PointF(left, top);
+            }
+        }
+
+        void Sprite(string texture, float x, float y, float w, float h, float u1, float v1, float u2, float v2)
+        {
+            Function.Call(Hash.DRAW_SPRITE_ARX_WITH_UV, T.Dict, texture, x / width, y / ScreenHeight, w / width, h / ScreenHeight,
+                u1, v1, u2, v2, 0f, 255, 255, 255, 255, 0);
+        }
+    }
+}

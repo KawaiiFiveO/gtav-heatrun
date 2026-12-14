@@ -1,0 +1,366 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+using GTA;
+using GTA.Native;
+using GTA.UI;
+
+namespace RadarDetector
+{
+    // Disposes its fields in OnAborted, when ScriptHookVDotNet stops the script.
+#pragma warning disable CA1001
+    public class RadarDetectorScript : Script
+#pragma warning restore CA1001
+    {
+        /// <summary>Realistic mode mutes beeps this long into a wanted level, s.</summary>
+        const float WantedMuteDelay = 2f;
+        const int PruneMs = 30000, LogMs = 200;
+
+        readonly Config config;
+        readonly ScriptAudio audio;
+        readonly DisplayDraw display = new DisplayDraw();
+        readonly Sources sources;
+        readonly AlertBeeper beeper = new AlertBeeper();
+        /// <summary>By handle, with the model, for the car's life; the game reuses handles.</summary>
+        readonly Dictionary<int, (int Model, bool Has)> hasDetector = new Dictionary<int, (int, bool)>();
+        readonly List<TextElement> overlay = new List<TextElement>();
+
+        SoundVoice laserVoice, alertVoice;
+        string alertClip;
+        /// <summary>K's and Ka's beep lengths, s, from the sound files.</summary>
+        float kLength = 0.052f, kaLength = 0.126f;
+        StreamWriter soundLog;
+        int vehicle, nextPrune, nextLog, audioMessages, priority = -1;
+        StreamWriter debugLog;
+        readonly string logPath;
+        bool detectorOn, missingReported, hidden, searching;
+        int spotsReported;
+        /// <summary>Null until the mod sets it.</summary>
+        bool? policeShown;
+        float time, wantedTime, allBogeysTime, laserTime, sweepTime = -1f;
+        /// <summary>Helicopters whose Laser alert has sounded, and the one sounding; -1 for none.</summary>
+        readonly HashSet<int> lasersHeard = new HashSet<int>();
+        int laserId = -1;
+        bool laserHeardBefore;
+
+        public RadarDetectorScript()
+        {
+            string dataDir = Path.Combine(BaseDirectory, "RadarDetector");
+            logPath = Path.Combine(dataDir, "debug.csv");
+            config = Config.Load(Path.Combine(BaseDirectory, "RadarDetector.ini"));
+            audio = new ScriptAudio(Path.Combine(dataDir, "sounds"));
+            SoundClip k = audio.Load("k"), ka = audio.Load("ka");
+            kLength = k != null ? k.Frames / (float)ScriptAudio.Rate : kLength;
+            kaLength = ka != null ? ka.Frames / (float)ScriptAudio.Rate : kaLength;
+            sources = new Sources(SpotFile.Load(Path.Combine(dataDir, "spots.txt")));
+            Tick += OnTick;
+            KeyDown += OnKeyDown;
+            Aborted += OnAborted;
+        }
+
+        void OnAborted(object sender, EventArgs e)
+        {
+            if (policeShown == false)
+            {
+                GameApi.SetPoliceOnMinimap(true);
+            }
+            audio.Dispose();
+            debugLog?.Dispose();
+            soundLog?.Dispose();
+            DisplayDraw.Release();
+        }
+
+        void OnKeyDown(object sender, KeyEventArgs e)
+        {
+            if (config.MuteKey != Keys.None && e.KeyData == config.MuteKey)
+            {
+                beeper.Mute();
+            }
+            else if (config.HideKey != Keys.None && e.KeyData == config.HideKey)
+            {
+                hidden = !hidden;
+            }
+        }
+
+        void OnTick(object sender, EventArgs e)
+        {
+            float dt = Game.LastFrameTime;
+            int now = Game.GameTime;
+            time += dt;
+            audio.Update();
+            ReportAudio();
+
+            int wanted = GameApi.WantedLevel();
+            wantedTime = wanted > 0 ? wantedTime + dt : 0f;
+            bool allBogeys = config.Mode == DetectorMode.Arcade && wanted > 0;
+            bool wasSearching = searching;
+            searching = wanted > 0 && GameApi.PoliceSearching();
+            bool spotted = allBogeys && wasSearching && !searching;
+            allBogeysTime = allBogeys ? allBogeysTime + dt : 0f;
+            SetPoliceShown(!(wanted > 0 && (allBogeys || config.HidePoliceRealistic)));
+            Prune(now);
+
+            Vehicle car = Game.Player.Character.CurrentVehicle;
+            bool on = car != null && car.Exists() && HasDetector(car);
+            if (on && (!detectorOn || car.Handle != vehicle))
+            {
+                sweepTime = 0f;
+                audio.Play(audio.Load("power_on"), false, config.Volume);
+            }
+            detectorOn = on;
+            vehicle = on ? car.Handle : 0;
+            if (!on)
+            {
+                StopLaser();
+                StopAlert();
+                beeper.Update(dt, Array.Empty<Bogey>(), 0f, -1, out _);
+                priority = -1;
+                return;
+            }
+
+            display.Probe(now);
+            if (display.Missing && !missingReported)
+            {
+                missingReported = true;
+                GameApi.Notify("~b~Radar Detector~w~: radardetector.ytd not found.");
+            }
+            sources.Update(now, dt, car, allBogeys, config);
+            if (config.DebugLog && sources.SpotReport.Count > spotsReported)
+            {
+                spotsReported = sources.SpotReport.Count;
+                File.WriteAllText(Path.Combine(Path.GetDirectoryName(logPath), "spots_debug.csv"),
+                    "spot,x,y,heading,node_found,traffic_heading,node_distance,lanes_forward,lanes_back,median,node_flags,undivided,two_antennas,beam,wait_ms\n" + string.Join("\n", sources.SpotReport) + "\n");
+            }
+
+            DisplayFrame frame;
+            bool sweeping = sweepTime >= 0f && sweepTime < 2f * DisplayState.SweepHalf;
+            if (sweeping)
+            {
+                frame = new DisplayFrame { Strength = DisplayState.SweepStrength(sweepTime) };
+                sweepTime += dt;
+            }
+            else
+            {
+                frame = DisplayState.Compose(sources.Bogeys, allBogeys, allBogeysTime, time, config.FrontPriorityDb, priority);
+            }
+            priority = frame.Priority;
+            Sound(sweeping, allBogeys, spotted, dt);
+            if (config.DebugLog && now >= nextLog)
+            {
+                nextLog = now + LogMs;
+                WriteLog();
+            }
+            if (!GameApi.IsHudHidden())
+            {
+                if (!hidden)
+                {
+                    display.Draw(frame, config);
+                }
+                if (config.DebugOverlay)
+                {
+                    DrawOverlay(frame);
+                }
+            }
+        }
+
+        /// <summary>Muted, to MutedVolume, by the key, and in realistic mode while wanted.</summary>
+        /// <summary>
+        /// One alert sound at a time, for the source that sounds: K or Ka beeps repeating, timed by the mixer, or the
+        /// Laser loop. The bogey lock tone plays over them: outside All Bogeys when a bogey joins, and in All Bogeys when
+        /// police spot the player again.
+        /// </summary>
+        void Sound(bool sweeping, bool allBogeys, bool spotted, float dt)
+        {
+            IReadOnlyList<Bogey> bogeys = sweeping ? (IReadOnlyList<Bogey>)Array.Empty<Bogey>() : sources.Bogeys;
+            bool start = beeper.Update(dt, bogeys, config.FrontPriorityDb, priority, out int sound);
+            bool muted = beeper.Muted || (config.Mode == DetectorMode.Realistic && wantedTime > WantedMuteDelay);
+            float volume = config.Volume * (muted ? config.MutedVolume : 1f);
+            if ((allBogeys ? spotted : beeper.Locked) && volume > 0f)
+            {
+                audio.Play(audio.Load("lock"), false, volume);
+                LogSound("lock", -1, volume);
+            }
+            if (sound >= 0 && bogeys[sound].Band == Band.Laser)
+            {
+                StopAlert();
+                int id = bogeys[sound].Id;
+                if (id != laserId)
+                {
+                    laserId = id;
+                    laserTime = 0f;
+                    laserHeardBefore = !lasersHeard.Add(id);
+                }
+                laserTime += dt;
+                float laserVolume = volume * AlertBeeper.LaserVolume(laserTime, config.LaserQuietAfter, config.LaserVolume, config.LaserQuietVolume, laserHeardBefore);
+                if (laserVoice == null)
+                {
+                    laserVoice = audio.Play(audio.Load("laser"), true, 0f);
+                    LogSound("laser", id, laserVolume);
+                }
+                audio.SetVolume(laserVoice, laserVolume);
+                return;
+            }
+            StopLaser();
+            if (sound < 0)
+            {
+                StopAlert();
+                return;
+            }
+            bool ka = bogeys[sound].Band == Band.Ka;
+            string clip = ka ? "ka" : "k";
+            float interval = Signal.BeepInterval(DisplayState.Strength(bogeys[sound]), ka ? kaLength : kLength);
+            if (start || alertVoice == null || clip != alertClip)
+            {
+                StopAlert();
+                alertVoice = audio.PlayRepeating(audio.Load(clip), interval, volume);
+                alertClip = clip;
+                LogSound(clip, bogeys[sound].Id, volume);
+            }
+            else
+            {
+                audio.SetInterval(alertVoice, interval);
+                audio.SetVolume(alertVoice, volume);
+            }
+        }
+
+        void StopAlert()
+        {
+            audio.Stop(alertVoice, 0.005f);
+            alertVoice = null;
+            alertClip = null;
+        }
+
+        void StopLaser()
+        {
+            audio.Stop(laserVoice, 0.005f);
+            laserVoice = null;
+            laserTime = 0f;
+            laserId = -1;
+        }
+
+        /// <summary>Debug: each sound started, with the source and the display's priority.</summary>
+        void LogSound(string clip, int source, float volume)
+        {
+            if (!config.DebugLog)
+            {
+                return;
+            }
+            if (soundLog == null)
+            {
+                string path = Path.Combine(Path.GetDirectoryName(logPath), "sounds_debug.csv");
+                bool header = !File.Exists(path);
+                soundLog = new StreamWriter(path, true) { AutoFlush = true, NewLine = "\n" };
+                if (header)
+                {
+                    soundLog.WriteLine("time,sound,source,priority,volume");
+                }
+            }
+            soundLog.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0:0.000},{1},{2},{3},{4:0.00}", Game.GameTime / 1000.0, clip, source, priority, volume));
+        }
+
+        /// <summary>Own cars always; others by their class's chance.</summary>
+        bool HasDetector(Vehicle car)
+        {
+            if (config.DebugAlwaysDetector)
+            {
+                return true;
+            }
+            int model = car.Model.Hash;
+            if (hasDetector.TryGetValue(car.Handle, out (int Model, bool Has) known) && known.Model == model)
+            {
+                return known.Has;
+            }
+            bool has = (config.OwnCars && GameApi.IsPersonalVehicle(car))
+                || DetectorChoice.Has(model, GameApi.Plate(car), config.ChanceFor(GameApi.VehicleClass(car)));
+            hasDetector[car.Handle] = (model, has);
+            return has;
+        }
+
+        /// <summary>Drops cars that no longer exist.</summary>
+        void Prune(int now)
+        {
+            if (now < nextPrune)
+            {
+                return;
+            }
+            nextPrune = now + PruneMs;
+            foreach (int handle in hasDetector.Keys.Where(h => !Function.Call<bool>(Hash.DOES_ENTITY_EXIST, h)).ToList())
+            {
+                hasDetector.Remove(handle);
+            }
+        }
+
+        void SetPoliceShown(bool shown)
+        {
+            if (policeShown == shown || (policeShown == null && shown))
+            {
+                return;
+            }
+            GameApi.SetPoliceOnMinimap(shown);
+            policeShown = shown;
+        }
+
+        void ReportAudio()
+        {
+            if (audio.Messages.Count > audioMessages)
+            {
+                GameApi.Notify("~b~Radar Detector~w~: sound files~n~" + string.Join("~n~", audio.Messages.GetRange(audioMessages, audio.Messages.Count - audioMessages)));
+                audioMessages = audio.Messages.Count;
+            }
+        }
+
+        /// <summary>Debug: which checks blocked, roof, hood, and high rays, and heightmap, as letters, or - for none.</summary>
+        static string Hits(Sight sight)
+        {
+            string hits = (sight.RoofHit ? "R" : "") + (sight.HoodHit ? "H" : "") + (sight.HighHit ? "T" : "") + (sight.HeightBlocked ? "M" : "");
+            return hits.Length == 0 ? "-" : hits;
+        }
+
+        /// <summary>Debug: each source in range, as the overlay shows it, with game time, s.</summary>
+        void WriteLog()
+        {
+            if (debugLog == null)
+            {
+                bool header = !File.Exists(logPath);
+                debugLog = new StreamWriter(logPath, true) { AutoFlush = true, NewLine = "\n" };
+                if (header)
+                {
+                    debugLog.WriteLine("time,id,kind,band,distance,angle,arrow,front_db,rear_db,block,hits,priority");
+                }
+            }
+            foreach (Source s in sources.InRange)
+            {
+                debugLog.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0:0.00},{1},{2},{3},{4:0.0},{5:0.0},{6},{7:0.0},{8:0.0},{9:0.00},{10},{11}",
+                    Game.GameTime / 1000.0, s.Id, s.Kind, s.Band, s.Distance, s.Angle, s.Arrow, s.FrontDb, s.RearDb, s.Sight.Block, Hits(s.Sight), s.Id == priority ? 1 : 0));
+            }
+        }
+
+        /// <summary>Debug: each source in range; * marks the priority.</summary>
+        void DrawOverlay(DisplayFrame frame)
+        {
+            var text = new List<string>
+            {
+                string.Format(CultureInfo.InvariantCulture, "count {0}, strength {1}, band {2}", frame.Count, frame.Strength, frame.Band?.ToString() ?? "-"),
+            };
+            foreach (Source s in sources.InRange.OrderBy(s => s.Distance).Take(12))
+            {
+                text.Add(string.Format(CultureInfo.InvariantCulture, "{0}{1} {2} {3}: {4:0} m, {5:0} deg {6}, front {7:0.0}, rear {8:0.0} dB, block {9:0.00} {10}",
+                    s.Id == priority ? "* " : "", s.Kind, s.Id, s.Band, s.Distance, s.Angle, s.Arrow, s.FrontDb, s.RearDb, s.Sight.Block, Hits(s.Sight)));
+            }
+            while (overlay.Count < text.Count)
+            {
+                overlay.Add(new TextElement("", PointF.Empty, 0.3f, Color.White, GTA.UI.Font.ChaletLondon) { Shadow = true, Outline = true });
+            }
+            for (int i = 0; i < text.Count; i++)
+            {
+                overlay[i].Caption = text[i];
+                overlay[i].Position = new PointF(20f, 200f + i * 18f);
+                overlay[i].Draw();
+            }
+        }
+    }
+}
