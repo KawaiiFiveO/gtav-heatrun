@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Unit tests for RivalCars's code with no game calls. -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>RivalCars.Tests</RootNamespace>
+    <!-- Same analyzers as RivalCars, culture rules included. -->
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../RivalCars/RivalCars.csproj" />
+    <!-- Read by the tests. -->
+    <None Include="../RivalCars/RivalCars.ini" Link="RivalCars.ini" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../RivalCars/roads.csv" Link="roads.csv" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Copied to the output: GTA.Math and ScriptSettings run outside the game. -->
+    <Reference Include="ScriptHookVDotNet3">
+      <HintPath>$(GameDir)\ScriptHookVDotNet3.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="System.Windows.Forms" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+</Project>

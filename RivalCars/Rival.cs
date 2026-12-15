@@ -1,0 +1,458 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using GTA;
+using GTA.Math;
+using GTA.Native;
+using RadarDetector;
+
+namespace RivalCars
+{
+    /// <summary>A rival: car, driver, its driving, and the run's results.</summary>
+    sealed class Rival
+    {
+        public const float ToKmh = 3.6f;
+        const int DriveMs = 200;
+        /// <summary>Nodes are requested this far around the car, each way, m.</summary>
+        const float NodeArea = 600f;
+        /// <summary>Put back on the road after standing this long, s.</summary>
+        const float ResetTime = 2.5f;
+        /// <summary>Nudged vehicles' speed sideways, m/s.</summary>
+        const float NudgeSpeed = 1.6f;
+        const float StuckSpeed = 20f / ToKmh, StuckTime = 10f;
+        const int HitGapMs = 1000, PlanMs = 100, BrakeLightMs = 250;
+        /// <summary>Oncoming cars close at over 100 m/s.</summary>
+        const float TrafficRange = 380f;
+        /// <summary>
+        /// Speed lost in one hit, m/s, that's a crash: the driver loses control for CrashTime, s, and the game's physics takes
+        /// over. Running into traffic from behind takes more than a wall or a head-on hit. Over WreckLoss, the rival is out.
+        /// </summary>
+        const float CrashLoss = 14f, RearEndLoss = 24f, WreckLoss = 42f, CrashTime = 3f;
+        /// <summary>Turns the body to the road, with the lean wanted, at this share of the gap per s, with this much of it per s
+        /// on all wheels, where the suspension does the rest, and off them.</summary>
+        const float UprightRate = 6f, OnWheels = 2f, OffWheels = 12f;
+        /// <summary>Added to the game's gravity in the air, m/s².</summary>
+        const float AirGravity = 10f;
+
+        public readonly Vehicle Car;
+        public readonly Ped Driver;
+        public readonly Style Setup;
+        readonly HumanRoads human;
+        readonly float scale;
+        readonly int seed;
+        public readonly Route Route = new Route();
+        readonly Action<string> log;
+        readonly Blip blip;
+
+        readonly RoomFinder rooms = new RoomFinder();
+        readonly List<Vehicle> near = new List<Vehicle>();
+        bool wandering, offHighway;
+        float stuck, standing, lastSpeed, offTime, crashed;
+        Vector3 wanted;
+        int nextDrive, nextPlan, brakeLightsUntil, lastHit = -HitGapMs;
+
+        /// <summary>Overrides the setup's speed, km/h; 0 for none.</summary>
+        public float SlowTo;
+        public float Time, Distance, HighwayTime, AtSpeedTime, MaxSpeed, LimitKmh;
+        /// <summary>Target speed now, km/h.</summary>
+        public float Target;
+        public int Hits, OffHighway, RouteEnds, Flags;
+        public bool NodesLoaded, HitNow;
+        public int Resets, Crashes;
+        /// <summary>Speed factor for the weather, set from outside.</summary>
+        public float Weather = 1f;
+        /// <summary>The body's angle to the road, deg.</summary>
+        public float Tilt;
+        public bool Pushing;
+        public readonly CarLimits Limits;
+        /// <summary>Null while there's no route, and the game drives.</summary>
+        public RoadDriver Road { get; private set; }
+        /// <summary>Why the run ended early; null while the rival drives.</summary>
+        public string Wreck { get; private set; }
+
+        /// <summary>scale is the speed of every rival, 1 for as it is; seed makes its own lines and mistakes; limits are the car's, with no scale.</summary>
+        public Rival(Vehicle car, Ped driver, Style setup, HumanRoads human, float scale, int seed, CarLimits limits, Action<string> log)
+        {
+            Car = car;
+            Driver = driver;
+            Setup = setup;
+            this.human = human;
+            this.scale = scale;
+            this.seed = seed;
+            this.log = log;
+            Function.Call(Hash.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS, driver.Handle, true);
+            Function.Call(Hash.SET_PED_KEEP_TASK, driver.Handle, true);
+            Function.Call(Hash.SET_DRIVER_ABILITY, driver.Handle, 1f);
+            Function.Call(Hash.SET_DRIVER_AGGRESSIVENESS, driver.Handle, 1f);
+            Function.Call(Hash.SET_ENTITY_LOAD_COLLISION_FLAG, car.Handle, true, 1);
+            blip = car.AddBlip();
+            Limits = limits.Scaled(scale);
+            car.CanTiresBurst = false;
+            car.CanEngineDegrade = false;
+            Function.Call(Hash.SET_VEHICLE_STRONG, car.Handle, true);
+        }
+
+        public float Kmh => Car.Speed * ToKmh;
+
+        /// <summary>Share of the planned time survived, on highways, times average speed, less 5 for each hit.</summary>
+        public float Score(float planned) =>
+            Time <= 0f ? 0f : Distance / Time * ToKmh * (HighwayTime / Time) * Math.Min(1f, Time / planned) - 5f * Hits;
+
+        public void Update(int now, float dt)
+        {
+            if (Wreck != null)
+            {
+                return;
+            }
+            Wreck = Wrecked(dt);
+            if (Wreck != null)
+            {
+                log("rival ended: " + Wreck);
+                return;
+            }
+            Vector3 position = Car.Position;
+            NodesLoaded = GameApi.RequestNodes(position, NodeArea);
+            Measure(now, dt);
+            if (now >= nextDrive)
+            {
+                nextDrive = now + DriveMs;
+                Drive(position);
+            }
+            Steer(now, dt);
+        }
+
+        string Wrecked(float dt)
+        {
+            if (!Car.Exists() || !Driver.Exists())
+            {
+                return "gone";
+            }
+            if (Driver.IsDead || !Driver.IsInVehicle(Car))
+            {
+                return "driver dead or out";
+            }
+            if (Car.IsDead || !Car.IsDriveable)
+            {
+                return "car wrecked";
+            }
+            stuck = Car.Speed < StuckSpeed ? stuck + dt : 0f;
+            return stuck > StuckTime ? Car.IsUpsideDown ? "upside down" : "stopped" : null;
+        }
+
+        void Measure(int now, float dt)
+        {
+            float speed = Car.Speed;
+            Time += dt;
+            Distance += speed * dt;
+            MaxSpeed = Math.Max(MaxSpeed, speed * ToKmh);
+            if (Target > 0f && speed * ToKmh >= Target * 0.9f)
+            {
+                AtSpeedTime += dt;
+            }
+            HitNow = Function.Call<bool>(Hash.HAS_ENTITY_COLLIDED_WITH_ANYTHING, Car.Handle);
+            if (HitNow)
+            {
+                if (now - lastHit >= HitGapMs)
+                {
+                    Hits++;
+                    log(string.Format(CultureInfo.InvariantCulture, "hit {0}: {1:0} km/h before, {2:0} after, body {3:0}", Hits,
+                        lastSpeed * ToKmh, speed * ToKmh, Car.BodyHealth));
+                }
+                lastHit = now;
+            }
+            lastSpeed = speed;
+            if (Flags >= 0 && (Flags & RoadNode.HighwayFlag) != 0)
+            {
+                HighwayTime += dt;
+                offTime = 0f;
+                offHighway = false;
+                return;
+            }
+            offTime += dt;
+            if (offTime > 3f && !offHighway)
+            {
+                offHighway = true;
+                OffHighway++;
+                log(string.Format(CultureInfo.InvariantCulture, "off highway nodes: {0}, flags 0x{1:X}", GameApi.StreetName(Car.Position), Flags));
+            }
+        }
+
+        /// <summary>
+        /// A car's limits from the handling in use, so with a mod that changes it, they're that mod's. Crashes the game for a
+        /// model with no handling data; only for classes rivals use.
+        /// </summary>
+        public static CarLimits LimitsOf(Model model)
+        {
+            float estimate = Function.Call<float>(Hash.GET_VEHICLE_MODEL_ESTIMATED_MAX_SPEED, model.Hash);
+            HandlingData handling = HandlingData.GetByVehicleModel(model);
+            return handling.IsValid
+                ? CarLimits.FromHandling(handling.InitialDriveForce, handling.InitialDriveMaxFlatVelocity, handling.BrakeForce, handling.TractionCurveMax, estimate)
+                : CarLimits.FromHandling(0.33f, estimate / 1.15f, 0.8f, 2.2f, estimate);
+        }
+
+        void Drive(Vector3 position)
+        {
+            Flags = GameApi.NodeFlags(position);
+            Route.Update(position, Car.ForwardVector);
+            Target = Math.Min(Limits.Top * Weather * Setup.Pace * ToKmh, SlowTo > 0f ? SlowTo : 999f);
+            if (Route.Ready || human.Find(position, Flatland.Flat(Car.ForwardVector), out _) != null)
+            {
+                if (Road == null)
+                {
+                    // With no task, the driver leaves the controls alone.
+                    Function.Call(Hash.CLEAR_PED_TASKS, Driver.Handle);
+                    Function.Call(Hash.SET_DISABLE_SUPERDUMMY, Car.Handle, true);
+                    wandering = false;
+                    Road = new RoadDriver(Size(Car).X / 2f, Size(Car).Y / 2f, Limits, Setup, human, seed);
+                    nextPlan = 0;
+                }
+                Road.Pacing = Weather;
+                Road.Cap = SlowTo > 0f ? SlowTo / ToKmh : float.MaxValue;
+                return;
+            }
+            if (!wandering)
+            {
+                if (Road != null)
+                {
+                    RouteEnds++;
+                    log("route ended: " + GameApi.StreetName(position) + (NodesLoaded ? "" : ", nodes not loaded"));
+                }
+                wandering = true;
+                Road = null;
+                const int SwerveAroundAll = 786468;
+                Function.Call(Hash.TASK_VEHICLE_DRIVE_WANDER, Driver.Handle, Car.Handle, 30f, SwerveAroundAll);
+            }
+        }
+
+        /// <summary>Plans PlanMs apart, and sets the car's motion and nudged vehicles every frame.</summary>
+        void Steer(int now, float dt)
+        {
+            if (Road == null || dt <= 0f)
+            {
+                return;
+            }
+            double time = now / 1000.0;
+            Vector3 position = Car.Position, velocity = Car.Velocity, forward = Car.ForwardVector;
+            if (now >= nextPlan)
+            {
+                nextPlan = now + PlanMs;
+                rooms.Begin();
+                Road.Plan(time, Route.Nodes, position, velocity, Traffic(position), rooms.Measure);
+            }
+            if (Road.Road == null || Crashed(dt, velocity))
+            {
+                return;
+            }
+            standing = Car.Speed < 2f ? standing + dt : 0f;
+            if (standing > ResetTime || Car.UpVector.Z < 0.3f)
+            {
+                Reset(position);
+                return;
+            }
+            Pushing = false;
+            foreach (Vehicle v in near)
+            {
+                if (v.Exists() && v.Position.DistanceTo(position) < 14f && Function.Call<bool>(Hash.IS_ENTITY_TOUCHING_ENTITY, Car.Handle, v.Handle))
+                {
+                    Pushing = true;
+                    break;
+                }
+            }
+            Motion m = Road.Step(time, dt, position, velocity, forward, Pushing);
+            LimitKmh = Road.Limit * ToKmh;
+            // With every wheel down, the road's slope; otherwise extra gravity, to come down sooner.
+            bool down = Car.IsOnAllWheels;
+            float climb = !down ? velocity.Z - AirGravity * dt : velocity.Z + (m.Climb - velocity.Z) * Math.Min(1f, 8f * dt);
+            Car.Velocity = new Vector3(m.Velocity.X, m.Velocity.Y, climb);
+            wanted = m.Velocity;
+            Vector3 right = Car.RightVector, up = Car.UpVector, local = Car.LocalRotationVelocity;
+            Vector3 spin = right * local.X + forward * local.Y + up * local.Z;
+            spin.Z = m.YawRate;
+            spin += Upright(position, up, forward, m.Lean, spin) * Math.Min(1f, (down ? OnWheels : OffWheels) * dt);
+            Car.LocalRotationVelocity = new Vector3(Vector3.Dot(spin, right), Vector3.Dot(spin, forward), Vector3.Dot(spin, up));
+            Car.SteeringAngle = m.Steering;
+            Car.ThrottlePower = m.Accel > -1f ? Math.Min(1f, 0.35f + Math.Max(0f, m.Accel) / 6f) : 0f;
+            Car.BrakePower = m.Accel < -2f ? Math.Min(0.3f, -m.Accel / 30f) : 0f;
+            if (m.Accel < -2f)
+            {
+                brakeLightsUntil = now + BrakeLightMs;
+            }
+            Function.Call(Hash.SET_VEHICLE_BRAKE_LIGHTS, Car.Handle, now < brakeLightsUntil);
+            PushAside(dt);
+        }
+
+        /// <summary>The change of spin, rad/s, that turns the body to the road under it, leaning by lean, rad to the right; none about the up axis.</summary>
+        Vector3 Upright(Vector3 position, Vector3 up, Vector3 forward, float lean, Vector3 spin)
+        {
+            var z = new OutputArgument();
+            var normal = new OutputArgument();
+            Vector3 road = Function.Call<bool>(Hash.GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD, position.X, position.Y, position.Z + 0.5f, z, normal)
+                ? normal.GetResult<Vector3>() : Vector3.WorldUp;
+            // A wall or a curb isn't the road.
+            road = road.Z > 0.8f ? road : Vector3.WorldUp;
+            Vector3 target = Vector3.Normalize(road + Vector3.Cross(forward, road) * lean);
+            Vector3 turn = Vector3.Cross(up, target);
+            Tilt = (float)(Math.Asin(Math.Min(1f, Vector3.Cross(up, road).Length())) * 180.0 / Math.PI);
+            Vector3 change = turn * UprightRate - spin;
+            return change - up * Vector3.Dot(change, up);
+        }
+
+        /// <summary>A hard hit since the last frame leaves the car to the game's physics for a while; true meanwhile.</summary>
+        bool Crashed(float dt, Vector3 velocity)
+        {
+            if (crashed > 0f)
+            {
+                crashed -= dt;
+                Car.ThrottlePower = 0f;
+                Car.BrakePower = 1f;
+                if (crashed <= 0f)
+                {
+                    // Starts over from where it ended up.
+                    Road = null;
+                    nextDrive = 0;
+                }
+                return true;
+            }
+            float lost = wanted.Length() - Vector3.Dot(Flatland.Flat(wanted), velocity);
+            Vector3 before = wanted;
+            wanted = Vector3.Zero;
+            if (before.Length() < 10f || lost < CrashLoss)
+            {
+                return false;
+            }
+            bool rear = false;
+            string what = "something solid";
+            foreach (Vehicle v in near)
+            {
+                if (v.Exists() && v.Position.DistanceTo(Car.Position) < 14f && Function.Call<bool>(Hash.IS_ENTITY_TOUCHING_ENTITY, Car.Handle, v.Handle))
+                {
+                    rear = Vector3.Dot(v.ForwardVector, Flatland.Flat(before)) > 0.3f;
+                    what = (rear ? "the back of " : "head-on, ") + v.DisplayName;
+                    break;
+                }
+            }
+            if (rear && lost < RearEndLoss)
+            {
+                return false;
+            }
+            Crashes++;
+            crashed = CrashTime;
+            log(string.Format(CultureInfo.InvariantCulture, "crash {0}: {1}, {2:0} km/h, {3:0} lost, at {4:0}, {5:0}, {6:0}", Crashes, what, before.Length() * ToKmh, lost * ToKmh,
+                Car.Position.X, Car.Position.Y, Car.Position.Z));
+            if (lost > WreckLoss)
+            {
+                Wreck = "crashed out";
+                Car.EngineHealth = 150f;
+            }
+            return true;
+        }
+
+        /// <summary>Moves nudged vehicles sideways, and leaves their speed along the road alone.</summary>
+        void PushAside(float dt)
+        {
+            foreach (Nudge n in Road.Nudges)
+            {
+                if (!(Entity.FromHandle(n.Id) is Vehicle v) || !v.Exists())
+                {
+                    continue;
+                }
+                Vector3 right = Flatland.Right(Road.Road.TangentAt(Road.Road.Locate(v.Position).Along)), velocity = v.Velocity;
+                float side = velocity.X * right.X + velocity.Y * right.Y;
+                v.Velocity = velocity + right * ((n.Side * NudgeSpeed - side) * Math.Min(1f, 6f * dt));
+            }
+        }
+
+        /// <summary>Puts a car that's standing or on its roof back on the road ahead.</summary>
+        void Reset(Vector3 position)
+        {
+            Resets++;
+            standing = 0f;
+            float along = Math.Min(Road.Road.Length - 10f, Road.Road.Locate(position).Along + 12f);
+            Vector3 way = Road.Road.TangentAt(along);
+            log(string.Format(CultureInfo.InvariantCulture, "reset {0} at {1:0}, {2:0}, {3:0}: {4}, side {5:0.0}", Resets, position.X, position.Y, position.Z, Road.LimitedBy, Road.Side));
+            Car.Position = Road.OnLine(along) + Vector3.WorldUp * 0.8f;
+            Car.Rotation = new Vector3(0f, 0f, Roads.HeadingOf(way));
+            Car.PlaceOnGround();
+            Car.Velocity = way * 15f;
+            Road = null;
+            nextDrive = 0;
+        }
+
+        List<Obstacle> Traffic(Vector3 position)
+        {
+            near.Clear();
+            var traffic = new List<Obstacle>();
+            Vehicle player = Game.Player.Character.CurrentVehicle;
+            foreach (Vehicle v in World.GetNearbyVehicles(position, TrafficRange))
+            {
+                // The player's own car waits invisible during a ride test.
+                if (v == Car || !v.Exists() || !v.IsVisible)
+                {
+                    continue;
+                }
+                near.Add(v);
+                Vector3 size = Size(v);
+                traffic.Add(new Obstacle(v.Handle, v.Position, v.Velocity, size.X / 2f, size.Y / 2f, v != player && !GameApi.IsMissionEntity(v)));
+            }
+            return traffic;
+        }
+
+        /// <summary>The obstacle's name for the log.</summary>
+        public string Limiter()
+        {
+            string by = Road?.LimitedBy ?? "game";
+            string[] parts = by.Split(' ');
+            return parts.Length > 1 && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int id)
+                && Entity.FromHandle(id) is Vehicle v && v.Exists() ? by.Replace(parts[1], v.DisplayName) : by;
+        }
+
+        static readonly Dictionary<int, Vector3> Sizes = new Dictionary<int, Vector3>();
+
+        static Vector3 Size(Vehicle v)
+        {
+            int model = v.Model.Hash;
+            if (!Sizes.TryGetValue(model, out Vector3 size))
+            {
+                var min = new OutputArgument();
+                var max = new OutputArgument();
+                Function.Call(Hash.GET_MODEL_DIMENSIONS, model, min, max);
+                Sizes[model] = size = max.GetResult<Vector3>() - min.GetResult<Vector3>();
+            }
+            return size;
+        }
+
+        void RemoveBlip()
+        {
+            if (blip != null && blip.Exists())
+            {
+                blip.Delete();
+            }
+        }
+
+        public void Delete()
+        {
+            RemoveBlip();
+            if (Driver.Exists())
+            {
+                Driver.Delete();
+            }
+            if (Car.Exists())
+            {
+                Car.Delete();
+            }
+        }
+
+        /// <summary>Gives the rival back to the game.</summary>
+        public void Release()
+        {
+            RemoveBlip();
+            if (Driver.Exists() && Car.Exists() && !Driver.IsDead)
+            {
+                Function.Call(Hash.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS, Driver.Handle, false);
+                Function.Call(Hash.TASK_VEHICLE_DRIVE_WANDER, Driver.Handle, Car.Handle, 20f, 786603);
+            }
+            GameApi.Release(Driver);
+            GameApi.Release(Car);
+        }
+    }
+}

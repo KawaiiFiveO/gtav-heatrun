@@ -1,0 +1,61 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>Library</OutputType>
+    <AssemblyName>RivalCars</AssemblyName>
+    <RootNamespace>RivalCars</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <Version>0.1.0</Version>
+    <!-- .NET analyzers; on net48 they run only with AnalysisLevel set. Rules turned off are in ../.editorconfig. -->
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <!-- GameDir comes from ../GameDir.props via ../Directory.Build.props. It is the Legacy game: the DLL is compiled
+         against ScriptHookVDotNet 3.7 nightly and runs on Enhanced too. -->
+    <!-- Game folder that Deploy copies to: GameDir, or EnhancedGameDir with -p:Edition=Enhanced. -->
+    <DeployDir Condition="'$(DeployDir)' == '' and '$(Edition)' == 'Enhanced'">$(EnhancedGameDir)</DeployDir>
+    <DeployDir Condition="'$(DeployDir)' == ''">$(GameDir)</DeployDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Compile against the SHVDN v3 API that the game actually loads. Not copied to output. -->
+    <Reference Include="ScriptHookVDotNet3">
+      <HintPath>$(GameDir)\ScriptHookVDotNet3.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Tests in ../RivalCars.Tests/ use the internal types. -->
+    <InternalsVisibleTo Include="RivalCars.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Shared with the main mod, as source: neither DLL needs the other. -->
+    <Compile Include="../RadarDetector/GameApi.cs" Link="GameApi.cs" />
+    <Compile Include="../RadarDetector/IniFile.cs" Link="IniFile.cs" />
+  </ItemGroup>
+
+  <!-- dotnet build -t:Deploy : copies the DLL into scripts/, and the recorded roads into scripts/RivalCars/. The INI is
+       copied if none exists; an installed INI gets the keys and sections it lacks. Profiles are written by the mod. -->
+  <Import Project="../RadarDetector/MergeIni.targets" />
+  <Target Name="Deploy" DependsOnTargets="Build">
+    <Error Condition="'$(Edition)' == 'Enhanced' and '$(EnhancedGameDir)' == ''" Text="EnhancedGameDir is not set in GameDir.props." />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(DeployDir)\scripts" />
+    <Copy SourceFiles="roads.csv" DestinationFolder="$(DeployDir)\scripts\RivalCars" />
+    <MergeIni Shipped="RivalCars.ini" Installed="$(DeployDir)\scripts\RivalCars.ini" />
+    <Copy SourceFiles="RivalCars.ini" DestinationFolder="$(DeployDir)\scripts" Condition="!Exists('$(DeployDir)\scripts\RivalCars.ini')" />
+    <Message Importance="high" Text="Deployed to $(DeployDir)\scripts" />
+  </Target>
+
+  <!-- Deploys to GameDir, then to EnhancedGameDir if set. -->
+  <Target Name="DeployAll">
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="Deploy" Properties="Edition=Legacy" />
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="Deploy" Properties="Edition=Enhanced" Condition="'$(EnhancedGameDir)' != ''" />
+  </Target>
+
+</Project>
