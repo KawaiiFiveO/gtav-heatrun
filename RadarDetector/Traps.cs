@@ -11,11 +11,14 @@ namespace RadarDetector
     /// <summary>
     /// Speed traps at the spots: which are active, by placement; their parked cars, spawned within SpawnDistance and
     /// removed beyond RemoveDistance; their beams, set once the area's road nodes load; instant-on bursts; and laser
-    /// guns' shots. A spot switches on or off only beyond RemoveDistance.
+    /// guns' shots. A spot switches on or off only beyond RemoveDistance. Once its officer leaves, a trap is off until
+    /// the spot activates again.
     /// </summary>
     sealed class Traps
     {
         const float SpawnDistance = 400f, RemoveDistance = 500f;
+        /// <summary>A trap's car this far from its spot has left, m.</summary>
+        const float LeaveDistance = 10f;
         const int PlacementMs = 1000, BurstCheckMs = 1000, BurstMs = 1500;
         /// <summary>Instant-on and laser: a vehicle within this angle of a beam, deg, makes the officer transmit.</summary>
         const float BurstAngle = 30f;
@@ -42,6 +45,8 @@ namespace RadarDetector
             public bool Active, Desired, Adversarial, InstantOn, Receding, TwoAntennas, NoRoom;
             /// <summary>Removed from the spot file since load; its blip is hidden.</summary>
             public bool Unmarked;
+            /// <summary>Officer left: clocked the player, drove off, or the car is gone.</summary>
+            public bool Left;
             public Ped Cop;
             public Blip Blip;
             public int BurstUntil, NextBurst, NextBurstCheck, ResolveStart = -1;
@@ -89,15 +94,15 @@ namespace RadarDetector
             config.Placement == Placement.Adversarial ? Adversary.Chance(adversary.SinceEncounter, config.AdversarialTime) : 0f;
 
         /// <summary>
-        /// Active traps transmitting now: all of them, aside from instant-on traps between bursts. Laser traps are picked
-        /// up only by their beam.
+        /// Active traps with their officer, transmitting now: all of them, aside from instant-on traps between bursts.
+        /// Laser traps are picked up only by their beam.
         /// </summary>
         public IEnumerable<Source> Transmitting(int now, Config config) =>
-            traps.Where(t => t.Active && (!t.InstantOn || config.DebugSpotsTransmit || now < t.BurstUntil)).Select(t => t.Source);
+            traps.Where(t => t.Active && !t.Left && (!t.InstantOn || config.DebugSpotsTransmit || now < t.BurstUntil)).Select(t => t.Source);
 
         /// <summary>Active traps with their car parked, which can clock.</summary>
         public IEnumerable<Source> Units() =>
-            traps.Where(t => t.Active && t.Source.Vehicle != null && t.Source.Vehicle.Exists()).Select(t => t.Source);
+            traps.Where(t => t.Active && !t.Left && t.Source.Vehicle != null && t.Source.Vehicle.Exists()).Select(t => t.Source);
 
         /// <summary>The officer at a trap.</summary>
         public Ped CopOf(Source source) => traps.FirstOrDefault(t => t.Source == source)?.Cop;
@@ -133,6 +138,11 @@ namespace RadarDetector
                     Note(t, "car gone", distance);
                     t.Source.Vehicle = null;
                     t.Cop = null;
+                    Leave(t, distance);
+                }
+                else if (t.Source.Vehicle != null && (t.Source.Clocked || t.Source.Vehicle.Position.DistanceTo(t.Spot.Position) > LeaveDistance))
+                {
+                    Leave(t, distance);
                 }
                 if (t.Active != t.Desired && (distance > RemoveDistance || config.DebugSpotsTransmit))
                 {
@@ -148,8 +158,12 @@ namespace RadarDetector
                     }
                 }
                 ShowBlip(t, config);
-                if (!t.Active)
+                if (!t.Active || t.Left)
                 {
+                    if (t.Left && t.Source.Vehicle != null && distance > RemoveDistance)
+                    {
+                        Despawn(t, "out of range", distance);
+                    }
                     continue;
                 }
                 if (t.Source.Beams == null && distance <= config.TrapRange)
@@ -180,8 +194,8 @@ namespace RadarDetector
 
         /// <summary>
         /// Debug: each active trap within DrawDistance as a marker, red for approaching, orange for receding, purple for
-        /// two antennas, blue for laser, and yellow until its beams are set, with an arrow along each beam, and a line to
-        /// a laser's target while on it.
+        /// two antennas, blue for laser, grey once its officer left, and yellow until its beams are set, with an arrow along
+        /// each beam, and a line to a laser's target while on it.
         /// </summary>
         public void DrawDebug(Vector3 player)
         {
@@ -192,7 +206,8 @@ namespace RadarDetector
                     continue;
                 }
                 Vector3[] beams = t.Source.Beams;
-                Color color = beams == null ? Color.FromArgb(160, 255, 220, 0)
+                Color color = t.Left ? Color.FromArgb(160, 140, 140, 140)
+                    : beams == null ? Color.FromArgb(160, 255, 220, 0)
                     : t.Source.Band == Band.Laser ? Color.FromArgb(160, 40, 120, 255)
                     : beams.Length > 1 ? Color.FromArgb(160, 180, 60, 255)
                     : t.Source.Mode == RadarMode.Receding ? Color.FromArgb(160, 255, 140, 0)
@@ -287,12 +302,26 @@ namespace RadarDetector
             t.Source.LaserTarget = null;
             t.Source.LaserOn = t.Source.LaserRead = false;
             t.Source.LaserUntil = 0;
+            t.Left = false;
             t.Aimed.Clear();
             t.BurstUntil = t.NextBurst = 0;
             t.ResolveStart = -1;
             t.Source.Beams = null;
             t.Source.Clocked = false;
             t.Source.Filter.Reset();
+        }
+
+        /// <summary>The officer left the spot; the gun stops.</summary>
+        void Leave(Trap t, float distance)
+        {
+            if (t.Left || !t.Active)
+            {
+                return;
+            }
+            t.Left = true;
+            t.Gun.Stop();
+            t.Source.LaserOn = t.Source.LaserRead = false;
+            Note(t, "officer left", distance);
         }
 
         void Deactivate(Trap t, float distance)
@@ -495,14 +524,15 @@ namespace RadarDetector
             Note(t, "spawn", distance);
         }
 
-        /// <summary>A trap whose officer clocked the player is left to the game, which may be chasing; others are deleted.</summary>
+        /// <summary>A trap whose officer left is left to the game, which may be chasing; others are deleted.</summary>
         void Despawn(Trap t, string why, float distance)
         {
             Vehicle car = t.Source.Vehicle;
             if (car != null && car.Exists())
             {
-                Note(t, (t.Source.Clocked ? "release: " : "remove: ") + why, distance);
-                if (t.Source.Clocked)
+                bool release = t.Source.Clocked || t.Left;
+                Note(t, (release ? "release: " : "remove: ") + why, distance);
+                if (release)
                 {
                     GameApi.Release(t.Cop);
                     GameApi.Release(car);
