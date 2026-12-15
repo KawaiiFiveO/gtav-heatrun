@@ -75,6 +75,17 @@ namespace RadarDetector.Tests
         }
 
         [Fact]
+        public void AllBogeysRanksByMarginAlone()
+        {
+            var bogeys = new List<Bogey> { new Bogey(Band.Laser, 3f, 0f, Arrow.Front, 1), new Bogey(Band.K, 15f, 0f, Arrow.Front, 2) };
+            DisplayFrame frame = Compose(bogeys, true, 5f);
+            Assert.Equal(2, frame.Priority);
+            Assert.Equal(Band.K, frame.Band);
+            Assert.Equal(Signal.SegmentsFor(15f), frame.Strength);
+            Assert.Equal(1, Compose(bogeys).Priority);
+        }
+
+        [Fact]
         public void PriorityHoldsUntilBeatenByTheHoldMargin()
         {
             var bogeys = new List<Bogey> { new Bogey(Band.K, 10f, 0f, Arrow.Side, 1), new Bogey(Band.K, 12f, 0f, Arrow.Side, 2) };
@@ -86,10 +97,11 @@ namespace RadarDetector.Tests
         }
 
         [Fact]
-        public void StrengthIsThePrioritySourcesAndFullForLaser()
+        public void StrengthIsThePrioritySourcesMarginInEveryBand()
         {
             Assert.Equal(Signal.SegmentsFor(7f), Compose(new List<Bogey> { new Bogey(Band.Ka, 7f, 0f, Arrow.Front) }).Strength);
-            Assert.Equal(Signal.Segments, Compose(new List<Bogey> { new Bogey(Band.Laser, 0.5f, 0f, Arrow.Front) }).Strength);
+            Assert.Equal(1, Compose(new List<Bogey> { new Bogey(Band.Laser, 0.5f, 0f, Arrow.Front) }).Strength);
+            Assert.Equal(Signal.Segments, Compose(new List<Bogey> { new Bogey(Band.Laser, 30f, 0f, Arrow.Front) }).Strength);
         }
 
         [Fact]

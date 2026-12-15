@@ -48,7 +48,7 @@ namespace RadarDetector
         }.Select(Hashes.Joaat));
         public const int HelicopterClass = 15, BoatClass = 14;
         public const int ScanMs = 500;
-        /// <summary>Laser margin with line of sight, before antenna loss, dB.</summary>
+        /// <summary>Laser trap's margin, dB: full strength.</summary>
         const float LaserDb = 30f;
         /// <summary>A laser trap's alert lasts this long past the beam, ms.</summary>
         const int LaserHoldMs = 500;
@@ -119,8 +119,9 @@ namespace RadarDetector
                 {
                     if (!s.Sight.Blocked)
                     {
-                        s.FrontDb = LaserDb - frontLoss;
-                        s.RearDb = LaserDb - rearLoss;
+                        float weather = WeatherLoss.DbPerKm(weatherFrom, weatherTo, blend, Band.Laser);
+                        s.FrontDb = Signal.DetectorMargin(config.HelicopterRange, s.Distance, 0f, frontLoss, 0f, weather);
+                        s.RearDb = Signal.DetectorMargin(config.HelicopterRange, s.Distance, 0f, rearLoss, 0f, weather);
                     }
                 }
                 else

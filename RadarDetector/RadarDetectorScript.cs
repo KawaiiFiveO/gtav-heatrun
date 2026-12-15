@@ -334,8 +334,8 @@ namespace RadarDetector
         /// <summary>
         /// One alert sound at a time, for the source that sounds: K or Ka beeps repeating, timed by the mixer, or the
         /// Laser loop. The bogey lock tone plays over them when a bogey joins. In All Bogeys, there are no K or Ka beeps;
-        /// a new bogey gets a single beep, the lock tone sounds when police spot the player again, and Laser fades to
-        /// silence.
+        /// a new bogey gets a single beep, the lock tone sounds when police spot the player again, and the strongest
+        /// Laser source sounds, whichever bogey leads the display, fading to silence.
         /// </summary>
         void Sound(bool sweeping, bool allBogeys, bool spotted, float dt)
         {
@@ -353,10 +353,11 @@ namespace RadarDetector
                 audio.Play(audio.Load("k"), false, volume);
                 LogSound("k", -1, volume);
             }
-            if (sound >= 0 && bogeys[sound].Band == Band.Laser)
+            int laser = allBogeys ? StrongestLaser(bogeys) : sound;
+            if (laser >= 0 && bogeys[laser].Band == Band.Laser)
             {
                 StopAlert();
-                int id = bogeys[sound].Id;
+                int id = bogeys[laser].Id;
                 if (id != laserId)
                 {
                     laserId = id;
@@ -395,6 +396,20 @@ namespace RadarDetector
                 audio.SetInterval(alertVoice, interval);
                 audio.SetVolume(alertVoice, volume);
             }
+        }
+
+        /// <summary>Index in bogeys of the strongest Laser source in range; -1 for none.</summary>
+        static int StrongestLaser(IReadOnlyList<Bogey> bogeys)
+        {
+            int best = -1;
+            for (int i = 0; i < bogeys.Count; i++)
+            {
+                if (bogeys[i].Band == Band.Laser && bogeys[i].Margin >= 0f && (best < 0 || bogeys[i].Margin > bogeys[best].Margin))
+                {
+                    best = i;
+                }
+            }
+            return best;
         }
 
         void StopAlert()

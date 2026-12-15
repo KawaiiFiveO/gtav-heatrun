@@ -97,8 +97,8 @@ namespace RadarDetector
         public const float SweepHalf = 0.5f;
 
         /// <summary>
-        /// Priority is the strongest bogey, with frontPriorityDb added ahead; held, last frame's priority id, keeps its
-        /// place within PriorityHoldDb. time is any clock, s.
+        /// Priority is the strongest bogey, with frontPriorityDb added ahead, by band first outside All Bogeys; held, last
+        /// frame's priority id, keeps its place within PriorityHoldDb. time is any clock, s.
         /// </summary>
         public static DisplayFrame Compose(IReadOnlyList<Bogey> bogeys, bool allBogeys, float allBogeysTime, float time, float frontPriorityDb, int held = -1)
         {
@@ -113,7 +113,7 @@ namespace RadarDetector
                     continue;
                 }
                 frame.Count++;
-                float score = Score(b, frontPriorityDb);
+                float score = Score(b, frontPriorityDb, !allBogeys);
                 if (score > best)
                 {
                     best = score;
@@ -123,7 +123,7 @@ namespace RadarDetector
             for (int i = 0; i < bogeys.Count; i++)
             {
                 Bogey b = bogeys[i];
-                if (i != priority && b.Id == held && b.Margin >= 0f && Score(b, frontPriorityDb) >= best - PriorityHoldDb)
+                if (i != priority && b.Id == held && b.Margin >= 0f && Score(b, frontPriorityDb, !allBogeys) >= best - PriorityHoldDb)
                 {
                     priority = i;
                     break;
@@ -163,18 +163,20 @@ namespace RadarDetector
             return frame;
         }
 
-        /// <summary>Priority score: Laser before Ka before K; within a band, margin, with frontPriorityDb added for sources ahead.</summary>
-        public static float Score(Bogey b, float frontPriorityDb)
+        /// <summary>
+        /// Priority score: margin, with frontPriorityDb added for sources ahead; with byBand, Laser before Ka before K
+        /// first.
+        /// </summary>
+        public static float Score(Bogey b, float frontPriorityDb, bool byBand = true)
         {
-            float band = b.Band == Band.Laser ? 2f : b.Band == Band.Ka ? 1f : 0f;
+            float band = !byBand ? 0f : b.Band == Band.Laser ? 2f : b.Band == Band.Ka ? 1f : 0f;
             return band * BandScore + b.Margin + (b.Arrow == Arrow.Front ? frontPriorityDb : 0f);
         }
 
         /// <summary>Score between bands, more than any margin.</summary>
         const float BandScore = 1000f;
 
-        /// <summary>Strength segments: all for Laser.</summary>
-        public static int Strength(Bogey b) => b.Band == Band.Laser ? Signal.Segments : Signal.SegmentsFor(b.Margin);
+        public static int Strength(Bogey b) => Signal.SegmentsFor(b.Margin);
 
         /// <summary>Fills to all segments, then empties.</summary>
         public static int SweepStrength(float time)
