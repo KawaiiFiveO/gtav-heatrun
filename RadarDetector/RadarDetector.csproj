@@ -34,8 +34,9 @@
     <InternalsVisibleTo Include="RadarDetector.Tests" />
   </ItemGroup>
 
-  <!-- dotnet build -t:Deploy : copies the DLL into scripts/, and the sounds and spot file into scripts/RadarDetector/.
-       The INI is copied if none exists; an installed INI gets the keys and sections it lacks. -->
+  <!-- dotnet build -t:Deploy : copies the DLL into scripts/, and the sounds into scripts/RadarDetector/. The INI is
+       copied if none exists; an installed INI gets the keys and sections it lacks. The spot file isn't copied; spots
+       marked in game are in the installed one. -->
   <Import Project="MergeIni.targets" />
   <ItemGroup>
     <Sound Include="sounds\*.wav" />
@@ -44,7 +45,6 @@
     <Error Condition="'$(Edition)' == 'Enhanced' and '$(EnhancedGameDir)' == ''" Text="EnhancedGameDir is not set in GameDir.props." />
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(DeployDir)\scripts" />
     <Copy SourceFiles="@(Sound)" DestinationFolder="$(DeployDir)\scripts\RadarDetector\sounds" />
-    <Copy SourceFiles="spots.txt" DestinationFolder="$(DeployDir)\scripts\RadarDetector" />
     <MergeIni Shipped="RadarDetector.ini" Installed="$(DeployDir)\scripts\RadarDetector.ini" />
     <Copy SourceFiles="RadarDetector.ini" DestinationFolder="$(DeployDir)\scripts" Condition="!Exists('$(DeployDir)\scripts\RadarDetector.ini')" />
     <Message Importance="high" Text="Deployed to $(DeployDir)\scripts" />
