@@ -259,6 +259,23 @@ namespace RadarDetector.Tests
         }
 
         [Fact]
+        public void NewBogeyCountsTheFirstAndSkipsOnesHeardBefore()
+        {
+            var beeper = new AlertBeeper();
+            beeper.Update(0.1f, Of(Strong), 6f, -1, out _);
+            Assert.True(beeper.NewBogey);
+            Assert.False(beeper.Locked);
+            beeper.Update(0.1f, Of(Strong), 6f, -1, out _);
+            Assert.False(beeper.NewBogey);
+            beeper.Update(AlertBeeper.LockInterval / 2f, Of(Strong, Weak), 6f, -1, out _);
+            Assert.False(beeper.NewBogey);
+            Assert.True(beeper.Locked);
+            beeper.Update(2f, None, 6f, -1, out _);
+            beeper.Update(0.1f, Of(Strong), 6f, -1, out _);
+            Assert.False(beeper.NewBogey);
+        }
+
+        [Fact]
         public void MuteWithNoAlertDoesNothing()
         {
             var beeper = new AlertBeeper();

@@ -320,8 +320,9 @@ namespace RadarDetector
 
         /// <summary>
         /// One alert sound at a time, for the source that sounds: K or Ka beeps repeating, timed by the mixer, or the
-        /// Laser loop. The bogey lock tone plays over them: outside All Bogeys when a bogey joins, and in All Bogeys when
-        /// police spot the player again.
+        /// Laser loop. The bogey lock tone plays over them when a bogey joins. In All Bogeys, there are no K or Ka beeps;
+        /// a new bogey gets a single beep, the lock tone sounds when police spot the player again, and Laser fades to
+        /// silence.
         /// </summary>
         void Sound(bool sweeping, bool allBogeys, bool spotted, float dt)
         {
@@ -334,6 +335,11 @@ namespace RadarDetector
                 audio.Play(audio.Load("lock"), false, volume);
                 LogSound("lock", -1, volume);
             }
+            if (allBogeys && beeper.NewBogey && volume > 0f)
+            {
+                audio.Play(audio.Load("k"), false, volume);
+                LogSound("k", -1, volume);
+            }
             if (sound >= 0 && bogeys[sound].Band == Band.Laser)
             {
                 StopAlert();
@@ -345,7 +351,8 @@ namespace RadarDetector
                     laserHeardBefore = !lasersHeard.Add(id);
                 }
                 laserTime += dt;
-                float laserVolume = volume * AlertBeeper.LaserVolume(laserTime, config.LaserQuietAfter, config.LaserVolume, config.LaserQuietVolume, laserHeardBefore);
+                float quiet = allBogeys ? 0f : config.LaserQuietVolume;
+                float laserVolume = volume * AlertBeeper.LaserVolume(laserTime, config.LaserQuietAfter, config.LaserVolume, quiet, laserHeardBefore);
                 if (laserVoice == null)
                 {
                     laserVoice = audio.Play(audio.Load("laser"), true, 0f);
@@ -355,7 +362,7 @@ namespace RadarDetector
                 return;
             }
             StopLaser();
-            if (sound < 0)
+            if (sound < 0 || allBogeys)
             {
                 StopAlert();
                 return;

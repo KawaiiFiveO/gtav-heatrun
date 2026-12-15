@@ -217,7 +217,7 @@ namespace RadarDetector
         readonly Dictionary<int, float> known = new Dictionary<int, float>();
         readonly HashSet<int> activeSet = new HashSet<int>();
         readonly List<int> knownIds = new List<int>();
-        float sinceLock = float.MaxValue;
+        float sinceLock = float.MaxValue, sinceNew = float.MaxValue;
         bool alerting;
 
         /// <summary>Every source alerting is muted.</summary>
@@ -225,6 +225,9 @@ namespace RadarDetector
 
         /// <summary>Bogey lock: a source never alerted on before joined an alert already on; at most each LockInterval.</summary>
         public bool Locked { get; private set; }
+
+        /// <summary>A source never alerted on before is in range, the first one included; at most each LockInterval.</summary>
+        public bool NewBogey { get; private set; }
 
         public void Mute()
         {
@@ -263,12 +266,14 @@ namespace RadarDetector
                 }
             }
             sinceLock = sinceLock == float.MaxValue ? sinceLock : sinceLock + dt;
-            bool joined = false;
+            sinceNew = sinceNew == float.MaxValue ? sinceNew : sinceNew + dt;
+            bool joined = false, added = false;
             foreach (int id in active)
             {
                 if (!known.ContainsKey(id))
                 {
                     known[id] = 0f;
+                    added = true;
                     joined |= lastActive.Count > 0;
                 }
             }
@@ -276,6 +281,11 @@ namespace RadarDetector
             if (Locked)
             {
                 sinceLock = 0f;
+            }
+            NewBogey = added && sinceNew >= LockInterval;
+            if (NewBogey)
+            {
+                sinceNew = 0f;
             }
             lastActive.Clear();
             lastActive.UnionWith(active);
