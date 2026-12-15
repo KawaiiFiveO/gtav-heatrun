@@ -38,6 +38,16 @@ To build and deploy to the game's `scripts/` folder, run `deploy.ps1`.
 
 ### Radar Detector
 
+A mod that adds radar detectors and radar cops/speed traps to GTA V.
+
+Features:
+
+- Two-antenna detector with directional arrows
+- Realistic radar model with cosine error, range reduction based on weather, and more
+- Laser (LIDAR) units with backscatter
+- Instant-on radar
+- Over 100 hand-placed speed trap locations
+
 ## Licenses
 
 RadarDetector - 0BSD
