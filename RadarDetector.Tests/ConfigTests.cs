@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Windows.Forms;
 using Xunit;
@@ -33,7 +34,9 @@ namespace RadarDetector.Tests
                 using (var dir = new TempDir())
                 {
                     Config empty = Config.Load(dir.File("missing.ini"));
-                    string shipped = Path.Combine(Path.GetDirectoryName(typeof(ConfigTests).Assembly.Location), "RadarDetector.ini");
+                    // The runner loads the test DLL from a copy elsewhere, without the INI.
+                    string shipped = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "RadarDetector.ini");
+                    Assert.True(File.Exists(shipped), shipped);
                     Config read = Config.Load(shipped);
                     Assert.Equal(empty.Mode, read.Mode);
                     Assert.Equal(DetectorMode.Arcade, read.Mode);
