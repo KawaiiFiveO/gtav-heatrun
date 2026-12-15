@@ -70,7 +70,7 @@ namespace RadarDetector
                 On = ini.GetValue("Detector", "On", true),
                 MarkKey = GetKey(ini, "Mark", Keys.F5),
                 UnmarkKey = GetKey(ini, "Unmark", Keys.Shift | Keys.F5),
-                Mode = Enum.TryParse(ini.GetValue("Detector", "Mode", "Realistic").Trim(), true, out DetectorMode mode) ? mode : DetectorMode.Realistic,
+                Mode = Enum.TryParse(ini.GetValue("Detector", "Mode", "Arcade").Trim(), true, out DetectorMode mode) ? mode : DetectorMode.Arcade,
                 HidePoliceRealistic = ini.GetValue("Detector", "HidePoliceRealistic", false),
                 OwnCars = ini.GetValue("Detector", "OwnCars", true),
                 FrontPriorityDb = ini.GetValue("Detector", "FrontPriority", 6f),

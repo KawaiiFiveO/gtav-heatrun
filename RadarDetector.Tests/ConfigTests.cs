@@ -36,6 +36,7 @@ namespace RadarDetector.Tests
                     string shipped = Path.Combine(Path.GetDirectoryName(typeof(ConfigTests).Assembly.Location), "RadarDetector.ini");
                     Config read = Config.Load(shipped);
                     Assert.Equal(empty.Mode, read.Mode);
+                    Assert.Equal(DetectorMode.Arcade, read.Mode);
                     Assert.Equal(empty.MuteKey, read.MuteKey);
                     Assert.Equal(empty.HideKey, read.HideKey);
                     Assert.Equal(Keys.Shift | Keys.F6, read.HideKey);
@@ -78,9 +79,9 @@ namespace RadarDetector.Tests
             {
                 using (var dir = new TempDir())
                 {
-                    File.WriteAllText(dir.File("a.ini"), "[Detector]\nOn = false\nMode = arcade\nSensitivity = 200\n[Display]\nScale = 1.5\nAnchor = BottomRight\nLiveSpeed = true\nSpeedUnit = KPH\n[Sound]\nVolume = 3\n[Chance]\nSuper = 150\n[Radar]\nLaserChance = 150\nBackscatterRange = -5\nLaserInterval = 0\nInstantOnInterval = 1\n[Keys]\nMute = None\n");
+                    File.WriteAllText(dir.File("a.ini"), "[Detector]\nOn = false\nMode = realistic\nSensitivity = 200\n[Display]\nScale = 1.5\nAnchor = BottomRight\nLiveSpeed = true\nSpeedUnit = KPH\n[Sound]\nVolume = 3\n[Chance]\nSuper = 150\n[Radar]\nLaserChance = 150\nBackscatterRange = -5\nLaserInterval = 0\nInstantOnInterval = 1\n[Keys]\nMute = None\n");
                     Config c = Config.Load(dir.File("a.ini"));
-                    Assert.Equal(DetectorMode.Arcade, c.Mode);
+                    Assert.Equal(DetectorMode.Realistic, c.Mode);
                     Assert.False(c.On);
                     Assert.Equal(20f * (float)System.Math.Log10(2), c.SensitivityDb, 3);
                     Assert.Equal(1.5f, c.Scale);
