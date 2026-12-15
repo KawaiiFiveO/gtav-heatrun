@@ -95,11 +95,17 @@ namespace RadarDetector
             {
                 lit.Add("arrow_rear");
             }
-            switch (frame.Band)
+            if (frame.Laser)
             {
-                case Band.K: lit.Add("band_k"); break;
-                case Band.Ka: lit.Add("band_ka"); break;
-                case Band.Laser: lit.Add("band_laser"); break;
+                lit.Add("band_laser");
+            }
+            if (frame.Ka)
+            {
+                lit.Add("band_ka");
+            }
+            if (frame.K)
+            {
+                lit.Add("band_k");
             }
 
             // Every SHVDN script shares the draw order.

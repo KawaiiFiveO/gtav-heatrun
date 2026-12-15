@@ -76,6 +76,8 @@ namespace RadarDetector
         public bool DecimalPoint;
         public int Strength;
         public bool Front, Side, Rear;
+        /// <summary>Band lights.</summary>
+        public bool Laser, Ka, K;
         /// <summary>Priority source's band.</summary>
         public Band? Band;
         public int Count;
@@ -87,7 +89,10 @@ namespace RadarDetector
     static class DisplayState
     {
         public const int MaxCount = 9;
-        /// <summary>Priority arrow's flash rate, with bogeys on more than one arrow; steady with all on one.</summary>
+        /// <summary>
+        /// Flash rate of the priority's arrow, with bogeys on more than one arrow, and of its band, with more than one
+        /// band; steady otherwise.
+        /// </summary>
         public const float FlashHz = 4f;
         /// <summary>The priority keeps its place until another source scores this much more, dB.</summary>
         public const float PriorityHoldDb = 3f;
@@ -150,18 +155,22 @@ namespace RadarDetector
             frame.Priority = top.Id;
             frame.Band = top.Band;
             frame.Strength = Strength(top);
-            bool elsewhere = false;
+            bool elsewhere = false, otherBand = false;
             for (int i = 0; i < bogeys.Count; i++)
             {
                 Bogey b = bogeys[i];
                 if (i != priority && b.Margin >= 0f)
                 {
                     Light(frame, b.Arrow, true);
+                    Light(frame, b.Band, true);
                     elsewhere |= b.Arrow != top.Arrow;
+                    otherBand |= b.Band != top.Band;
                 }
             }
-            // The priority arrow flashes over any other bogey on it.
-            Light(frame, top.Arrow, !elsewhere || (time * FlashHz) % 1f < 0.5f);
+            // The priority's arrow and band flash over any other bogey on them.
+            bool flash = (time * FlashHz) % 1f < 0.5f;
+            Light(frame, top.Arrow, !elsewhere || flash);
+            Light(frame, top.Band, !otherBand || flash);
             return frame;
         }
 
@@ -198,6 +207,16 @@ namespace RadarDetector
                 case Arrow.Front: frame.Front = on; break;
                 case Arrow.Rear: frame.Rear = on; break;
                 default: frame.Side = on; break;
+            }
+        }
+
+        static void Light(DisplayFrame frame, Band band, bool on)
+        {
+            switch (band)
+            {
+                case Band.Laser: frame.Laser = on; break;
+                case Band.Ka: frame.Ka = on; break;
+                default: frame.K = on; break;
             }
         }
     }

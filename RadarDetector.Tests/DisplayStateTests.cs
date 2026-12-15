@@ -19,6 +19,7 @@ namespace RadarDetector.Tests
             Assert.Equal(0, radar.Strength);
             Assert.Null(radar.Band);
             Assert.False(radar.Front || radar.Side || radar.Rear);
+            Assert.False(radar.Laser || radar.Ka || radar.K);
 
             DisplayFrame all = Compose(None, true, 5f);
             Assert.Equal('A', all.Digit);
@@ -125,6 +126,26 @@ namespace RadarDetector.Tests
             other.Add(new Bogey(Band.K, 5f, 0f, Arrow.Front));
             Assert.True(Compose(other, time: on).Front);
             Assert.False(Compose(other, time: off).Front);
+        }
+
+        [Fact]
+        public void EveryBandIsLitAndThePrioritysFlashesAmongOthers()
+        {
+            float on = 0f, off = 0.6f / DisplayState.FlashHz;
+            var bogeys = new List<Bogey> { new Bogey(Band.Ka, 20f, 0f, Arrow.Front), new Bogey(Band.Ka, 0f, 10f, Arrow.Rear) };
+            DisplayFrame frame = Compose(bogeys, time: off);
+            Assert.True(frame.Ka);
+            Assert.False(frame.Laser || frame.K);
+
+            // Below 0 dB, a source lights nothing.
+            bogeys.Add(new Bogey(Band.Laser, -1f, -1f, Arrow.Front));
+            bogeys.Add(new Bogey(Band.K, 5f, 0f, Arrow.Front));
+            frame = Compose(bogeys, time: on);
+            Assert.True(frame.Ka && frame.K);
+            Assert.False(frame.Laser);
+            frame = Compose(bogeys, time: off);
+            Assert.True(frame.K);
+            Assert.False(frame.Ka);
         }
 
         [Fact]
