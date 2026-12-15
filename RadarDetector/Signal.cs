@@ -75,6 +75,16 @@ namespace RadarDetector
                 + 10f * (float)Math.Log10(rcs / CarRcs);
         }
 
+        /// <summary>
+        /// Two-way, for a laser gun's reading: clockRange is in the clear. The beam lands whole on the car, so the return
+        /// falls as distance squared.
+        /// </summary>
+        public static float LaserMargin(float clockRange, float distance, float weatherDbPerKm)
+        {
+            float d = Math.Max(distance, MinDistance);
+            return 20f * (float)Math.Log10(clockRange / d) - 2f * weatherDbPerKm * d / 1000f;
+        }
+
         /// <summary>None below 0 dB, 1 at 0 dB, and one more each SegmentDb.</summary>
         public static int SegmentsFor(float marginDb)
         {
@@ -103,6 +113,33 @@ namespace RadarDetector
                 rear += ArrowHysteresis;
             }
             return angle < front ? Arrow.Front : angle > rear ? Arrow.Rear : Arrow.Side;
+        }
+
+        /// <summary>Laser's arrow, front or rear only: front below 90 deg, with ArrowHysteresis toward previous.</summary>
+        public static Arrow LaserArrowFor(float angle, Arrow? previous)
+        {
+            float edge = 90f + (previous == Arrow.Front ? ArrowHysteresis : previous == Arrow.Rear ? -ArrowHysteresis : 0f);
+            return angle < edge ? Arrow.Front : Arrow.Rear;
+        }
+
+        /// <summary>
+        /// Laser on a car at toTarget from the detector is picked up within range, in the front or rear arrow's sector;
+        /// arrow is that sector's.
+        /// </summary>
+        public static bool Backscatter(Vector3 toTarget, Vector3 forward, float range, out Arrow arrow)
+        {
+            arrow = Arrow.Front;
+            if (toTarget.Length() > range)
+            {
+                return false;
+            }
+            float angle = Angle(Flat(forward), Flat(toTarget));
+            if (angle < FrontSector)
+            {
+                return true;
+            }
+            arrow = Arrow.Rear;
+            return angle > 180f - FrontSector;
         }
 
         /// <summary>SlowestBeep at 1 segment to beepLength plus FullGap at 8, nearly steady, in even steps of log time.</summary>
@@ -158,32 +195,31 @@ namespace RadarDetector
         }
     }
 
-    /// <summary>Loss in rain and snow, dB per km one way, by weather name hash. No game calls.</summary>
+    /// <summary>Loss in rain, snow, and for Laser, fog and smog, dB per km one way, by weather name hash. No game calls.</summary>
     static class WeatherLoss
     {
-        // Ka, then K. Clearing is light rain.
-        static readonly (int Hash, float Ka, float K)[] Table =
+        // Ka, K, then Laser. Clearing is light rain; Halloween is foggy.
+        static readonly (int Hash, float Ka, float K, float Laser)[] Table =
         {
-            (Hashes.Joaat("RAIN"), 5f, 3f),
-            (Hashes.Joaat("THUNDER"), 7f, 4f),
-            (Hashes.Joaat("CLEARING"), 2f, 1.2f),
-            (Hashes.Joaat("SNOW"), 1.5f, 1f),
-            (Hashes.Joaat("BLIZZARD"), 2.5f, 1.5f),
-            (Hashes.Joaat("SNOWLIGHT"), 0.8f, 0.5f),
-            (Hashes.Joaat("XMAS"), 0.8f, 0.5f),
+            (Hashes.Joaat("RAIN"), 5f, 3f, 6f),
+            (Hashes.Joaat("THUNDER"), 7f, 4f, 10f),
+            (Hashes.Joaat("CLEARING"), 2f, 1.2f, 3f),
+            (Hashes.Joaat("SNOW"), 1.5f, 1f, 20f),
+            (Hashes.Joaat("BLIZZARD"), 2.5f, 1.5f, 40f),
+            (Hashes.Joaat("SNOWLIGHT"), 0.8f, 0.5f, 8f),
+            (Hashes.Joaat("XMAS"), 0.8f, 0.5f, 8f),
+            (Hashes.Joaat("FOGGY"), 0f, 0f, 60f),
+            (Hashes.Joaat("HALLOWEEN"), 0f, 0f, 60f),
+            (Hashes.Joaat("SMOG"), 0f, 0f, 8f),
         };
 
         public static float DbPerKm(int weatherHash, Band band)
         {
-            if (band == Band.Laser)
-            {
-                return 0f;
-            }
-            foreach ((int hash, float ka, float k) in Table)
+            foreach ((int hash, float ka, float k, float laser) in Table)
             {
                 if (hash == weatherHash)
                 {
-                    return band == Band.Ka ? ka : k;
+                    return band == Band.Laser ? laser : band == Band.Ka ? ka : k;
                 }
             }
             return 0f;

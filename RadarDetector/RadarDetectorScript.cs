@@ -169,7 +169,7 @@ namespace RadarDetector
             {
                 spotsReported = traps.SpotReport.Count;
                 File.WriteAllText(Path.Combine(Path.GetDirectoryName(logPath), "spots_debug.csv"),
-                    "spot,x,y,heading,node_found,traffic_heading,node_distance,lanes_forward,lanes_back,median,node_flags,undivided,two_antennas,beam,beam_turn,mode,instant_on,wait_ms\n"
+                    "spot,x,y,heading,node_found,traffic_heading,node_distance,lanes_forward,lanes_back,median,node_flags,undivided,two_antennas,beam,beam_turn,mode,instant_on,wait_ms,band\n"
                     + string.Join("\n", traps.SpotReport) + "\n");
             }
 

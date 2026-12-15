@@ -43,7 +43,11 @@ namespace RadarDetector
         /// <summary>Adversarial placement's time constant, s.</summary>
         public float AdversarialTime;
         /// <summary>0 to 1.</summary>
-        public float InstantOnChance, RecedingChance, MovingChance;
+        public float InstantOnChance, RecedingChance, LaserChance, MovingChance;
+        /// <summary>Laser on another car is picked up this close to the player, m.</summary>
+        public float BackscatterRange;
+        /// <summary>Laser gun's shots, and instant-on bursts, at most this often, s.</summary>
+        public float LaserInterval, InstantOnInterval;
         public float TrapClockRange, MovingRange, MovingClockRange, MovingCooldown;
         /// <summary>Clocking speed by radar, and by eye within VisualRange, km/h.</summary>
         public float ClockSpeed, VisualSpeed, VisualRange;
@@ -87,6 +91,10 @@ namespace RadarDetector
                 TrapClockRange = Math.Max(1f, ini.GetValue("Radar", "TrapClockRange", 400f)),
                 InstantOnChance = Clamp(ini.GetValue("Radar", "InstantOnChance", 15f), 0f, 100f) / 100f,
                 RecedingChance = Clamp(ini.GetValue("Radar", "RecedingChance", 25f), 0f, 100f) / 100f,
+                InstantOnInterval = Math.Max(1.5f, ini.GetValue("Radar", "InstantOnInterval", 4f)),
+                LaserChance = Clamp(ini.GetValue("Radar", "LaserChance", 5f), 0f, 100f) / 100f,
+                BackscatterRange = Math.Max(0f, ini.GetValue("Radar", "BackscatterRange", 60f)),
+                LaserInterval = Math.Max(0.5f, ini.GetValue("Radar", "LaserInterval", 4f)),
                 MovingRange = Math.Max(1f, ini.GetValue("Radar", "MovingRange", 300f)),
                 MovingClockRange = Math.Max(1f, ini.GetValue("Radar", "MovingClockRange", 150f)),
                 MovingChance = Clamp(ini.GetValue("Radar", "MovingChance", 40f), 0f, 100f) / 100f,

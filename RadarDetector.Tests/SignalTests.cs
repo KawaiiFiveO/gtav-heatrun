@@ -111,6 +111,29 @@ namespace RadarDetector.Tests
         }
 
         [Fact]
+        public void LaserArrowIsFrontOrRearWithHysteresis()
+        {
+            float h = Signal.ArrowHysteresis;
+            Assert.Equal(Arrow.Front, Signal.LaserArrowFor(80f, null));
+            Assert.Equal(Arrow.Rear, Signal.LaserArrowFor(100f, null));
+            Assert.Equal(Arrow.Front, Signal.LaserArrowFor(90f + h / 2f, Arrow.Front));
+            Assert.Equal(Arrow.Rear, Signal.LaserArrowFor(90f - h / 2f, Arrow.Rear));
+            Assert.Equal(Arrow.Front, Signal.LaserArrowFor(90f - h - 1f, Arrow.Rear));
+        }
+
+        [Fact]
+        public void BackscatterIsPickedUpAheadOrBehindInRange()
+        {
+            var forward = new Vector3(0f, 1f, 0f);
+            Assert.True(Signal.Backscatter(new Vector3(5f, 40f, 1f), forward, 60f, out Arrow arrow));
+            Assert.Equal(Arrow.Front, arrow);
+            Assert.True(Signal.Backscatter(new Vector3(-3f, -30f, 0f), forward, 60f, out arrow));
+            Assert.Equal(Arrow.Rear, arrow);
+            Assert.False(Signal.Backscatter(new Vector3(0f, 70f, 0f), forward, 60f, out _));
+            Assert.False(Signal.Backscatter(new Vector3(20f, 1f, 0f), forward, 60f, out _));
+        }
+
+        [Fact]
         public void BeepsSpeedUpWithStrength()
         {
             const float beep = 0.126f;
@@ -170,6 +193,36 @@ namespace RadarDetector.Tests
         }
     }
 
+    public class LaserMarginTests
+    {
+        /// <summary>Farthest reading, m, to the nearest 1 m.</summary>
+        static float Range(float weather)
+        {
+            float d = 1f;
+            while (Signal.LaserMargin(400f, d + 1f, weather) >= 0f)
+            {
+                d += 1f;
+            }
+            return d;
+        }
+
+        [Fact]
+        public void ClearRangeIsClockRangeAndFallsSixDbPerDoubling()
+        {
+            Assert.Equal(0f, Signal.LaserMargin(400f, 400f, 0f), 3);
+            Assert.Equal(20f * (float)Math.Log10(2), Signal.LaserMargin(400f, 200f, 0f), 3);
+        }
+
+        [Fact]
+        public void WeatherShortensTheRange()
+        {
+            float rain = Range(WeatherLoss.DbPerKm(Hashes.Joaat("RAIN"), Band.Laser));
+            float fog = Range(WeatherLoss.DbPerKm(Hashes.Joaat("FOGGY"), Band.Laser));
+            Assert.InRange(rain, 250f, 300f);
+            Assert.InRange(fog, 80f, 120f);
+        }
+    }
+
     public class WeatherLossTests
     {
         [Fact]
@@ -178,7 +231,16 @@ namespace RadarDetector.Tests
             int rain = Hashes.Joaat("RAIN");
             Assert.True(WeatherLoss.DbPerKm(rain, Band.Ka) > WeatherLoss.DbPerKm(rain, Band.K));
             Assert.True(WeatherLoss.DbPerKm(rain, Band.K) > 0f);
-            Assert.Equal(0f, WeatherLoss.DbPerKm(rain, Band.Laser));
+            Assert.True(WeatherLoss.DbPerKm(rain, Band.Laser) > WeatherLoss.DbPerKm(rain, Band.Ka));
+        }
+
+        [Fact]
+        public void FogCostsOnlyLaserAndMostOfAll()
+        {
+            int fog = Hashes.Joaat("FOGGY");
+            Assert.Equal(0f, WeatherLoss.DbPerKm(fog, Band.K));
+            Assert.True(WeatherLoss.DbPerKm(fog, Band.Laser) > WeatherLoss.DbPerKm(Hashes.Joaat("BLIZZARD"), Band.Laser));
+            Assert.Equal(0f, WeatherLoss.DbPerKm(Hashes.Joaat("EXTRASUNNY"), Band.Laser));
         }
 
         [Fact]

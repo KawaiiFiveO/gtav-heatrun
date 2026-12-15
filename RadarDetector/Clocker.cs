@@ -7,8 +7,9 @@ using GTA.Math;
 namespace RadarDetector
 {
     /// <summary>
-    /// Radar units checking the player every CheckMs, while not wanted: by eye within VisualRange, and by radar, with the
-    /// strongest target, cover by a taller vehicle in the way, and the measured speed. A unit clocks once: it reports
+    /// Radar units checking the player every CheckMs, while not wanted: by eye within VisualRange, by radar, with the
+    /// strongest target, cover by a taller vehicle in the way, and the measured speed, and by a laser gun's reading on
+    /// the player's car in its range, with nothing in the way. A unit clocks once: it reports
     /// speeding, turns on its siren, lets its officer chase, and can lock the speed on the readout. With LiveSpeed, the
     /// readout shows the highest speed a unit reads before then.
     /// </summary>
@@ -56,6 +57,25 @@ namespace RadarDetector
                 {
                     Clock(s, copOf(s), -1f, arcade, config);
                     return;
+                }
+                if (s.Band == Band.Laser)
+                {
+                    float laserWeather = WeatherLoss.DbPerKm(weatherFrom, weatherTo, blend, Band.Laser);
+                    bool read = s.LaserRead && s.LaserTarget == car && Signal.LaserMargin(s.ClockRange, distance, laserWeather) >= 0f
+                        && LineOfSight(radar, roof) && LaserClear(radar, car, s.Vehicle);
+                    s.LaserRead = false;
+                    if (!read)
+                    {
+                        continue;
+                    }
+                    float reading = Clocking.MeasuredSpeed(false, radar, player);
+                    if (reading * MsToKmh > config.ClockSpeed)
+                    {
+                        Clock(s, copOf(s), reading, arcade, config);
+                        return;
+                    }
+                    live = Math.Max(live, reading);
+                    continue;
                 }
                 if (!transmitting.Contains(s) || s.Beams == null || distance > s.ClockRange * 1.5f || !LineOfSight(radar, roof))
                 {
@@ -116,6 +136,13 @@ namespace RadarDetector
             }
             Vehicle hit = GameApi.VehicleOnRay(radar, radar + to * ((length - RayShort) / length), unit);
             return hit != null && hit != car && GameApi.ModelHeight(hit.Model) > GameApi.ModelHeight(car.Model);
+        }
+
+        /// <summary>The first vehicle on the ray from the gun is the player's car.</summary>
+        static bool LaserClear(Vector3 radar, Vehicle car, Vehicle unit)
+        {
+            Vehicle hit = GameApi.VehicleOnRay(radar, car.Position, unit);
+            return hit == null || hit == car;
         }
 
         /// <summary>measured is m/s, or below 0 when clocked by eye, with no readout.</summary>

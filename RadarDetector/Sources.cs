@@ -30,6 +30,11 @@ namespace RadarDetector
         // From the last update; Angle is off the car's nose, deg.
         public float Distance, Angle, FrontDb = float.NegativeInfinity, RearDb = float.NegativeInfinity;
         public Arrow? Arrow;
+        /// <summary>Laser trap: the gun's target, the beam on it, and a reading not yet checked for clocking.</summary>
+        public Vehicle LaserTarget;
+        public bool LaserOn, LaserRead;
+        /// <summary>Laser trap: picked up until this game time, ms.</summary>
+        public int LaserUntil;
     }
 
     /// <summary>Sources around the player, and their margins.</summary>
@@ -45,6 +50,8 @@ namespace RadarDetector
         public const int ScanMs = 500;
         /// <summary>Laser margin with line of sight, before antenna loss, dB.</summary>
         const float LaserDb = 30f;
+        /// <summary>A laser trap's alert lasts this long past the beam, ms.</summary>
+        const int LaserHoldMs = 500;
         /// <summary>Above the car's position, m.</summary>
         public const float RadarHeight = 0.8f, DetectorHeight = 0.8f;
 
@@ -98,10 +105,15 @@ namespace RadarDetector
                     s.Filter.Reset();
                     continue;
                 }
-                s.Sight.Update(now, dt, s.Position, roof, hood);
                 float angle = Signal.Angle(forward, Signal.Flat(-toCar));
                 s.Angle = angle;
-                s.Arrow = Signal.ArrowFor(angle, s.Arrow);
+                if (s.Kind == SourceKind.Trap && s.Band == Band.Laser)
+                {
+                    LaserTrap(now, s, car, antenna, forward, config.BackscatterRange);
+                    continue;
+                }
+                s.Sight.Update(now, dt, s.Position, roof, hood);
+                s.Arrow = s.Band == Band.Laser ? Signal.LaserArrowFor(angle, s.Arrow) : Signal.ArrowFor(angle, s.Arrow);
                 float frontLoss = Signal.AntennaLoss(angle), rearLoss = Signal.AntennaLoss(180f - angle);
                 if (s.Kind == SourceKind.Helicopter)
                 {
@@ -122,6 +134,34 @@ namespace RadarDetector
                 InRange.Add(s);
                 Bogeys.Add(new Bogey(s.Band, s.FrontDb, s.RearDb, s.Arrow.Value, s.Id));
             }
+        }
+
+        /// <summary>
+        /// A laser trap is picked up at full strength while its beam is on the player's car, or on a car in
+        /// backscatterRange in the front or rear arrow's sector, with no map collision in the way, and LaserHoldMs after.
+        /// </summary>
+        void LaserTrap(int now, Source s, Vehicle car, Vector3 antenna, Vector3 forward, float backscatterRange)
+        {
+            s.Filter.Reset();
+            Vehicle target = s.LaserTarget;
+            if (s.LaserOn && target != null && target.Exists())
+            {
+                Arrow arrow = Signal.LaserArrowFor(s.Angle, s.Arrow);
+                Vector3 at = target.Position + target.UpVector * DetectorHeight;
+                if (target == car || (Signal.Backscatter(at - antenna, forward, backscatterRange, out arrow) && GameApi.MapClear(antenna, at)))
+                {
+                    s.Arrow = arrow;
+                    s.LaserUntil = now + LaserHoldMs;
+                }
+            }
+            if (now >= s.LaserUntil || s.Arrow == null)
+            {
+                return;
+            }
+            s.FrontDb = s.Arrow == Arrow.Front ? LaserDb : float.NegativeInfinity;
+            s.RearDb = s.Arrow == Arrow.Rear ? LaserDb : float.NegativeInfinity;
+            InRange.Add(s);
+            Bogeys.Add(new Bogey(s.Band, s.FrontDb, s.RearDb, s.Arrow.Value, s.Id));
         }
 
         void ScanPolice(int now, bool allBogeys, Config config)

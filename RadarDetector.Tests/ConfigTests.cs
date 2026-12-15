@@ -49,6 +49,13 @@ namespace RadarDetector.Tests
                     Assert.Equal(0f, read.SensitivityDb, 4);
                     Assert.Equal(empty.TrapRange, read.TrapRange);
                     Assert.Equal(empty.TwoAntennaChance, read.TwoAntennaChance);
+                    Assert.Equal(empty.LaserChance, read.LaserChance);
+                    Assert.Equal(0.05f, read.LaserChance, 4);
+                    Assert.Equal(empty.BackscatterRange, read.BackscatterRange);
+                    Assert.Equal(4f, read.LaserInterval);
+                    Assert.Equal(4f, read.InstantOnInterval);
+                    Assert.Equal(empty.InstantOnInterval, read.InstantOnInterval);
+                    Assert.Equal(empty.LaserInterval, read.LaserInterval);
                     Assert.Equal(empty.ClassChance, read.ClassChance);
                     Assert.Equal(empty.LiveSpeed, read.LiveSpeed);
                     Assert.True(read.On);
@@ -71,7 +78,7 @@ namespace RadarDetector.Tests
             {
                 using (var dir = new TempDir())
                 {
-                    File.WriteAllText(dir.File("a.ini"), "[Detector]\nOn = false\nMode = arcade\nSensitivity = 200\n[Display]\nScale = 1.5\nAnchor = BottomRight\nLiveSpeed = true\nSpeedUnit = KPH\n[Sound]\nVolume = 3\n[Chance]\nSuper = 150\n[Keys]\nMute = None\n");
+                    File.WriteAllText(dir.File("a.ini"), "[Detector]\nOn = false\nMode = arcade\nSensitivity = 200\n[Display]\nScale = 1.5\nAnchor = BottomRight\nLiveSpeed = true\nSpeedUnit = KPH\n[Sound]\nVolume = 3\n[Chance]\nSuper = 150\n[Radar]\nLaserChance = 150\nBackscatterRange = -5\nLaserInterval = 0\nInstantOnInterval = 1\n[Keys]\nMute = None\n");
                     Config c = Config.Load(dir.File("a.ini"));
                     Assert.Equal(DetectorMode.Arcade, c.Mode);
                     Assert.False(c.On);
@@ -82,6 +89,10 @@ namespace RadarDetector.Tests
                     Assert.Equal(SpeedUnit.Kph, c.Unit);
                     Assert.Equal(1f, c.Volume);
                     Assert.Equal(1f, c.ChanceFor(7));
+                    Assert.Equal(1f, c.LaserChance);
+                    Assert.Equal(0f, c.BackscatterRange);
+                    Assert.Equal(0.5f, c.LaserInterval);
+                    Assert.Equal(1.5f, c.InstantOnInterval);
                     Assert.Equal(Keys.None, c.MuteKey);
                 }
             });
