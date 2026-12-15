@@ -66,7 +66,7 @@ namespace RadarDetector
         public readonly List<string> Events = new List<string>();
         int now;
 
-        public Traps(List<Spot> spots, Func<int> nextId, Config config)
+        public Traps(List<Spot> spots, Func<int> nextId)
         {
             for (int i = 0; i < spots.Count; i++)
             {
@@ -79,8 +79,6 @@ namespace RadarDetector
                         Id = nextId(),
                         Kind = SourceKind.Trap,
                         Band = Band.Ka,
-                        Range = config.TrapRange,
-                        ClockRange = config.TrapClockRange,
                         Position = spots[i].Position + Vector3.WorldUp * Sources.RadarHeight,
                         Beams = null,
                         Sight = new Sight(random.Next(Sources.ScanMs)),
@@ -293,6 +291,8 @@ namespace RadarDetector
         void Activate(Trap t, Config config)
         {
             t.Active = true;
+            t.Source.Range = config.TrapRange;
+            t.Source.ClockRange = config.TrapClockRange;
             bool laser = random.NextDouble() < config.LaserChance;
             t.Source.Band = laser ? Band.Laser : Band.Ka;
             t.InstantOn = !laser && !config.DebugSpotsTransmit && random.NextDouble() < config.InstantOnChance;

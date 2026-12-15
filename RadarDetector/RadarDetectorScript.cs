@@ -25,7 +25,8 @@ namespace RadarDetector
         /// <summary>Debug: blips of spots marked since load.</summary>
         readonly List<(Vector3 Position, Blip Blip)> marked = new List<(Vector3, Blip)>();
 
-        readonly Config config;
+        /// <summary>Read again when the mod is powered on.</summary>
+        Config config;
         readonly ScriptAudio audio;
         readonly DisplayDraw display = new DisplayDraw();
         readonly Sources sources;
@@ -37,8 +38,8 @@ namespace RadarDetector
         int lastId, nextRoad;
         bool onHighway;
         readonly AlertBeeper beeper = new AlertBeeper();
-        /// <summary>By handle, with the model, for the car's life; the game reuses handles.</summary>
-        readonly Dictionary<int, (int Model, bool Has)> hasDetector = new Dictionary<int, (int, bool)>();
+        /// <summary>Cars entered, by handle, as they were then, for the car's life; the game reuses handles.</summary>
+        readonly Dictionary<int, (int Model, bool Own, string Plate)> entered = new Dictionary<int, (int, bool, string)>();
         readonly List<TextElement> overlay = new List<TextElement>();
         /// <summary>Speed traps and moving radar transmitting this frame.</summary>
         readonly HashSet<Source> transmitting = new HashSet<Source>();
@@ -74,7 +75,7 @@ namespace RadarDetector
             kaLength = ka != null ? ka.Frames / (float)ScriptAudio.Rate : kaLength;
             spotsPath = Path.Combine(dataDir, "spots.txt");
             sources = new Sources(NextId);
-            traps = new Traps(SpotFile.Load(spotsPath), NextId, config);
+            traps = new Traps(SpotFile.Load(spotsPath), NextId);
             Tick += OnTick;
             KeyDown += OnKeyDown;
             Aborted += OnAborted;
@@ -210,8 +211,8 @@ namespace RadarDetector
         int NextId() => ++lastId;
 
         /// <summary>
-        /// Powers the mod on or off, with a notification, and saves it to the INI; off, there are no speed traps, moving
-        /// radar, or clocking.
+        /// Powers the mod on or off, with a notification, and saves it to the INI, which is read again on powering on; off,
+        /// there are no speed traps, moving radar, or clocking.
         /// </summary>
         void TogglePower()
         {
@@ -231,7 +232,34 @@ namespace RadarDetector
             {
                 GameApi.Notify("~b~Radar Detector~w~: power not saved to the INI.");
             }
+            if (powered)
+            {
+                ReloadConfig();
+            }
             GameApi.Notify(powered ? "~b~Radar Detector~w~: on." : "~b~Radar Detector~w~: off.");
+        }
+
+        /// <summary>Reads the INI again; settings stay as they are if it can't be opened.</summary>
+        void ReloadConfig()
+        {
+            try
+            {
+                // ScriptSettings gives defaults, with no exception, for a file it can't open.
+                using (new StreamReader(iniPath))
+                {
+                }
+                config = Config.Load(iniPath);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                GameApi.Notify("~b~Radar Detector~w~: settings not read from the INI.");
+                return;
+            }
+            for (int i = 0; i < marked.Count; i++)
+            {
+                marked[i].Blip?.Delete();
+                marked[i] = (marked[i].Position, config.DebugMarkSpots ? GameApi.CreateBlip(marked[i].Position) : null);
+            }
         }
 
         /// <summary>
@@ -450,19 +478,14 @@ namespace RadarDetector
         /// <summary>Own cars always; others by their class's chance.</summary>
         bool HasDetector(Vehicle car)
         {
-            if (config.DebugAlwaysDetector)
-            {
-                return true;
-            }
             int model = car.Model.Hash;
-            if (hasDetector.TryGetValue(car.Handle, out (int Model, bool Has) known) && known.Model == model)
+            if (!entered.TryGetValue(car.Handle, out (int Model, bool Own, string Plate) known) || known.Model != model)
             {
-                return known.Has;
+                known = (model, GameApi.IsPersonalVehicle(car), GameApi.Plate(car));
+                entered[car.Handle] = known;
             }
-            bool has = (config.OwnCars && GameApi.IsPersonalVehicle(car))
-                || DetectorChoice.Has(model, GameApi.Plate(car), config.ChanceFor(GameApi.VehicleClass(car)));
-            hasDetector[car.Handle] = (model, has);
-            return has;
+            return config.DebugAlwaysDetector || (config.OwnCars && known.Own)
+                || DetectorChoice.Has(model, known.Plate, config.ChanceFor(GameApi.VehicleClass(car)));
         }
 
         /// <summary>Drops cars that no longer exist.</summary>
@@ -473,9 +496,9 @@ namespace RadarDetector
                 return;
             }
             nextPrune = now + PruneMs;
-            foreach (int handle in hasDetector.Keys.Where(h => !Function.Call<bool>(Hash.DOES_ENTITY_EXIST, h)).ToList())
+            foreach (int handle in entered.Keys.Where(h => !Function.Call<bool>(Hash.DOES_ENTITY_EXIST, h)).ToList())
             {
-                hasDetector.Remove(handle);
+                entered.Remove(handle);
             }
         }
 

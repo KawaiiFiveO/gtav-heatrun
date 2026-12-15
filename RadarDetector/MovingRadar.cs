@@ -49,7 +49,7 @@ namespace RadarDetector
                 Unit.Beams = new[] { Signal.Flat(v.ForwardVector) };
                 return;
             }
-            cooldown = Math.Max(0f, cooldown - dt);
+            cooldown = Math.Max(0f, Math.Min(cooldown, config.MovingCooldown) - dt);
             if (now < nextScan)
             {
                 return;

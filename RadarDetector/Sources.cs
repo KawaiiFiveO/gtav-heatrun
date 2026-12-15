@@ -185,19 +185,19 @@ namespace RadarDetector
                     continue;
                 }
                 seen.Add(v.Handle);
-                if (!police.ContainsKey(v.Handle))
+                if (!police.TryGetValue(v.Handle, out Source source))
                 {
                     bool heli = cls == HelicopterClass;
-                    police[v.Handle] = new Source
+                    police[v.Handle] = source = new Source
                     {
                         Id = nextId(),
                         Kind = heli ? SourceKind.Helicopter : SourceKind.Police,
                         Band = heli ? Band.Laser : Band.K,
-                        Range = config.PoliceRange,
                         Vehicle = v,
                         Sight = new Sight(now + random.Next(ScanMs)),
                     };
                 }
+                source.Range = config.PoliceRange;
             }
             foreach (int handle in police.Keys.Where(h => !seen.Contains(h)).ToList())
             {
