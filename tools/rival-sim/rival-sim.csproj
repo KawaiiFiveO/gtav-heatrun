@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Drives Rival Cars' RoadDriver on made-up roads, and on the recorded ones, with no game. To run it:
+       dotnet run -c Release -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>RivalCars</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../RivalCars/RoadDriver.cs" Link="RoadDriver.cs" />
+    <Compile Include="../../RivalCars/Line.cs" Link="Line.cs" />
+    <Compile Include="../../RivalCars/RacingLine.cs" Link="RacingLine.cs" />
+    <Compile Include="../../RivalCars/HumanRoads.cs" Link="HumanRoads.cs" />
+    <Compile Include="../../RivalCars/Style.cs" Link="Style.cs" />
+    <Compile Include="../../RivalCars/Route.cs" Link="Route.cs" />
+    <Compile Include="../../RadarDetector/GameApi.cs" Link="GameApi.cs" />
+    <Reference Include="ScriptHookVDotNet3">
+      <HintPath>$(GameDir)\ScriptHookVDotNet3.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+
+</Project>
