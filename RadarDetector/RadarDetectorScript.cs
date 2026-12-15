@@ -22,6 +22,8 @@ namespace RadarDetector
         const int PruneMs = 30000, LogMs = 200, RoadMs = 1000, HighwayFlag = 64;
         /// <summary>Unmark removes the nearest spot within this, m.</summary>
         const float UnmarkRange = 30f;
+        /// <summary>Debug: blips of spots marked since load.</summary>
+        readonly List<(Vector3 Position, Blip Blip)> marked = new List<(Vector3, Blip)>();
 
         readonly Config config;
         readonly ScriptAudio audio;
@@ -85,6 +87,7 @@ namespace RadarDetector
                 GameApi.SetPoliceOnMinimap(true);
             }
             traps.Clear("script stop");
+            marked.ForEach(m => m.Blip?.Delete());
             moving.Release(config);
             audio.Dispose();
             debugLog?.Dispose();
@@ -276,7 +279,7 @@ namespace RadarDetector
             }
         }
 
-        /// <summary>Debug: adds a spot where the car is, as the police car would park, to the spot file.</summary>
+        /// <summary>Debug: adds a spot where the car is, as the police car would park, to the spot file, with a blip.</summary>
         void MarkSpot()
         {
             Ped ped = Game.Player.Character;
@@ -286,10 +289,11 @@ namespace RadarDetector
             string line = string.Format(CultureInfo.InvariantCulture, "{0:0.00}, {1:0.00}, {2:0.00}, {3:0.0}  # {4}, flags 0x{5:X}, lanes {6}/{7}, median {8:0.0}",
                 pos.X, pos.Y, pos.Z, at.Heading, GameApi.StreetName(pos), GameApi.NodeFlags(pos), lanesForward, lanesBack, median);
             File.AppendAllText(spotsPath, line + "\n");
-            GameApi.Notify("~b~Radar Detector~w~: spot marked; it takes effect when scripts reload.");
+            marked.Add((pos, GameApi.CreateBlip(pos)));
+            GameApi.Notify("~b~Radar Detector~w~: spot marked.");
         }
 
-        /// <summary>Debug: removes the spot nearest the player within UnmarkRange from the spot file.</summary>
+        /// <summary>Debug: removes the spot nearest the player within UnmarkRange from the spot file, and its blip.</summary>
         void UnmarkSpot()
         {
             Vector3 pos = Game.Player.Character.Position;
@@ -300,12 +304,14 @@ namespace RadarDetector
             List<string> lines = File.ReadAllLines(spotsPath).ToList();
             int nearest = -1;
             float best = UnmarkRange;
+            Vector3 removed = Vector3.Zero;
             for (int i = 0; i < lines.Count; i++)
             {
                 if (SpotFile.TryParse(lines[i], out Spot spot) && spot.Position.DistanceTo(pos) < best)
                 {
                     best = spot.Position.DistanceTo(pos);
                     nearest = i;
+                    removed = spot.Position;
                 }
             }
             if (nearest < 0)
@@ -315,7 +321,14 @@ namespace RadarDetector
             }
             lines.RemoveAt(nearest);
             File.WriteAllText(spotsPath, lines.Count == 0 ? "" : string.Join("\n", lines) + "\n");
-            GameApi.Notify("~b~Radar Detector~w~: spot removed; it takes effect when scripts reload.");
+            traps.Unmark(removed);
+            int blip = marked.FindIndex(m => m.Position.DistanceTo(removed) < Traps.SameSpot);
+            if (blip >= 0)
+            {
+                marked[blip].Blip?.Delete();
+                marked.RemoveAt(blip);
+            }
+            GameApi.Notify("~b~Radar Detector~w~: spot removed.");
         }
 
         /// <summary>

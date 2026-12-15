@@ -31,6 +31,8 @@ namespace RadarDetector
         const string CityCop = "s_m_y_cop_01", CountyCop = "s_m_y_sheriff_01";
         /// <summary>Debug drawing: traps this close, m, and each beam's arrow and arrowhead length, m.</summary>
         const float DrawDistance = 600f, ArrowLength = 30f, ArrowHead = 4f;
+        /// <summary>Spots closer than this are the same, m; the spot file rounds to 0.01 m.</summary>
+        public const float SameSpot = 0.1f;
 
         sealed class Trap
         {
@@ -38,6 +40,8 @@ namespace RadarDetector
             public int Index;
             public Source Source;
             public bool Active, Desired, Adversarial, InstantOn, Receding, TwoAntennas, NoRoom;
+            /// <summary>Removed from the spot file since load; its blip is hidden.</summary>
+            public bool Unmarked;
             public Ped Cop;
             public Blip Blip;
             public int BurstUntil, NextBurst, NextBurstCheck, ResolveStart = -1;
@@ -513,10 +517,19 @@ namespace RadarDetector
             t.Cop = null;
         }
 
+        /// <summary>Debug: hides the blip of the spot at position, removed from the spot file.</summary>
+        public void Unmark(Vector3 position)
+        {
+            foreach (Trap t in traps.Where(t => t.Spot.Position.DistanceTo(position) < SameSpot))
+            {
+                t.Unmarked = true;
+            }
+        }
+
         /// <summary>Debug: active spots on the map with TrapBlips, every spot with MarkSpots.</summary>
         static void ShowBlip(Trap t, Config config)
         {
-            bool show = (config.DebugTrapBlips && t.Active) || config.DebugMarkSpots;
+            bool show = !t.Unmarked && ((config.DebugTrapBlips && t.Active) || config.DebugMarkSpots);
             if (show && t.Blip == null)
             {
                 t.Blip = GameApi.CreateBlip(t.Spot.Position);
