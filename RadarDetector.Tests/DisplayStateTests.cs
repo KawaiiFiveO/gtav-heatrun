@@ -105,22 +105,26 @@ namespace RadarDetector.Tests
         }
 
         [Fact]
-        public void PriorityArrowIsSteadyAloneAndFlashesAmongOthers()
+        public void PriorityArrowIsSteadyOnItsOwnArrowAndFlashesAmongOthers()
         {
             float on = 0f, off = 0.6f / DisplayState.FlashHz;
             var alone = new List<Bogey> { new Bogey(Band.Ka, 20f, 0f, Arrow.Front) };
             Assert.True(Compose(alone, time: on).Front);
             Assert.True(Compose(alone, time: off).Front);
 
-            // The priority arrow flashes over another bogey on the same arrow.
             var shared = new List<Bogey> { new Bogey(Band.Ka, 20f, 0f, Arrow.Front), new Bogey(Band.K, 10f, 0f, Arrow.Front) };
             Assert.True(Compose(shared, time: on).Front);
-            Assert.False(Compose(shared, time: off).Front);
+            Assert.True(Compose(shared, time: off).Front);
 
             var other = new List<Bogey> { new Bogey(Band.Ka, 20f, 0f, Arrow.Front), new Bogey(Band.K, 0f, 10f, Arrow.Rear) };
             DisplayFrame frame = Compose(other, time: off);
             Assert.True(frame.Rear);
             Assert.False(frame.Front);
+
+            // The priority arrow flashes over another bogey on it, with a third elsewhere.
+            other.Add(new Bogey(Band.K, 5f, 0f, Arrow.Front));
+            Assert.True(Compose(other, time: on).Front);
+            Assert.False(Compose(other, time: off).Front);
         }
 
         [Fact]

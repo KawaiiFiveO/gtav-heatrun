@@ -87,7 +87,7 @@ namespace RadarDetector
     static class DisplayState
     {
         public const int MaxCount = 9;
-        /// <summary>Priority arrow's flash rate, with more than one bogey; steady for one.</summary>
+        /// <summary>Priority arrow's flash rate, with bogeys on more than one arrow; steady with all on one.</summary>
         public const float FlashHz = 4f;
         /// <summary>The priority keeps its place until another source scores this much more, dB.</summary>
         public const float PriorityHoldDb = 3f;
@@ -150,16 +150,18 @@ namespace RadarDetector
             frame.Priority = top.Id;
             frame.Band = top.Band;
             frame.Strength = Strength(top);
+            bool elsewhere = false;
             for (int i = 0; i < bogeys.Count; i++)
             {
                 Bogey b = bogeys[i];
                 if (i != priority && b.Margin >= 0f)
                 {
                     Light(frame, b.Arrow, true);
+                    elsewhere |= b.Arrow != top.Arrow;
                 }
             }
             // The priority arrow flashes over any other bogey on it.
-            Light(frame, top.Arrow, frame.Count == 1 || (time * FlashHz) % 1f < 0.5f);
+            Light(frame, top.Arrow, !elsewhere || (time * FlashHz) % 1f < 0.5f);
             return frame;
         }
 
