@@ -15,5 +15,8 @@ references/
 # Python bytecode
 __pycache__/
 
+# Cleaned laps and maps from tools/rival-laps/
+tools/rival-laps/out/
+
 # Display textures drawn by build_display_textures.py; packed into radardetector.ytd
 RadarDetector/display/textures/
