@@ -71,9 +71,11 @@ SHEEN_ALPHA = 0.035
 BODY = (6, 6, BODY_W - 6, DISPLAY_H - 6)
 BODY_RADIUS = 36
 WINDOW = (250, 22, 1000, DISPLAY_H - 22)
+WINDOW_RADIUS = 16
 KNOB = (128, 212, 70)  # center x, y, radius
 POWER_LED = (128 + 44, 212 - 44, 8)
 MUTE_LABEL_Y = 124
+SMALL_CAP = 16  # Mute/Mode, Count/Mode, and Strength labels
 
 # Count digit: box, segment thickness, gap between segments; slant in x per y for every digit.
 DIGIT = (318, 116, 80, 140)
@@ -83,6 +85,7 @@ PLATE_CAP = 27
 BANDS = [("laser", "Laser", BLUE, 126), ("ka", "Ka", RED, 186), ("k", "K", YELLOW, 246)]
 BAND_LABEL_RIGHT, BAND_LED_X, BAND_LED_R, BAND_CAP = 640, 682, 18, 26
 WAVE_X = (714, 760)
+WAVES = {"ka": (5, 7), "k": (2.5, 9)}  # cycles and amplitude
 COUNT_LABEL_Y = 300
 STRENGTH_Y, STRENGTH_X0, STRENGTH_STEP, STRENGTH_R = 326, 318, 58, 16
 STRENGTH_LABEL_Y = 368
@@ -96,6 +99,7 @@ ARROW_FRONT, ARROW_SIDE, ARROW_REAR = (36, 138), 194, (250, 352)  # front and re
 READOUT = (6, DISPLAY_H + 8, 256, BODY_H - 6)
 READOUT_RADIUS = 14
 READOUT_WINDOW = (16, DISPLAY_H + 18, 246, BODY_H - 16)
+READOUT_WINDOW_RADIUS = 8
 SPEED_DIGITS = [(62 + i * 52, DISPLAY_H + 28, 30, 56) for i in range(3)]
 SPEED_T, SPEED_GAP = 6, 2
 
@@ -325,7 +329,7 @@ def wave_mask(kind, y):
         if kind == "laser":
             d.line([(a * s, y * s), (b * s, y * s)], fill=255, width=3 * s)
             return
-        cycles, amp = (5, 7) if kind == "ka" else (2.5, 9)
+        cycles, amp = WAVES[kind]
         pts = [((a + (b - a) * i / 200) * s, (y + amp * np.sin(2 * np.pi * cycles * i / 200)) * s) for i in range(201)]
         d.line(pts, fill=255, width=3 * s, joint="curve")
     return mask(draw)
@@ -355,7 +359,7 @@ def housing(canvas, box, radius, window, window_radius):
 
 def body(light_list):
     canvas = Image.new("RGBA", (BODY_W, BODY_H), (0, 0, 0, 0))
-    housing(canvas, BODY, BODY_RADIUS, WINDOW, 16)
+    housing(canvas, BODY, BODY_RADIUS, WINDOW, WINDOW_RADIUS)
 
     # Knob, with its label above.
     kx, ky, kr = KNOB
@@ -366,7 +370,7 @@ def body(light_list):
                                       fill=255, width=2 * s) for a in np.linspace(0, 2 * np.pi, 72, endpoint=False)])
     paint(canvas, ticks, (40, 40, 44))
     paint_array(canvas, mask(circle(kx, ky, kr - 14)), shaded((44, 44, 48), dome(kx, ky, kr - 14), 0.8))
-    paint(canvas, text_mask("Mute/Mode", LABEL_FONT, 16, kx, MUTE_LABEL_Y, "ms"), SMALL_LABEL)
+    paint(canvas, text_mask("Mute/Mode", LABEL_FONT, SMALL_CAP, kx, MUTE_LABEL_Y, "ms"), SMALL_LABEL)
 
     # Name plate.
     px0, py0, px1, py1 = PLATE
@@ -376,7 +380,7 @@ def body(light_list):
                             px1 - px0 - 48), (16, 16, 20))
 
     # Clocked speed readout.
-    housing(canvas, READOUT, READOUT_RADIUS, READOUT_WINDOW, 8)
+    housing(canvas, READOUT, READOUT_RADIUS, READOUT_WINDOW, READOUT_WINDOW_RADIUS)
 
     # Lights, off.
     for name, m, color, shade in light_list:
@@ -389,8 +393,8 @@ def body(light_list):
         cap = BAND_CAP * (0.8 if key == "laser" else 1.0)
         paint(canvas, text_mask(label, LABEL_FONT, cap, BAND_LABEL_RIGHT, y + cap / 2, "rs"), LABEL)
         paint(canvas, wave_mask(key, y), LABEL)
-    paint(canvas, text_mask("Count/Mode", LABEL_FONT, 16, LABEL_X, COUNT_LABEL_Y, "ls"), SMALL_LABEL)
-    paint(canvas, text_mask("Strength", LABEL_FONT, 16, LABEL_X, STRENGTH_LABEL_Y, "ls"), SMALL_LABEL)
+    paint(canvas, text_mask("Count/Mode", LABEL_FONT, SMALL_CAP, LABEL_X, COUNT_LABEL_Y, "ls"), SMALL_LABEL)
+    paint(canvas, text_mask("Strength", LABEL_FONT, SMALL_CAP, LABEL_X, STRENGTH_LABEL_Y, "ls"), SMALL_LABEL)
     return canvas
 
 

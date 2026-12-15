@@ -5,6 +5,7 @@ GameDir.props
 bin/
 obj/
 dist/
+manual/*.pdf
 
 # refs
 CLAUDE.md

@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FuzzBuster II owner's manual</title>
+<style>
+  @page { size: 5.75in 9in; margin: 0; }
+  @font-face { font-family: "Label"; src: local("Franklin Gothic Demi Cond"), local("FranklinGothic-DemiCond"); }
+  :root { --red: #d42a2a; --ink: #111; --grey: #6b6b6b; --label: "Label", "Arial Narrow", sans-serif; }
+  * { box-sizing: border-box; }
+  html { background: #8a8a8a; }
+  body { margin: 0; color: var(--ink); font: 8.6pt/1.38 "Gill Sans MT", "Segoe UI", sans-serif;
+         -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .page { position: relative; width: 5.75in; height: 9in; margin: 0.3in auto; padding: 0.72in 0.5in 0.6in;
+          background: #fff; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.4); overflow: hidden; }
+  @media print {
+    html { background: none; }
+    .page { margin: 0; box-shadow: none; break-after: page; }
+  }
+  .tab { position: absolute; top: 0.24in; height: 0.3in; width: 2.7in; background: var(--ink); color: #fff;
+         font: 9pt/0.3in var(--label); letter-spacing: 0.06em; text-transform: uppercase;
+         padding: 0 0.14in; }
+  .page.odd .tab { left: 0.5in; }
+  .page.even .tab { right: 0.5in; }
+  .folio { position: absolute; bottom: 0.3in; font: 11pt var(--label); display: flex;
+           align-items: center; gap: 0.08in; }
+  .folio::before, .folio::after { color: var(--red); font: 9pt "Segoe UI Symbol", sans-serif;
+                                  background: linear-gradient(var(--red), var(--red)) no-repeat; }
+  .page.odd .folio { right: 0.5in; }
+  .page.odd .folio::after { content: "\25C0"; padding-right: 0.3in; background-position: right center;
+                           background-size: 0.32in 1.2pt; }
+  .page.even .folio { left: 0.5in; }
+  .page.even .folio::before { content: "\25B6"; padding-left: 0.3in; background-position: left center;
+                             background-size: 0.32in 1.2pt; }
+
+  .brand { display: flex; align-items: baseline; gap: 0.12in; margin-bottom: 0.02in; }
+  .brand .name { font: bold italic 25pt/1 "Gill Sans MT", sans-serif; }
+  .brand .kind { flex: 1; border-top: 1.5pt solid var(--ink); padding-top: 2pt; color: var(--red);
+                 font: italic 8.5pt var(--label); letter-spacing: 0.32em; text-align: right; }
+  h1 { color: var(--red); font: bold 15pt/1.15 "Palatino Linotype", Palatino, serif; margin: 0.16in 0 0.06in; }
+  h2 { font: 9.5pt/1.2 var(--label); margin: 0.1in 0 0.02in; }
+  p { margin: 0 0 0.06in; }
+  code { font: 7.8pt Consolas, monospace; }
+  .todo { color: var(--grey); font-style: italic; }
+
+  .diagram { display: block; width: 100%; margin: 0.04in 0 0; }
+  figcaption, .caption { font: 7.4pt var(--label); }
+  .where { display: flex; justify-content: space-around; text-align: center; margin: 0.06in 0 0.04in; }
+  .where svg { height: 0.72in; display: block; margin: 0 auto 2pt; }
+  .strength-row { display: flex; align-items: center; gap: 0.08in; margin: 0.03in 0 0.05in; }
+  .strength-row svg { height: 0.17in; }
+
+  table { width: 100%; border-collapse: collapse; margin: 0.03in 0 0.06in; }
+  th { font: 8pt var(--label); text-align: left; border-bottom: 1pt solid var(--ink); padding: 1pt 4pt; }
+  td { vertical-align: top; border-bottom: 0.5pt solid #bbb; padding: 2pt 4pt; }
+  td .band { height: 0.16in; vertical-align: middle; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; column-gap: 0.18in; }
+  .fine { font-size: 6.8pt; color: var(--grey); margin-top: 0.08in; }
+</style>
+</head>
+<body>
+
+<section class="page odd">
+  <div class="tab">Owner's manual</div>
+  <div class="brand"><span class="name">FuzzBuster II</span><span class="kind">RADAR DETECTOR</span></div>
+  <p>Thank you for your purchase.<br><em>Please take a moment to familiarize yourself with the operation of your new FuzzBuster II.</em></p>
+
+  <h1>Controls and functions</h1>
+  <!-- drawing:display --><svg class="diagram" viewBox="-330 -110 1630 730" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="FuzzBuster II display with parts labeled">
+<rect x="6" y="6" width="1012" height="398" rx="36" fill="#dcdcdc" stroke="#111" stroke-width="4"/>
+<rect x="250" y="22" width="750" height="366" rx="16" fill="#1c1c1c"/>
+<circle cx="128" cy="212" r="73" fill="#3a3a3a"/><circle cx="128" cy="212" r="70" fill="#222"/>
+<circle cx="128" cy="212" r="64" fill="none" stroke="#555" stroke-width="8" stroke-dasharray="2 3.6"/>
+<circle cx="128" cy="212" r="56" fill="#3c3c3c"/>
+<circle cx="172" cy="168" r="8" fill="#5c5c5c" stroke="#111" stroke-width="1.5"/>
+<text x="128" y="124" font-size="22.9" text-anchor="middle" fill="#111" font-family="'DIN Next W1G Medium','DIN Next W1G','Arial Narrow',sans-serif" font-style="italic">Mute/Mode</text>
+<polygon points="312,38 760,38 748,88 300,88" fill="#f4f4f4"/>
+<text x="530" y="76.5" font-size="38.6" text-anchor="middle" fill="#111" font-family="'Gill Sans MT','Gill Sans',sans-serif" font-weight="bold" font-style="italic">FuzzBuster II</text>
+<polygon points="340.4,122 347,116 397,116 402.4,122 395.8,128 345.8,128" fill="#d42a2a"/><polygon points="405.1,125 410.5,131 405.9,177 399.3,183 393.9,177 398.5,131" fill="#d42a2a"/><polygon points="398.7,189 404.1,195 399.5,241 392.9,247 387.5,241 392.1,195" fill="#d42a2a"/><polygon points="327.6,250 334.2,244 384.2,244 389.6,250 383,256 333,256" fill="#d42a2a"/><polygon points="330.7,189 336.1,195 331.5,241 324.9,247 319.5,241 324.1,195" fill="#d42a2a"/><polygon points="337.1,125 342.5,131 337.9,177 331.3,183 325.9,177 330.5,131" fill="#d42a2a"/><polygon points="334,186 340.6,180 390.6,180 396,186 389.4,192 339.4,192" fill="#d42a2a"/><circle cx="408.2" cy="250" r="7.44" fill="#d42a2a"/>
+<text x="640" y="136.4" font-size="29.7" text-anchor="end" fill="#f2f2f2" font-family="'DIN Next W1G Medium','DIN Next W1G','Arial Narrow',sans-serif" font-style="italic">Laser</text>
+<circle cx="682" cy="126" r="18" fill="#5c5c5c" stroke="#8a8a8a" stroke-width="2"/>
+<line x1="714" y1="126" x2="760" y2="126" stroke="#f2f2f2" stroke-width="3"/>
+<text x="640" y="199" font-size="37.1" text-anchor="end" fill="#f2f2f2" font-family="'DIN Next W1G Medium','DIN Next W1G','Arial Narrow',sans-serif" font-style="italic">Ka</text>
+<circle cx="682" cy="186" r="18" fill="#5c5c5c" stroke="#8a8a8a" stroke-width="2"/>
+<polyline points="714,186 714.5,188.2 714.9,190.1 715.4,191.7 715.8,192.7 716.3,193 716.8,192.7 717.2,191.7 717.7,190.1 718.1,188.2 718.6,186 719.1,183.8 719.5,181.9 720,180.3 720.4,179.3 720.9,179 721.4,179.3 721.8,180.3 722.3,181.9 722.7,183.8 723.2,186 723.7,188.2 724.1,190.1 724.6,191.7 725,192.7 725.5,193 726,192.7 726.4,191.7 726.9,190.1 727.3,188.2 727.8,186 728.3,183.8 728.7,181.9 729.2,180.3 729.6,179.3 730.1,179 730.6,179.3 731,180.3 731.5,181.9 731.9,183.8 732.4,186 732.9,188.2 733.3,190.1 733.8,191.7 734.2,192.7 734.7,193 735.2,192.7 735.6,191.7 736.1,190.1 736.5,188.2 737,186 737.5,183.8 737.9,181.9 738.4,180.3 738.8,179.3 739.3,179 739.8,179.3 740.2,180.3 740.7,181.9 741.1,183.8 741.6,186 742.1,188.2 742.5,190.1 743,191.7 743.4,192.7 743.9,193 744.4,192.7 744.8,191.7 745.3,190.1 745.7,188.2 746.2,186 746.7,183.8 747.1,181.9 747.6,180.3 748,179.3 748.5,179 749,179.3 749.4,180.3 749.9,181.9 750.3,183.8 750.8,186 751.3,188.2 751.7,190.1 752.2,191.7 752.6,192.7 753.1,193 753.6,192.7 754,191.7 754.5,190.1 754.9,188.2 755.4,186 755.9,183.8 756.3,181.9 756.8,180.3 757.2,179.3 757.7,179 758.2,179.3 758.6,180.3 759.1,181.9 759.5,183.8 760,186" fill="none" stroke="#f2f2f2" stroke-width="3" stroke-linejoin="round"/>
+<text x="640" y="259" font-size="37.1" text-anchor="end" fill="#f2f2f2" font-family="'DIN Next W1G Medium','DIN Next W1G','Arial Narrow',sans-serif" font-style="italic">K</text>
+<circle cx="682" cy="246" r="18" fill="#5c5c5c" stroke="#8a8a8a" stroke-width="2"/>
+<polyline points="714,246 714.5,247.4 714.9,248.8 715.4,250.1 715.8,251.3 716.3,252.4 716.8,253.3 717.2,254 717.7,254.6 718.1,254.9 718.6,255 719.1,254.9 719.5,254.6 720,254 720.4,253.3 720.9,252.4 721.4,251.3 721.8,250.1 722.3,248.8 722.7,247.4 723.2,246 723.7,244.6 724.1,243.2 724.6,241.9 725,240.7 725.5,239.6 726,238.7 726.4,238 726.9,237.4 727.3,237.1 727.8,237 728.3,237.1 728.7,237.4 729.2,238 729.6,238.7 730.1,239.6 730.6,240.7 731,241.9 731.5,243.2 731.9,244.6 732.4,246 732.9,247.4 733.3,248.8 733.8,250.1 734.2,251.3 734.7,252.4 735.2,253.3 735.6,254 736.1,254.6 736.5,254.9 737,255 737.5,254.9 737.9,254.6 738.4,254 738.8,253.3 739.3,252.4 739.8,251.3 740.2,250.1 740.7,248.8 741.1,247.4 741.6,246 742.1,244.6 742.5,243.2 743,241.9 743.4,240.7 743.9,239.6 744.4,238.7 744.8,238 745.3,237.4 745.7,237.1 746.2,237 746.7,237.1 747.1,237.4 747.6,238 748,238.7 748.5,239.6 749,240.7 749.4,241.9 749.9,243.2 750.3,244.6 750.8,246 751.3,247.4 751.7,248.8 752.2,250.1 752.6,251.3 753.1,252.4 753.6,253.3 754,254 754.5,254.6 754.9,254.9 755.4,255 755.9,254.9 756.3,254.6 756.8,254 757.2,253.3 757.7,252.4 758.2,251.3 758.6,250.1 759.1,248.8 759.5,247.4 760,246" fill="none" stroke="#f2f2f2" stroke-width="3" stroke-linejoin="round"/>
+<text x="296" y="300" font-size="22.9" text-anchor="start" fill="#c8c8c8" font-family="'DIN Next W1G Medium','DIN Next W1G','Arial Narrow',sans-serif" font-style="italic">Count/Mode</text>
+<text x="296" y="368" font-size="22.9" text-anchor="start" fill="#c8c8c8" font-family="'DIN Next W1G Medium','DIN Next W1G','Arial Narrow',sans-serif" font-style="italic">Strength</text>
+<circle cx="318" cy="326" r="16" fill="#5c5c5c" stroke="#8a8a8a" stroke-width="2"/>
+<circle cx="376" cy="326" r="16" fill="#5c5c5c" stroke="#8a8a8a" stroke-width="2"/>
+<circle cx="434" cy="326" r="16" fill="#5c5c5c" stroke="#8a8a8a" stroke-width="2"/>
+<circle cx="492" cy="326" r="16" fill="#5c5c5c" stroke="#8a8a8a" stroke-width="2"/>
+<circle cx="550" cy="326" r="16" fill="#5c5c5c" stroke="#8a8a8a" stroke-width="2"/>
+<circle cx="608" cy="326" r="16" fill="#5c5c5c" stroke="#8a8a8a" stroke-width="2"/>
+<circle cx="666" cy="326" r="16" fill="#5c5c5c" stroke="#8a8a8a" stroke-width="2"/>
+<circle cx="724" cy="326" r="16" fill="#5c5c5c" stroke="#8a8a8a" stroke-width="2"/>
+<polygon points="888,36 978,138 798,138" fill="#d42a2a"/><polygon points="888,36 978,138 888,138" fill="#a01e1e"/><polygon points="798,194 843,164 843,181 933,181 933,164 978,194 933,224 933,207 843,207 843,224" fill="#d42a2a"/><polygon points="798,194 978,194 933,224 933,207 843,207 843,224" fill="#a01e1e"/><polygon points="798,250 978,250 888,352" fill="#d42a2a"/><polygon points="888,250 978,250 888,352" fill="#a01e1e"/>
+<rect x="6" y="418" width="250" height="88" rx="14" fill="#dcdcdc" stroke="#111" stroke-width="4"/>
+<rect x="16" y="428" width="230" height="68" rx="8" fill="#1c1c1c"/>
+<polygon points="72.3,441 75.6,438 89.6,438 92.3,441 89,444 75,444" fill="#8a8a8a"/><polygon points="94.1,443 96.8,446 95.3,461 92,464 89.3,461 90.8,446" fill="#8a8a8a"/><polygon points="91.6,468 94.3,471 92.8,486 89.5,489 86.8,486 88.3,471" fill="#8a8a8a"/><polygon points="67.3,491 70.6,488 84.6,488 87.3,491 84,494 70,494" fill="#8a8a8a"/><polygon points="67.6,468 70.3,471 68.8,486 65.5,489 62.8,486 64.3,471" fill="#8a8a8a"/><polygon points="70.1,443 72.8,446 71.3,461 68,464 65.3,461 66.8,446" fill="#8a8a8a"/><polygon points="69.8,466 73.1,463 87.1,463 89.8,466 86.5,469 72.5,469" fill="#8a8a8a"/>
+<polygon points="124.3,441 127.6,438 141.6,438 144.3,441 141,444 127,444" fill="#8a8a8a"/><polygon points="146.1,443 148.8,446 147.3,461 144,464 141.3,461 142.8,446" fill="#8a8a8a"/><polygon points="143.6,468 146.3,471 144.8,486 141.5,489 138.8,486 140.3,471" fill="#8a8a8a"/><polygon points="119.3,491 122.6,488 136.6,488 139.3,491 136,494 122,494" fill="#8a8a8a"/><polygon points="119.6,468 122.3,471 120.8,486 117.5,489 114.8,486 116.3,471" fill="#8a8a8a"/><polygon points="122.1,443 124.8,446 123.3,461 120,464 117.3,461 118.8,446" fill="#8a8a8a"/><polygon points="121.8,466 125.1,463 139.1,463 141.8,466 138.5,469 124.5,469" fill="#8a8a8a"/>
+<polygon points="176.3,441 179.6,438 193.6,438 196.3,441 193,444 179,444" fill="#8a8a8a"/><polygon points="198.1,443 200.8,446 199.3,461 196,464 193.3,461 194.8,446" fill="#8a8a8a"/><polygon points="195.6,468 198.3,471 196.8,486 193.5,489 190.8,486 192.3,471" fill="#8a8a8a"/><polygon points="171.3,491 174.6,488 188.6,488 191.3,491 188,494 174,494" fill="#8a8a8a"/><polygon points="171.6,468 174.3,471 172.8,486 169.5,489 166.8,486 168.3,471" fill="#8a8a8a"/><polygon points="174.1,443 176.8,446 175.3,461 172,464 169.3,461 170.8,446" fill="#8a8a8a"/><polygon points="173.8,466 177.1,463 191.1,463 193.8,466 190.5,469 176.5,469" fill="#8a8a8a"/>
+<line x1="-30" y1="212" x2="58" y2="212" stroke="#fff" stroke-width="7"/><line x1="-30" y1="212" x2="58" y2="212" stroke="#111" stroke-width="2.5"/><circle cx="58" cy="212" r="6" fill="#111" stroke="#fff" stroke-width="2"/><text x="-40" y="223.9" font-size="34.0" text-anchor="end" fill="#111" font-family="Label,'Arial Narrow',sans-serif">Mute/Mode knob</text>
+<line x1="-30" y1="360" x2="327.8" y2="218" stroke="#fff" stroke-width="7"/><line x1="-30" y1="360" x2="327.8" y2="218" stroke="#111" stroke-width="2.5"/><circle cx="327.8" cy="218" r="6" fill="#111" stroke="#fff" stroke-width="2"/><text x="-40" y="371.9" font-size="34.0" text-anchor="end" fill="#111" font-family="Label,'Arial Narrow',sans-serif">Bogey counter</text>
+<line x1="-30" y1="462" x2="16" y2="462" stroke="#fff" stroke-width="7"/><line x1="-30" y1="462" x2="16" y2="462" stroke="#111" stroke-width="2.5"/><circle cx="16" cy="462" r="6" fill="#111" stroke="#fff" stroke-width="2"/><text x="-40" y="473.9" font-size="34.0" text-anchor="end" fill="#111" font-family="Label,'Arial Narrow',sans-serif">Clocked speed</text>
+<line x1="260" y1="-50" x2="180" y2="160" stroke="#fff" stroke-width="7"/><line x1="260" y1="-50" x2="180" y2="160" stroke="#111" stroke-width="2.5"/><circle cx="180" cy="160" r="6" fill="#111" stroke="#fff" stroke-width="2"/><text x="260" y="-62" font-size="34.0" text-anchor="middle" fill="#111" font-family="Label,'Arial Narrow',sans-serif">Power light</text>
+<line x1="1050" y1="87" x2="933" y2="87" stroke="#fff" stroke-width="7"/><line x1="1050" y1="87" x2="933" y2="87" stroke="#111" stroke-width="2.5"/><circle cx="933" cy="87" r="6" fill="#111" stroke="#fff" stroke-width="2"/><text x="1060" y="98.9" font-size="34.0" text-anchor="start" fill="#111" font-family="Label,'Arial Narrow',sans-serif">Front arrow</text>
+<line x1="1050" y1="194" x2="978" y2="194" stroke="#fff" stroke-width="7"/><line x1="1050" y1="194" x2="978" y2="194" stroke="#111" stroke-width="2.5"/><circle cx="978" cy="194" r="6" fill="#111" stroke="#fff" stroke-width="2"/><text x="1060" y="205.9" font-size="34.0" text-anchor="start" fill="#111" font-family="Label,'Arial Narrow',sans-serif">Side arrow</text>
+<line x1="1050" y1="301" x2="933" y2="301" stroke="#fff" stroke-width="7"/><line x1="1050" y1="301" x2="933" y2="301" stroke="#111" stroke-width="2.5"/><circle cx="933" cy="301" r="6" fill="#111" stroke="#fff" stroke-width="2"/><text x="1060" y="312.9" font-size="34.0" text-anchor="start" fill="#111" font-family="Label,'Arial Narrow',sans-serif">Rear arrow</text>
+<line x1="560" y1="568" x2="550" y2="342" stroke="#fff" stroke-width="7"/><line x1="560" y1="568" x2="550" y2="342" stroke="#111" stroke-width="2.5"/><circle cx="550" cy="342" r="6" fill="#111" stroke="#fff" stroke-width="2"/><text x="560" y="599.8" font-size="34.0" text-anchor="middle" fill="#111" font-family="Label,'Arial Narrow',sans-serif">Strength lights</text>
+<line x1="800" y1="568" x2="691.9" y2="262.2" stroke="#fff" stroke-width="7"/><line x1="800" y1="568" x2="691.9" y2="262.2" stroke="#111" stroke-width="2.5"/><circle cx="691.9" cy="262.2" r="6" fill="#111" stroke="#fff" stroke-width="2"/><text x="800" y="599.8" font-size="34.0" text-anchor="middle" fill="#111" font-family="Label,'Arial Narrow',sans-serif">Band lights</text>
+</svg><!-- /drawing -->
+
+  <h2>Arrows</h2>
+  <p>The arrows on the display indicate the direction of the incoming radar source - Front, Side, or Rear. If more than one bogey is detected, the arrow pointing to the Priority Target flashes.</p>
+  <div class="where">
+    <div><!-- drawing:arrow-front --><svg class="arrows" viewBox="778 20 220 348" xmlns="http://www.w3.org/2000/svg"><rect x="778" y="20" width="220" height="348" rx="16" fill="#1c1c1c"/><polygon points="888,36 978,138 798,138" fill="#d42a2a"/><polygon points="888,36 978,138 888,138" fill="#a01e1e"/><polygon points="798,194 843,164 843,181 933,181 933,164 978,194 933,224 933,207 843,207 843,224" fill="#5c5c5c"/><polygon points="798,194 978,194 933,224 933,207 843,207 843,224" fill="#4a4a4a"/><polygon points="798,250 978,250 888,352" fill="#5c5c5c"/><polygon points="888,250 978,250 888,352" fill="#4a4a4a"/></svg><!-- /drawing --><span class="caption">Radar ahead</span></div>
+    <div><!-- drawing:arrow-side --><svg class="arrows" viewBox="778 20 220 348" xmlns="http://www.w3.org/2000/svg"><rect x="778" y="20" width="220" height="348" rx="16" fill="#1c1c1c"/><polygon points="888,36 978,138 798,138" fill="#5c5c5c"/><polygon points="888,36 978,138 888,138" fill="#4a4a4a"/><polygon points="798,194 843,164 843,181 933,181 933,164 978,194 933,224 933,207 843,207 843,224" fill="#d42a2a"/><polygon points="798,194 978,194 933,224 933,207 843,207 843,224" fill="#a01e1e"/><polygon points="798,250 978,250 888,352" fill="#5c5c5c"/><polygon points="888,250 978,250 888,352" fill="#4a4a4a"/></svg><!-- /drawing --><span class="caption">Radar to the side</span></div>
+    <div><!-- drawing:arrow-rear --><svg class="arrows" viewBox="778 20 220 348" xmlns="http://www.w3.org/2000/svg"><rect x="778" y="20" width="220" height="348" rx="16" fill="#1c1c1c"/><polygon points="888,36 978,138 798,138" fill="#5c5c5c"/><polygon points="888,36 978,138 888,138" fill="#4a4a4a"/><polygon points="798,194 843,164 843,181 933,181 933,164 978,194 933,224 933,207 843,207 843,224" fill="#5c5c5c"/><polygon points="798,194 978,194 933,224 933,207 843,207 843,224" fill="#4a4a4a"/><polygon points="798,250 978,250 888,352" fill="#d42a2a"/><polygon points="888,250 978,250 888,352" fill="#a01e1e"/></svg><!-- /drawing --><span class="caption">Radar behind</span></div>
+  </div>
+
+  <h2>Bogey counter</h2>
+  <p>The counter shows the number of bogeys (radar sources) detected, 1 to 9. With none, it shows R (Radar). In Arcade mode while Wanted, the decimal point is lit, and normal alert tones will not play. The display will show A (All Bogeys).</p>
+  <p>With more than one bogey in range, the Priority Target is determined by the FuzzBuster's internal computer. The beeps and strength readout will correspond to that target.</p>
+
+  <div class="folio">1</div>
+</section>
+
+<section class="page even">
+  <div class="tab">Reading alerts</div>
+
+  <h1>Bands</h1>
+  <table>
+    <tr><th>Band</th><th>Symbol</th><th>Tone</th><th>Source</th></tr>
+    <tr><td>Laser</td><td><!-- drawing:band-laser --><svg class="band" viewBox="708 110 58 32" xmlns="http://www.w3.org/2000/svg"><line x1="714" y1="126" x2="760" y2="126" stroke="#111" stroke-width="4"/></svg><!-- /drawing --></td><td>Two tones, alternating</td><td>Laser speed trap; hostile police helicopter (in Arcade mode) </td></tr>
+    <tr><td>Ka</td><td><!-- drawing:band-ka --><svg class="band" viewBox="708 110 58 32" xmlns="http://www.w3.org/2000/svg"><polyline points="714,126 714.5,128.2 714.9,130.1 715.4,131.7 715.8,132.7 716.3,133 716.8,132.7 717.2,131.7 717.7,130.1 718.1,128.2 718.6,126 719.1,123.8 719.5,121.9 720,120.3 720.4,119.3 720.9,119 721.4,119.3 721.8,120.3 722.3,121.9 722.7,123.8 723.2,126 723.7,128.2 724.1,130.1 724.6,131.7 725,132.7 725.5,133 726,132.7 726.4,131.7 726.9,130.1 727.3,128.2 727.8,126 728.3,123.8 728.7,121.9 729.2,120.3 729.6,119.3 730.1,119 730.6,119.3 731,120.3 731.5,121.9 731.9,123.8 732.4,126 732.9,128.2 733.3,130.1 733.8,131.7 734.2,132.7 734.7,133 735.2,132.7 735.6,131.7 736.1,130.1 736.5,128.2 737,126 737.5,123.8 737.9,121.9 738.4,120.3 738.8,119.3 739.3,119 739.8,119.3 740.2,120.3 740.7,121.9 741.1,123.8 741.6,126 742.1,128.2 742.5,130.1 743,131.7 743.4,132.7 743.9,133 744.4,132.7 744.8,131.7 745.3,130.1 745.7,128.2 746.2,126 746.7,123.8 747.1,121.9 747.6,120.3 748,119.3 748.5,119 749,119.3 749.4,120.3 749.9,121.9 750.3,123.8 750.8,126 751.3,128.2 751.7,130.1 752.2,131.7 752.6,132.7 753.1,133 753.6,132.7 754,131.7 754.5,130.1 754.9,128.2 755.4,126 755.9,123.8 756.3,121.9 756.8,120.3 757.2,119.3 757.7,119 758.2,119.3 758.6,120.3 759.1,121.9 759.5,123.8 760,126" fill="none" stroke="#111" stroke-width="4" stroke-linejoin="round"/></svg><!-- /drawing --></td><td>Doubled beep</td><td>Radar speed trap, stationary</td></tr>
+    <tr><td>K</td><td><!-- drawing:band-k --><svg class="band" viewBox="708 110 58 32" xmlns="http://www.w3.org/2000/svg"><polyline points="714,126 714.5,127.4 714.9,128.8 715.4,130.1 715.8,131.3 716.3,132.4 716.8,133.3 717.2,134 717.7,134.6 718.1,134.9 718.6,135 719.1,134.9 719.5,134.6 720,134 720.4,133.3 720.9,132.4 721.4,131.3 721.8,130.1 722.3,128.8 722.7,127.4 723.2,126 723.7,124.6 724.1,123.2 724.6,121.9 725,120.7 725.5,119.6 726,118.7 726.4,118 726.9,117.4 727.3,117.1 727.8,117 728.3,117.1 728.7,117.4 729.2,118 729.6,118.7 730.1,119.6 730.6,120.7 731,121.9 731.5,123.2 731.9,124.6 732.4,126 732.9,127.4 733.3,128.8 733.8,130.1 734.2,131.3 734.7,132.4 735.2,133.3 735.6,134 736.1,134.6 736.5,134.9 737,135 737.5,134.9 737.9,134.6 738.4,134 738.8,133.3 739.3,132.4 739.8,131.3 740.2,130.1 740.7,128.8 741.1,127.4 741.6,126 742.1,124.6 742.5,123.2 743,121.9 743.4,120.7 743.9,119.6 744.4,118.7 744.8,118 745.3,117.4 745.7,117.1 746.2,117 746.7,117.1 747.1,117.4 747.6,118 748,118.7 748.5,119.6 749,120.7 749.4,121.9 749.9,123.2 750.3,124.6 750.8,126 751.3,127.4 751.7,128.8 752.2,130.1 752.6,131.3 753.1,132.4 753.6,133.3 754,134 754.5,134.6 754.9,134.9 755.4,135 755.9,134.9 756.3,134.6 756.8,134 757.2,133.3 757.7,132.4 758.2,131.3 758.6,130.1 759.1,128.8 759.5,127.4 760,126" fill="none" stroke="#111" stroke-width="4" stroke-linejoin="round"/></svg><!-- /drawing --></td><td>Single beep</td><td>Moving radar; hostile police car (in Arcade mode) </td></tr>
+  </table>
+
+  <h2>Strength and tones</h2>
+  <div class="strength-row"><span class="caption">Weak</span><!-- drawing:strength --><svg class="strength" viewBox="0 0 352 40" xmlns="http://www.w3.org/2000/svg"><circle cx="20" cy="20" r="14" fill="#d42a2a" stroke="#111" stroke-width="2.5"/><circle cx="64" cy="20" r="14" fill="#d42a2a" stroke="#111" stroke-width="2.5"/><circle cx="108" cy="20" r="14" fill="#d42a2a" stroke="#111" stroke-width="2.5"/><circle cx="152" cy="20" r="14" fill="#d42a2a" stroke="#111" stroke-width="2.5"/><circle cx="196" cy="20" r="14" fill="#d42a2a" stroke="#111" stroke-width="2.5"/><circle cx="240" cy="20" r="14" fill="#fff" stroke="#111" stroke-width="2.5"/><circle cx="284" cy="20" r="14" fill="#fff" stroke="#111" stroke-width="2.5"/><circle cx="328" cy="20" r="14" fill="#fff" stroke="#111" stroke-width="2.5"/></svg><!-- /drawing --><span class="caption">Strong</span></div>
+  <p>Beeps repeat faster as strength rises, until steady at full strength. Laser always shows full strength.</p>
+
+  <div class="two">
+    <div>
+      <h2>Bogey lock</h2>
+      <p>A high double beep will sound when an additional bogey is picked up during an alert. (In Arcade mode, it sounds when police spot you during Wanted.)</p>
+      <h2>Mute</h2>
+      <p><b>F6</b> mutes all bogeys alerting now; a new bogey will still sound.</p>
+    </div>
+    <div>
+      <h2>Power-on</h2>
+      <p>Upon starting the car, the display lights will sweep, and the test tone will play.</p>
+      <h2>Clocked speed</h2>
+      <p>When clocked by a radar or laser, its speed readout shows below the display in green, for a few seconds.</p>
+    </div>
+  </div>
+
+  <h1>Modes</h1>
+  <table>
+    <tr><th>Mode</th><th>While Wanted</th></tr>
+    <tr><td>Realistic</td><td>Picks up radar only; beeps mute after 2 s</td></tr>
+    <tr><td>Arcade</td><td>Picks up all police: cars as K, helicopters as Laser; police hidden on the minimap</td></tr>
+  </table>
+  <p>Mode is set by <code>Mode</code> in <code>RadarDetector.ini</code>.</p>
+
+  <h2>Keys</h2>
+  <table>
+    <tr><th>Key</th><th>Action</th><th>INI key</th></tr>
+    <tr><td>F6</td><td>Mute</td><td><code>Mute</code></td></tr>
+    <tr><td>Shift+F6</td><td>Hide or show display</td><td><code>Hide</code></td></tr>
+    <tr><td>Ctrl+F6</td><td>Power</td><td><code>Power</code></td></tr>
+  </table>
+  <p>Other settings are in <code>RadarDetector.ini</code>.</p>
+
+  <p class="fine todo">Your FuzzBuster II is protected by our lifetime warranty, which lasts for the lifetime of the device. In the case that you receive any infractions for violating traffic laws, the warranty is void.</p>
+  <div class="folio">2</div>
+</section>
+
+</body>
+</html>
