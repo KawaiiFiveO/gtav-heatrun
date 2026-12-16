@@ -13,7 +13,7 @@ namespace RadarDetector.Tests
         [InlineData("alt+shift+k", Keys.Alt | Keys.Shift | Keys.K)]
         public void ParsesKeysWithModifiers(string text, Keys expected)
         {
-            Assert.True(Config.TryParseKey(text, out Keys key));
+            Assert.True(KeyName.TryParse(text, out Keys key));
             Assert.Equal(expected, key);
         }
 
@@ -23,7 +23,7 @@ namespace RadarDetector.Tests
         [InlineData("NotAKey")]
         public void RejectsOtherKeys(string text)
         {
-            Assert.False(Config.TryParseKey(text, out _));
+            Assert.False(KeyName.TryParse(text, out _));
         }
 
         [Fact]
