@@ -11,17 +11,14 @@ import numpy as np
 import clean_laps as laps
 import road_edges
 
-MARGIN = 1.5          # m from the road's edges that the racing line keeps
+MARGIN = 1.8          # m from the road's edges that the racing line keeps
+EASE = 6              # places over which the edges are smoothed for it, inward only
 STRIDE = 4            # places per point solved
-
-
-def ease(x, width, closed):
-    return laps.smooth_loop(x[:, None], width, closed)[:, 0]
 
 
 def racing_line(course, left, right):
     """The path with the least bending between the edges, over the whole course, as RacingLine.cs works it out ahead of a car."""
-    low, high = ease(left, 30, course.closed) + MARGIN, ease(right, 30, course.closed) - MARGIN
+    low, high = road_edges.ease_over(left, EASE, course.closed) + MARGIN, -road_edges.ease_over(-right, EASE, course.closed) - MARGIN
     middle = (low + high) / 2
     low, high = np.where(high < low, middle, low), np.where(high < low, middle, high)
     at = np.arange(0, course.n - STRIDE + 1, STRIDE)
@@ -42,8 +39,8 @@ def main():
     courses = laps.build(Path(sys.argv[1]))
     with open(sys.argv[3], "w", encoding="utf-8", newline="\n") as f:
         for course in courses:
-            left, right, two_way = road_edges.edges(course, sys.argv[2])
-            line = racing_line(course, left, right)
+            left, right, two_way, low, high = road_edges.edges(course, sys.argv[2])
+            line = racing_line(course, low, high)
             names = [lap["run"].car for lap in course.laps] + ["computed"]
             grips = [course.grip[lap["run"].car] for lap in course.laps] + [0.0]
             f.write(f"course,{int(course.closed)},{laps.STEP:g},{course.n},{len(names)}\n")

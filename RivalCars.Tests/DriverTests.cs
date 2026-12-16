@@ -367,6 +367,23 @@ namespace RivalCars.Tests
         }
 
         [Fact]
+        public void ShippedLinesLeaveRoomForACar()
+        {
+            foreach (Course c in Shipped().Courses)
+            {
+                for (int l = 0; l < c.Lines; l++)
+                {
+                    for (int i = 0; i < c.Count; i++)
+                    {
+                        // On a two-way road, the left edge is the middle of the road.
+                        Assert.True(c.Right[i] - c.Side[l][i] > 1.2f && (c.TwoWay[i] || c.Side[l][i] - c.Left[i] > 1.2f),
+                            $"{c.Names[l]} at place {i}, {c.Points[i]}: {c.Side[l][i]} m between {c.Left[i]} and {c.Right[i]}");
+                    }
+                }
+            }
+        }
+
+        [Fact]
         public void FindsPlacesOnlyInTheDirectionDriven()
         {
             HumanRoads roads = Shipped();

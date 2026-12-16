@@ -8,6 +8,8 @@ from pathlib import Path
 
 import numpy as np
 
+import road_edges
+
 HEADER = "time,x,y,z,heading,vx,vy,vz,speed,slide,yaw_rate,throttle,brake,handbrake,hit_map,hit_vehicle,in_air,wheels_off,surface,flags,street"
 DT = 0.05
 
@@ -124,7 +126,23 @@ def main():
         assert worst < 12.0, worst
         slides = max(np.abs(data[:, names.index(f"slide{i}")]).max() for i in range(1, len(laps) + 1))
         assert 30 < slides < 45, f"drift kept, spin gone: {slides}"
-        print("all checks passed")
+    pulled_in()
+    print("all checks passed")
+
+
+def pulled_in():
+    """A lap along a straight road with a short narrow spot, and one along its middle."""
+    n = 200
+    left, right = np.full(n, -8.0), np.full(n, 8.0)
+    right[100:103] = 3.0
+    for closed in (True, False):
+        for side in (np.zeros(n), np.full(n, 2.0)):
+            moved = road_edges.pull_in(side, left, right, closed)
+            assert (moved <= right - road_edges.GAP + 1e-6).all(), moved.max()
+            assert np.abs(np.diff(moved)).max() < 0.3, "eased in"
+            assert (moved[:80] == side[:80]).all() and (moved[120:] == side[120:]).all(), "left alone elsewhere"
+        assert np.abs(road_edges.pull_in(np.full(n, -7.5), left, right, closed) + 6.2).max() < 1e-6
+        assert (road_edges.ease_over(-right, 6, closed) >= -right - 1e-9).all()
 
 
 if __name__ == "__main__":
