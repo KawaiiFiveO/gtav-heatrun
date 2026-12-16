@@ -206,13 +206,17 @@ namespace RivalCars.Tests
         {
             Culture.Run("pt-BR", () =>
             {
-                Course c = Shipped().Courses.Single();
-                Assert.True(c.Closed);
-                Assert.InRange(c.Count * c.Step, 20000f, 22000f);
-                Assert.Contains("computed", c.Names);
-                for (int i = 0; i < c.Count; i++)
+                IReadOnlyList<Course> courses = Shipped().Courses;
+                Assert.Equal(2, courses.Count);
+                foreach (Course c in courses)
                 {
-                    Assert.True(c.Right[i] - c.Left[i] > 2f, $"place {i} is {c.Right[i] - c.Left[i]} m wide");
+                    Assert.True(c.Closed);
+                    Assert.InRange(c.Count * c.Step, 20000f, 22000f);
+                    Assert.Contains("computed", c.Names);
+                    for (int i = 0; i < c.Count; i++)
+                    {
+                        Assert.True(c.Right[i] - c.Left[i] > 2f, $"place {i} is {c.Right[i] - c.Left[i]} m wide");
+                    }
                 }
             });
         }
