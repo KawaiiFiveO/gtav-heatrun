@@ -16,6 +16,7 @@
     <Compile Include="../../RivalCars/RacingLine.cs" Link="RacingLine.cs" />
     <Compile Include="../../RivalCars/HumanRoads.cs" Link="HumanRoads.cs" />
     <Compile Include="../../RivalCars/Style.cs" Link="Style.cs" />
+    <Compile Include="../../RivalCars/NameList.cs" Link="NameList.cs" />
     <Compile Include="../../RivalCars/Route.cs" Link="Route.cs" />
     <Compile Include="../../RadarDetector/GameApi.cs" Link="GameApi.cs" />
     <Reference Include="ScriptHookVDotNet3">

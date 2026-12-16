@@ -116,6 +116,15 @@ namespace RivalCars
         /// <summary>A misjudged vehicle looks this much farther to the side than it is, m.</summary>
         const float Misjudged = 0.9f;
 
+        /// <summary>Furthest a style's Lane moves the line to a side, and its TurnIn along the road, m.</summary>
+        const float LaneReach = 3.5f, TurnInReach = 25f;
+        /// <summary>Distance after a curve over which a style's Throttle eases back to full, m.</summary>
+        const float ThrottleRun = 250f;
+        /// <summary>Most that cornering and braking vary with Consistency at 0, and the distance over which they do, m.</summary>
+        const float VaryMost = 0.2f, VaryLength = 300f;
+        /// <summary>With Pressure at 1 or -1 and the player close behind: change in pace, and in cornering and braking; and at -1, how many more mistakes.</summary>
+        const float PressedPace = 0.05f, PressedCurves = 0.1f, PressedMistakes = 4f;
+
         /// <summary>Looks: the nose's turn into a dodge, as a multiple of the path's, and lean, rad per m/s².</summary>
         const float NoseTurn = 1.6f, LeanPerAccel = 0.006f, MaxLean = 0.07f;
         const float Wheelbase = 2.7f;
@@ -156,9 +165,9 @@ namespace RivalCars
         /// <summary>Vehicles being passed, by handle, and whether each is misjudged.</summary>
         readonly Dictionary<int, bool> judged = new Dictionary<int, bool>();
 
-        float[] limit = Array.Empty<float>(), line = Array.Empty<float>(), slide = Array.Empty<float>();
+        float[] limit = Array.Empty<float>(), line = Array.Empty<float>(), slide = Array.Empty<float>(), throttle = Array.Empty<float>();
         bool wallMistake;
-        double nextCarHit, nextWallHit, travelled, lastPlanned = -1;
+        double nextCarHit, nextWallHit, travelled, lastPlanned = -1, lastCurve = -1e6;
         float sliding;
         /// <summary>Share of a wrong-side run at each point, 0 to 1.</summary>
         float[] wrongSide = Array.Empty<float>();
@@ -172,7 +181,7 @@ namespace RivalCars
         {
             this.human = human;
             this.seed = seed;
-            mix = new LineMix(seed);
+            mix = new LineMix(seed, style.RacingLine);
             random = new Random(seed);
             nextCarHit = Until(style.CarHits);
             nextWallHit = Until(style.WallHits);
@@ -187,6 +196,8 @@ namespace RivalCars
         public float Pacing = 1f;
         /// <summary>Highest speed set from outside, m/s, such as while braking for radar.</summary>
         public float Cap = float.MaxValue;
+        /// <summary>The player is close behind, 0 to 1.</summary>
+        public float Pressed { get; set; }
         /// <summary>Keeps in line with this point, such as the player's car, in place of its own line; null for none.</summary>
         public Vector3? InLineWith { get; set; }
         public Line Road { get; private set; }
@@ -255,6 +266,12 @@ namespace RivalCars
             float since = lastPlanned < 0 ? 0f : (float)Math.Max(0, Math.Min(0.5, now - lastPlanned));
             lastPlanned = now;
             travelled += speed * since;
+            if (style.Pressure < 0f)
+            {
+                double sooner = speed * since * PressedMistakes * -style.Pressure * Pressed;
+                nextCarHit -= sooner;
+                nextWallHit -= sooner;
+            }
             Survey(nodes, here.Along, measure);
             SetLine(here.Along);
 
@@ -418,7 +435,8 @@ namespace RivalCars
         void SetLine(float along)
         {
             int n = Road.Points.Length;
-            float edge = halfWidth + LineMargin, grip = car.Grip * style.Cornering, brake = car.Brake * style.Braking;
+            float edge = halfWidth + LineMargin, hard = 1f + PressedCurves * style.Pressure * Pressed;
+            float grip = car.Grip * style.Cornering * hard, brake = car.Brake * style.Braking * hard;
             var places = new LinePlace[n];
             Course course = null;
             int place = 0;
@@ -496,7 +514,14 @@ namespace RivalCars
                 // A recorded line can use a bit more than the lane data's side, but not a wall.
                 line[i] = Math.Max(room[i].Left + halfWidth, Math.Min(room[i].Right - halfWidth, line[i]));
             }
+            KeepHabits(low, high);
             TakeWrongSide(places, along);
+            for (int i = 0; style.RacingLine > 0f && i < n; i++)
+            {
+                // It's on the racing line where the laps weren't, too.
+                usedLeft[i] += (Math.Min(usedLeft[i], line[i] - UsedMargin) - usedLeft[i]) * style.RacingLine;
+                usedRight[i] += (Math.Max(usedRight[i], line[i] + UsedMargin) - usedRight[i]) * style.RacingLine;
+            }
             if (InLineWith.HasValue)
             {
                 float side = Road.Locate(InLineWith.Value).Side;
@@ -512,26 +537,88 @@ namespace RivalCars
             }
             float[] bends = RacingLine.Bends(Road, line);
             limit = new float[n];
+            var curve = new bool[n];
             for (int i = n - 1; i >= 0; i--)
             {
-                float bend = Math.Abs(bends[i]);
-                float most = bend < 0.0002f ? 200f : (float)Math.Sqrt(grip * 1.1f / bend);
+                float bend = Math.Abs(bends[i]), vary = Vary(places[i].Found ? places[i].Along : travelled + i * Line.Step - along);
+                // Left curves are positive. Eased in, as a straight has a bit of both.
+                float side = 1f + ((bends[i] > 0f ? style.LeftCurves : style.RightCurves) - 1f) * Math.Min(1f, bend * 1000f);
+                float used = grip * side * vary;
+                float most = bend < 0.0002f ? 200f : (float)Math.Sqrt(used * 1.1f / bend);
                 if (places[i].Found && places[i].Speed > 0f)
                 {
                     // As hard as the recorded car was driven there, for this car's grip.
-                    most = Math.Min(most, places[i].Speed * (float)Math.Sqrt(grip / places[i].Grip));
+                    most = Math.Min(most, places[i].Speed * (float)Math.Sqrt(used / places[i].Grip));
                 }
                 else if (!places[i].Found && bend >= 0.0002f)
                 {
-                    most = Math.Min(most, (float)Math.Sqrt(grip * ShareOfGrip(1f / bend) / bend));
+                    most = Math.Min(most, (float)Math.Sqrt(used * (style.RacingLine + (1f - style.RacingLine) * ShareOfGrip(1f / bend)) / bend));
                 }
                 limit[i] = most;
+                curve[i] = most < Pace;
                 if (i + 1 < n)
                 {
-                    limit[i] = Math.Min(limit[i], (float)Math.Sqrt(limit[i + 1] * limit[i + 1] + 2f * brake * Line.Step));
+                    limit[i] = Math.Min(limit[i], (float)Math.Sqrt(limit[i + 1] * limit[i + 1] + 2f * brake * vary * Line.Step));
                 }
             }
+            SetThrottle(curve, along);
             SetSlides(places, bends);
+        }
+
+        /// <summary>Moves the line to the side the style likes, within what the laps used, and along the road for an early or late turn-in.</summary>
+        void KeepHabits(float[] low, float[] high)
+        {
+            int n = line.Length;
+            for (int i = 0; style.Lane != 0f && i < n; i++)
+            {
+                float to = style.Lane > 0f ? Math.Min(high[i], usedRight[i] - UsedMargin) : Math.Max(low[i], usedLeft[i] + UsedMargin);
+                float gap = (to - line[i]) * Math.Sign(style.Lane);
+                line[i] += Math.Max(0f, Math.Min(LaneReach, gap)) * style.Lane;
+            }
+            if (style.TurnIn == 0f)
+            {
+                return;
+            }
+            var moved = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                float from = Math.Max(0f, Math.Min(n - 1.001f, i + style.TurnIn * TurnInReach / Line.Step));
+                int at = (int)from;
+                float side = line[at] + (line[at + 1] - line[at]) * (from - at);
+                // Where the line itself is past the edges, it's no further out.
+                moved[i] = Math.Max(Math.Min(low[i], line[i]), Math.Min(Math.Max(high[i], line[i]), side));
+            }
+            line = moved;
+        }
+
+        /// <summary>Share of the car's acceleration used at each point: the style's Throttle in curves, easing to 1 after them.</summary>
+        void SetThrottle(bool[] curve, float along)
+        {
+            throttle = new float[curve.Length];
+            double last = lastCurve;
+            for (int i = 0; i < curve.Length; i++)
+            {
+                double at = travelled + i * Line.Step - along;
+                last = curve[i] ? at : last;
+                if (curve[i] && at <= travelled)
+                {
+                    lastCurve = Math.Max(lastCurve, at);
+                }
+                throttle[i] = style.Throttle + (1f - style.Throttle) * (float)Math.Max(0.0, Math.Min(1.0, (at - last) / ThrottleRun));
+            }
+        }
+
+        /// <summary>Factor for cornering and braking at a place, the rival's own there.</summary>
+        float Vary(double at)
+        {
+            if (style.Consistency >= 1f)
+            {
+                return 1f;
+            }
+            double knot = Math.Floor(at / VaryLength);
+            float part = (float)(at / VaryLength - knot), a = Chance(new Vector3((float)knot, 0f, 0f), 1f, 4), b = Chance(new Vector3((float)knot + 1f, 0f, 0f), 1f, 4);
+            part = part * part * (3f - 2f * part);
+            return 1f + (1f - style.Consistency) * VaryMost * (2f * (a + (b - a) * part) - 1f);
         }
 
         /// <summary>
@@ -619,6 +706,7 @@ namespace RivalCars
             float middle = (low + high) / 2f;
             // Left curves are positive, and their inside is to the left.
             float side = middle + RacingShare * (racing - middle) - InsideBias * bend + style.Wander * WanderReach * wander;
+            side += (racing - side) * style.RacingLine;
             return Math.Max(low, Math.Min(high, side));
         }
 
@@ -716,7 +804,7 @@ namespace RivalCars
             }
         }
 
-        float Pace => Math.Min(Cap, car.Top * style.Pace);
+        float Pace => Math.Min(Cap, car.Top * style.Pace * (1f + PressedPace * style.Pressure * Pressed));
 
         int Index(float along) => Math.Max(0, Math.Min(limit.Length - 1, (int)(along / Line.Step + 0.5f)));
 
@@ -747,7 +835,7 @@ namespace RivalCars
         float NextSpeed(float v, float along, float target, float dt)
         {
             float goal = Math.Min(target, Math.Min(Pace, limit[Index(along)]));
-            return Math.Max(0f, v + Math.Max(-car.Brake * dt, Math.Min(car.AccelAt(v) * dt, goal - v)));
+            return Math.Max(0f, v + Math.Max(-car.Brake * dt, Math.Min(car.AccelAt(v) * throttle[Index(along)] * dt, goal - v)));
         }
 
         List<Seen> See(List<Obstacle> traffic, float along)

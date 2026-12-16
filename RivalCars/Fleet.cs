@@ -23,7 +23,11 @@ namespace RivalCars
         /// <summary>Game cars never used: rocket, weapon, and arena cars.</summary>
         static readonly HashSet<string> NeverUsed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Voltic2", "Vigilante", "Scramjet", "ZR380", "ZR3802", "ZR3803", "Toreador" };
 
+        /// <summary>Names that had their turn, so a round goes on after a restart.</summary>
+        const string UsedFile = "names_used.txt";
+
         readonly string dir, iniPath;
+        readonly NameRound round;
         readonly Action<string> log;
         int lastId;
 
@@ -33,11 +37,13 @@ namespace RivalCars
             this.iniPath = iniPath;
             this.log = log;
             Config = Config.Load(iniPath);
+            round = new NameRound(Random, ReadUsed());
         }
 
         public List<Rival> Rivals { get; } = new List<Rival>();
         public Config Config { get; private set; }
         public Style[] Styles { get; private set; } = Style.Presets;
+        public List<RivalName> Names { get; private set; } = new List<RivalName>();
         public HumanRoads Human { get; private set; } = new HumanRoads();
         public CarPool Pool { get; } = new CarPool();
         /// <summary>Installed add-on cars in rivals' classes, slowest estimate first.</summary>
@@ -49,13 +55,13 @@ namespace RivalCars
         public Style Fast => Styles.FirstOrDefault(s => s.Name.Equals("fast", StringComparison.OrdinalIgnoreCase)) ?? Styles[0];
 
         /// <summary>A driver for a car, not one of Rivals.</summary>
-        public Rival Drive(Vehicle car, Ped driver, Style style) =>
-            new Rival(++lastId, car, driver, style, Human, Config.Speed, Random.Next(), Rival.LimitsOf(car.Model), log);
+        public Rival Drive(Vehicle car, Ped driver, Style style, RivalName name = null) =>
+            new Rival(++lastId, name?.Name ?? "", car, driver, style, Human, Config.Speed, name?.Seed ?? Random.Next(), Rival.LimitsOf(car.Model), log);
 
-        /// <summary>Adds a rival.</summary>
-        public Rival Add(Vehicle car, Ped driver, Style style)
+        /// <summary>Adds a rival; name is null for none.</summary>
+        public Rival Add(Vehicle car, Ped driver, Style style, RivalName name = null)
         {
-            Rival rival = Drive(car, driver, style);
+            Rival rival = Drive(car, driver, style, name);
             rival.ShowBlip(Config.Blips);
             Rivals.Add(rival);
             return rival;
@@ -131,7 +137,16 @@ namespace RivalCars
                 Styles = Style.Presets;
                 log("settings: profiles not read, " + e.Message);
             }
-            log(I($"settings: speed {Config.Speed * 100f:0}%, up to {Config.RainSlowdown * 100f:0}% slower in rain, cars {Config.CarChoice}, ")
+            string names = Path.Combine(dir, "names.txt");
+            try
+            {
+                Names = File.Exists(names) ? RivalName.Load(names) : new List<RivalName>();
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                log("settings: names not read, " + e.Message);
+            }
+            log(I($"settings: {Names.Count} names, speed {Config.Speed * 100f:0}%, up to {Config.RainSlowdown * 100f:0}% slower in rain, cars {Config.CarChoice}, ")
                 + I($"profiles {string.Join(", ", Styles.Select(s => s.Name))}, used: {(Config.Profile.Length > 0 ? Config.Profile : "random")}"));
             MarkCars();
         }
@@ -149,7 +164,52 @@ namespace RivalCars
             return car;
         }
 
-        public Style PickProfile() => Styles.FirstOrDefault(s => s.Name.Equals(Config.Profile, StringComparison.OrdinalIgnoreCase)) ?? Styles[Random.Next(Styles.Length)];
+        /// <summary>A name with no rival on the road, and not in taken, that had no turn yet; null for none.</summary>
+        public RivalName PickName(IEnumerable<RivalName> taken) =>
+            round.Pick(Names, new HashSet<string>(Rivals.Select(r => r.Name).Concat(taken.Where(n => n != null).Select(n => n.Name)), StringComparer.OrdinalIgnoreCase));
+
+        /// <summary>The name had its turn.</summary>
+        public void UseName(RivalName name)
+        {
+            round.Use(name);
+            try
+            {
+                File.WriteAllLines(Path.Combine(dir, UsedFile), round.Used);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                log("names used not saved, " + e.Message);
+            }
+        }
+
+        string[] ReadUsed()
+        {
+            string path = Path.Combine(dir, UsedFile);
+            try
+            {
+                return File.Exists(path) ? File.ReadAllLines(path) : Array.Empty<string>();
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                return Array.Empty<string>();
+            }
+        }
+
+        /// <summary>The settings' profile, or the name's, as that name drives it; a random one with no name.</summary>
+        public Style PickProfile(RivalName name)
+        {
+            Style all = Styles.FirstOrDefault(s => s.Name.Equals(Config.Profile, StringComparison.OrdinalIgnoreCase));
+            if (name == null)
+            {
+                List<Style> random = Style.AtRandom(Styles);
+                return all ?? random[Random.Next(random.Count)];
+            }
+            if (all == null && name.Profile.Length > 0 && !Styles.Any(s => s.Name.Equals(name.Profile, StringComparison.OrdinalIgnoreCase)))
+            {
+                log(I($"{name.Name}: no profile {name.Profile}"));
+            }
+            return (all ?? name.Pick(Styles)).For(name.Name);
+        }
 
         /// <summary>
         /// Fills Pool and AddOns, and writes every installed car with its class to csv.

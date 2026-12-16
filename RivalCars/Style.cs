@@ -59,32 +59,144 @@ namespace RivalCars
         /// <summary>Misjudged passes and curves per 10 km.</summary>
         public float CarHits = 0.3f, WallHits = 0.1f;
 
+        /// <summary>Side of the road liked, -1 for left to 1 for right; 0 for its line as it is.</summary>
+        public float Lane;
+        /// <summary>Shares of Cornering used in left and right curves.</summary>
+        public float LeftCurves = 1f, RightCurves = 1f;
+        /// <summary>Share of the car's acceleration used out of curves.</summary>
+        public float Throttle = 1f;
+        /// <summary>How early it turns into curves, -1 for late to 1 for early.</summary>
+        public float TurnIn;
+        /// <summary>1 for the same cornering and braking in every curve; lower varies more.</summary>
+        public float Consistency = 1f;
+        /// <summary>With the player close behind: drives harder up to 1, or slower and with more mistakes down to -1.</summary>
+        public float Pressure;
+        /// <summary>Share of the road where it's on the computed racing line alone, 0 to 1; 0 for a mix with the recorded laps.</summary>
+        public float RacingLine;
+        /// <summary>1 when names can get it on their own; 0 when it's only for names set to it, which then drive it exactly.</summary>
+        public float Random = 1f;
+
         /// <summary>Cost factors for the path search.</summary>
         public float SideCost => 2f - 1.5f * Weaving;
         public float OncomingCost => 5f - 4.8f * Oncoming;
 
-        static readonly (string Key, string About, float Low, float High, Func<Style, float> Get, Action<Style, float> Set)[] Keys =
+        /// <summary>A value in the file, with its limits, and how far a name moves it: by Vary, or where Share, by that share of itself, so 0 stays 0.</summary>
+        sealed class Key
         {
-            ("Pace", "Share of the car's top speed used where the road is clear.", 0.3f, 1.1f, s => s.Pace, (s, v) => s.Pace = v),
-            ("Cornering", "Share of the car's cornering used; 1 is a fast human lap.", 0.3f, 1.5f, s => s.Cornering, (s, v) => s.Cornering = v),
-            ("Braking", "Share of the car's braking used; higher brakes later.", 0.3f, 1.2f, s => s.Braking, (s, v) => s.Braking = v),
-            ("Clearance", "Space left beside vehicles where there's room, m.", 0.1f, 2.5f, s => s.Clearance, (s, v) => s.Clearance = v),
-            ("Weaving", "How readily it changes position to gain a little, 0 to 1.", 0f, 1f, s => s.Weaving, (s, v) => s.Weaving = v),
-            ("Oncoming", "How readily it uses the oncoming side, 0 to 1.", 0f, 1f, s => s.Oncoming, (s, v) => s.Oncoming = v),
-            ("Drift", "How often and how far it slides in corners, 0 to 1.", 0f, 1f, s => s.Drift, (s, v) => s.Drift = v),
-            ("Wander", "How far it strays from a perfect line where no laps were recorded; 1 is human.", 0f, 2f, s => s.Wander, (s, v) => s.Wander = v),
-            ("CarHits", "Vehicles clipped per 10 km.", 0f, 20f, s => s.CarHits, (s, v) => s.CarHits = v),
-            ("WallHits", "Walls brushed per 10 km.", 0f, 20f, s => s.WallHits, (s, v) => s.WallHits = v),
+            public readonly string Name, About;
+            public readonly float Low, High, Vary;
+            public readonly bool Share;
+            public readonly Func<Style, float> Get;
+            readonly Action<Style, float> set;
+
+            public Key(string name, string about, float low, float high, float vary, bool share, Func<Style, float> get, Action<Style, float> set)
+            {
+                Name = name;
+                About = about;
+                Low = low;
+                High = high;
+                Vary = vary;
+                Share = share;
+                Get = get;
+                this.set = set;
+            }
+
+            public void Set(Style style, float value) => set(style, Math.Max(Low, Math.Min(High, value)));
+        }
+
+        static readonly Key[] Keys =
+        {
+            new Key("Pace", "Share of the car's top speed used where the road is clear.", 0.3f, 1.1f, 0.02f, false, s => s.Pace, (s, v) => s.Pace = v),
+            new Key("Cornering", "Share of the car's cornering used; 1 is a fast human lap.", 0.3f, 1.5f, 0.04f, false, s => s.Cornering, (s, v) => s.Cornering = v),
+            new Key("Braking", "Share of the car's braking used; higher brakes later.", 0.3f, 1.2f, 0.05f, false, s => s.Braking, (s, v) => s.Braking = v),
+            new Key("Clearance", "Space left beside vehicles where there's room, m.", 0.1f, 2.5f, 0.15f, true, s => s.Clearance, (s, v) => s.Clearance = v),
+            new Key("Weaving", "How readily it changes position to gain a little, 0 to 1.", 0f, 1f, 0.1f, false, s => s.Weaving, (s, v) => s.Weaving = v),
+            new Key("Oncoming", "How readily it uses the oncoming side, 0 to 1.", 0f, 1f, 0.25f, true, s => s.Oncoming, (s, v) => s.Oncoming = v),
+            new Key("Drift", "How often and how far it slides in corners, 0 to 1.", 0f, 1f, 0.25f, true, s => s.Drift, (s, v) => s.Drift = v),
+            new Key("Wander", "How far it strays from a perfect line where no laps were recorded; 1 is human.", 0f, 2f, 0.25f, true, s => s.Wander, (s, v) => s.Wander = v),
+            new Key("CarHits", "Vehicles clipped per 10 km.", 0f, 20f, 0.25f, true, s => s.CarHits, (s, v) => s.CarHits = v),
+            new Key("WallHits", "Walls brushed per 10 km.", 0f, 20f, 0.25f, true, s => s.WallHits, (s, v) => s.WallHits = v),
+            new Key("Lane", "Side of the road it likes, -1 for left to 1 for right; 0 is its line as it is.", -1f, 1f, 0.2f, false, s => s.Lane, (s, v) => s.Lane = v),
+            new Key("LeftCurves", "Share of Cornering used in left curves.", 0.5f, 1.3f, 0.04f, false, s => s.LeftCurves, (s, v) => s.LeftCurves = v),
+            new Key("RightCurves", "Share of Cornering used in right curves.", 0.5f, 1.3f, 0.04f, false, s => s.RightCurves, (s, v) => s.RightCurves = v),
+            new Key("Throttle", "Share of the car's acceleration used out of curves.", 0.2f, 1f, 0.08f, false, s => s.Throttle, (s, v) => s.Throttle = v),
+            new Key("TurnIn", "How early it turns into curves, -1 for late to 1 for early.", -1f, 1f, 0.2f, false, s => s.TurnIn, (s, v) => s.TurnIn = v),
+            new Key("Consistency", "1 drives every curve equally hard; lower varies from curve to curve, down to 0.", 0f, 1f, 0.15f, false, s => s.Consistency, (s, v) => s.Consistency = v),
+            new Key("Pressure", "With you close behind: up to 1 drives harder, down to -1 slower and with more mistakes.", -1f, 1f, 0.2f, false, s => s.Pressure, (s, v) => s.Pressure = v),
+            new Key("RacingLine", "Share of the road driven on the computed racing line alone, 0 to 1; 0 mixes it with recorded laps.", 0f, 1f, 0f, false, s => s.RacingLine, (s, v) => s.RacingLine = v),
+            new Key("Random", "1: any rival can get this profile. 0: only names set to it in names.txt, or every rival with Profile in the INI.", 0f, 1f, 0f, false, s => s.Random, (s, v) => s.Random = v),
         };
 
-        /// <summary>For players in supercars.</summary>
+        /// <summary>For players in supercars: the four basic ones, variants of them, with a dash in their names, and one for a name set to it.</summary>
         public static Style[] Presets => new[]
         {
-            new Style { Name = "smooth", Pace = 0.88f, Cornering = 0.75f, Braking = 0.6f, Clearance = 1.2f, Weaving = 0.15f, Oncoming = 0f, Drift = 0f, CarHits = 0f, WallHits = 0f },
+            Smooth("smooth"),
             new Style { Name = "fast" },
-            new Style { Name = "reckless", Pace = 1.03f, Cornering = 1.15f, Braking = 1f, Clearance = 0.3f, Weaving = 1f, Oncoming = 1f, Drift = 0.4f, CarHits = 2f, WallHits = 0.8f },
-            new Style { Name = "drifter", Pace = 0.97f, Cornering = 0.95f, Braking = 0.8f, Clearance = 0.6f, Weaving = 0.5f, Oncoming = 0.4f, Drift = 1f, CarHits = 0.8f, WallHits = 0.8f },
+            Reckless("reckless"),
+            Drifter("drifter"),
+            // Keeps right, and is gentle out of curves.
+            Smooth("smooth-right", s => { s.Lane = 0.8f; s.Throttle = 0.5f; s.TurnIn = 0.3f; }),
+            // Fast where it's straight, careful where it isn't.
+            Smooth("smooth-straights", s => { s.Pace = 0.98f; s.Cornering = 0.68f; s.Pressure = -0.4f; }),
+            new Style { Name = "fast-straights", Pace = 1.05f, Cornering = 0.88f, Braking = 0.75f, Lane = -0.4f },
+            new Style { Name = "fast-curves", Pace = 0.95f, Cornering = 1.12f, Braking = 1f, TurnIn = 0.6f, Pressure = 0.3f },
+            // Weak in left curves.
+            new Style { Name = "fast-right", LeftCurves = 0.75f, RightCurves = 1.08f, Lane = 0.4f, Consistency = 0.8f },
+            Reckless("reckless-left", s => { s.Lane = -0.8f; s.LeftCurves = 1.08f; s.RightCurves = 0.85f; s.Pressure = 0.8f; }),
+            // Cracks with the player behind.
+            Reckless("reckless-nervous", s => { s.Consistency = 0.3f; s.Pressure = -0.9f; s.TurnIn = 0.5f; }),
+            Drifter("drifter-late", s => { s.TurnIn = -0.8f; s.Throttle = 0.7f; s.Braking = 0.95f; }),
+            Drifter("drifter-wild", s => { s.Consistency = 0.4f; s.Cornering = 1.03f; s.Oncoming = 0.7f; s.Pressure = 0.5f; }),
+            // The racing line, the car's limits, and no mistakes.
+            new Style
+            {
+                Name = "perfect", Cornering = 1.1f, Braking = 1f, Clearance = 0.5f, Oncoming = 0f, Drift = 0f, Wander = 0f, CarHits = 0f, WallHits = 0f, RacingLine = 1f, Random = 0f,
+            },
         };
+
+        /// <summary>The profiles rivals get on their own; all of them if none is.</summary>
+        public static List<Style> AtRandom(IReadOnlyCollection<Style> styles)
+        {
+            List<Style> random = styles.Where(s => s.Random > 0f).ToList();
+            return random.Count > 0 ? random : styles.ToList();
+        }
+
+        static Style Smooth(string name, Action<Style> change = null) => Changed(change, new Style
+        {
+            Name = name, Pace = 0.88f, Cornering = 0.75f, Braking = 0.6f, Clearance = 1.2f, Weaving = 0.15f, Oncoming = 0f, Drift = 0f, CarHits = 0f, WallHits = 0f,
+        });
+
+        static Style Reckless(string name, Action<Style> change = null) => Changed(change, new Style
+        {
+            Name = name, Pace = 1.03f, Cornering = 1.15f, Braking = 1f, Clearance = 0.3f, Weaving = 1f, Oncoming = 1f, Drift = 0.4f, CarHits = 2f, WallHits = 0.8f,
+        });
+
+        static Style Drifter(string name, Action<Style> change = null) => Changed(change, new Style
+        {
+            Name = name, Pace = 0.97f, Cornering = 0.95f, Braking = 0.8f, Clearance = 0.6f, Weaving = 0.5f, Oncoming = 0.4f, Drift = 1f, CarHits = 0.8f, WallHits = 0.8f,
+        });
+
+        static Style Changed(Action<Style> change, Style style)
+        {
+            change?.Invoke(style);
+            return style;
+        }
+
+        /// <summary>The profile as a rival of this name drives it: each value moved a little, always the same. One that's not Random is as it is.</summary>
+        public Style For(string name)
+        {
+            if (Random <= 0f)
+            {
+                return this;
+            }
+            var own = new Style { Name = Name };
+            foreach (Key key in Keys)
+            {
+                float value = key.Get(this), by = key.Vary * RivalName.Spread(name, key.Name);
+                key.Set(own, value + (key.Share ? value * by : by));
+            }
+            return own;
+        }
 
         public static Style Load(string path)
         {
@@ -96,11 +208,11 @@ namespace RivalCars
                 {
                     continue;
                 }
-                foreach (var key in Keys.Where(k => k.Key.Equals(parts[0].Trim(), StringComparison.OrdinalIgnoreCase)))
+                foreach (Key key in Keys.Where(k => k.Name.Equals(parts[0].Trim(), StringComparison.OrdinalIgnoreCase)))
                 {
                     if (float.TryParse(parts[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out float value) && !float.IsNaN(value))
                     {
-                        key.Set(style, Math.Max(key.Low, Math.Min(key.High, value)));
+                        key.Set(style, value);
                     }
                 }
             }
@@ -110,9 +222,9 @@ namespace RivalCars
         public void Save(string path)
         {
             var text = new StringBuilder("; A rival's driving style. The car sets how fast it can go; this sets how it's driven.\n");
-            foreach (var key in Keys)
+            foreach (Key key in Keys)
             {
-                text.Append("\n; ").Append(key.About).Append('\n').Append(key.Key).Append(" = ")
+                text.Append("\n; ").Append(key.About).Append('\n').Append(key.Name).Append(" = ")
                     .Append(key.Get(this).ToString("0.###", CultureInfo.InvariantCulture)).Append('\n');
             }
             File.WriteAllText(path, text.ToString(), new UTF8Encoding(false));

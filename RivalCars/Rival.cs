@@ -36,9 +36,14 @@ namespace RivalCars
         /// <summary>A contact within this time before a sudden stop makes it a crash; with none, it's a hold.</summary>
         const int ContactMs = 150;
         const string Solid = "something solid";
+        /// <summary>The player is close behind: this far, m, to the side by this at most, and over this speed, m/s. Felt over PressedTime, s.</summary>
+        const float PressedRange = 50f, PressedSide = 12f, PressedSpeed = 20f, PressedTime = 2f;
 
         /// <summary>Its number in the log.</summary>
         public readonly int Id;
+        /// <summary>Empty with no names to pick from.</summary>
+        public readonly string Name;
+        public readonly NameTag Tag = new NameTag();
         public readonly Vehicle Car;
         public readonly Ped Driver;
         public readonly Style Setup;
@@ -51,7 +56,7 @@ namespace RivalCars
         readonly RoomFinder rooms = new RoomFinder();
         readonly List<Vehicle> near = new List<Vehicle>();
         bool wandering, offHighway;
-        float stuck, standing, lastSpeed, offTime, crashed;
+        float stuck, standing, lastSpeed, offTime, crashed, pressed;
         Vector3 wanted;
         int nextDrive, nextPlan, brakeLightsUntil, lastHit = -HitGapMs, lastContact = -ContactMs, heldSince = -1;
         Vector3 heldAt, lastPosition;
@@ -89,15 +94,16 @@ namespace RivalCars
         public string Wreck { get; private set; }
 
         /// <summary>scale is the speed of every rival, 1 for as it is; seed makes its own lines and mistakes; limits are the car's, with no scale.</summary>
-        public Rival(int id, Vehicle car, Ped driver, Style setup, HumanRoads human, float scale, int seed, CarLimits limits, Action<string> log)
+        public Rival(int id, string name, Vehicle car, Ped driver, Style setup, HumanRoads human, float scale, int seed, CarLimits limits, Action<string> log)
         {
             Id = id;
+            Name = name;
             Car = car;
             Driver = driver;
             Setup = setup;
             this.human = human;
             this.seed = seed;
-            this.log = message => log(string.Format(CultureInfo.InvariantCulture, "rival {0}: {1}", id, message));
+            this.log = message => log(Label + ": " + message);
             Function.Call(Hash.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS, driver.Handle, true);
             Function.Call(Hash.SET_PED_KEEP_TASK, driver.Handle, true);
             Function.Call(Hash.SET_DRIVER_ABILITY, driver.Handle, 1f);
@@ -109,6 +115,8 @@ namespace RivalCars
             Function.Call(Hash.SET_VEHICLE_STRONG, car.Handle, true);
         }
 
+        /// <summary>For the log and the screen.</summary>
+        public string Label => string.Format(CultureInfo.InvariantCulture, Name.Length > 0 ? "rival {0} {1}" : "rival {0}", Id, Name);
         public float Kmh => Car.Speed * ToKmh;
         /// <summary>Highest speed set from outside, m/s.</summary>
         float Cap => Math.Min(Math.Min(SlowTo > 0f ? SlowTo / ToKmh : float.MaxValue, ChallengeCap), Math.Min(HeadStart?.Cap ?? float.MaxValue, Brake?.Cap ?? float.MaxValue));
@@ -126,7 +134,7 @@ namespace RivalCars
                 blip = Car.AddBlip();
                 blip.Color = BlipColor.Orange;
                 blip.Scale = 0.8f;
-                blip.Name = "Rival";
+                blip.Name = Name.Length > 0 ? Name : "Rival";
             }
         }
 
@@ -298,6 +306,19 @@ namespace RivalCars
             }
         }
 
+        bool PlayerBehind()
+        {
+            Vehicle player = Game.Player.Character.CurrentVehicle;
+            if (player == null || player.Speed < PressedSpeed)
+            {
+                return false;
+            }
+            Vector3 gap = player.Position - Car.Position, way = Flatland.Flat(Car.ForwardVector);
+            float ahead = Vector3.Dot(gap, way);
+            return ahead < 0f && ahead > -PressedRange && Math.Abs(Vector3.Dot(gap, Flatland.Right(way))) < PressedSide
+                && Vector3.Dot(way, Flatland.Flat(player.ForwardVector)) > 0.5f;
+        }
+
         /// <summary>Plans PlanMs apart, and sets the car's motion and nudged vehicles every frame.</summary>
         void Steer(int now, float dt)
         {
@@ -307,6 +328,8 @@ namespace RivalCars
             }
             Road.Cap = Cap;
             Road.InLineWith = InLineWith;
+            pressed = Math.Max(0f, Math.Min(1f, pressed + (PlayerBehind() ? dt : -dt) / PressedTime));
+            Road.Pressed = pressed;
             double time = now / 1000.0;
             Vector3 position = Car.Position, velocity = Car.Velocity, forward = Car.ForwardVector;
             if (Crashed(now, dt, position, ref velocity))

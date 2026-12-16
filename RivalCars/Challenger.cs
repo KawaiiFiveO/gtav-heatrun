@@ -65,9 +65,9 @@ namespace RivalCars
                 signalStart = now;
                 if (last == ChallengeStage.Holding)
                 {
-                    GameApi.Notify("A new challenger!");
+                    GameApi.Notify(rival.Name.Length > 0 ? "A new challenger: " + rival.Name + "!" : "A new challenger!");
                 }
-                log(string.Format(CultureInfo.InvariantCulture, "rival {0}: challenge {1}, {2}{3}, lead {4:0} m, side {5:0.0} m, player {6:0} km/h, rival {7:0} km/h", rival.Id, challenge.Stage,
+                log(string.Format(CultureInfo.InvariantCulture, "{0}: challenge {1}, {2}{3}, lead {4:0} m, side {5:0.0} m, player {6:0} km/h, rival {7:0} km/h", rival.Label, challenge.Stage,
                     challenge.Way, challenge.Result.Length > 0 ? ", " + challenge.Result : "", meeting.Lead, meeting.Side, meeting.PlayerSpeed * Rival.ToKmh, rival.Kmh));
             }
             rival.ChallengeCap = challenge.Cap;

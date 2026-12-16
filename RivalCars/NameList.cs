@@ -1,0 +1,74 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+
+namespace RivalCars
+{
+    /// <summary>A rival's name. Everything about how it drives comes from a hash of the name, so it drives the same on every PC.</summary>
+    sealed class RivalName
+    {
+        public readonly string Name;
+        /// <summary>The profile set in the list; empty for the one from the hash.</summary>
+        public readonly string Profile;
+
+        public RivalName(string name, string profile)
+        {
+            Name = name;
+            Profile = profile;
+        }
+
+        /// <summary>For the rival's mix of lines, its drifts, and its mistakes.</summary>
+        public int Seed => (int)(Hash(Name, "seed") & 0x7FFFFFFF);
+
+        /// <summary>The profile set in the list, if it exists; otherwise the Random one with the highest hash, so a new profile takes over only some names.</summary>
+        public Style Pick(IEnumerable<Style> styles)
+        {
+            List<Style> all = styles.ToList();
+            return all.FirstOrDefault(s => s.Name.Equals(Profile, StringComparison.OrdinalIgnoreCase))
+                ?? Style.AtRandom(all).OrderByDescending(s => Hash(Name, s.Name)).ThenBy(s => s.Name, StringComparer.Ordinal).First();
+        }
+
+        /// <summary>
+        /// 32-bit FNV-1a over the name and what it's for, in lowercase UTF-8, mixed with MurmurHash3's finalizer. A change
+        /// here changes how every name drives.
+        /// </summary>
+        public static uint Hash(string name, string use)
+        {
+            unchecked
+            {
+                uint h = 2166136261;
+                foreach (byte b in Encoding.UTF8.GetBytes((name + "/" + use).ToLowerInvariant()))
+                {
+                    h = (h ^ b) * 16777619;
+                }
+                h = (h ^ (h >> 16)) * 0x85EBCA6B;
+                h = (h ^ (h >> 13)) * 0xC2B2AE35;
+                return h ^ (h >> 16);
+            }
+        }
+
+        /// <summary>A number from -1 to 1.</summary>
+        public static float Spread(string name, string use) => (float)(Hash(name, use) / (double)uint.MaxValue * 2.0 - 1.0);
+
+        /// <summary>Names from a file, one per line, with an optional profile: Keisuke = fast. Lines starting with ; are comments.</summary>
+        public static List<RivalName> Load(string path) => Parse(File.ReadAllLines(path));
+
+        public static List<RivalName> Parse(IEnumerable<string> lines)
+        {
+            var names = new List<RivalName>();
+            var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string line in lines.Select(l => l.Trim()).Where(l => !l.StartsWith(";", StringComparison.Ordinal)))
+            {
+                string[] parts = line.Split(new[] { '=' }, 2);
+                string name = parts[0].Trim();
+                if (name.Length > 0 && known.Add(name))
+                {
+                    names.Add(new RivalName(name, parts.Length > 1 ? parts[1].Trim() : ""));
+                }
+            }
+            return names;
+        }
+    }
+}

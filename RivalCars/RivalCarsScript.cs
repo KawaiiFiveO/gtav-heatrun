@@ -14,7 +14,7 @@ namespace RivalCars
 {
     /// <summary>
     /// Runs the rivals, and the test features. Reads RivalCars.ini, and from scripts/RivalCars/, roads.csv, the recorded
-    /// lines, and profiles/, driving styles.
+    /// lines; names.txt, rivals' names; and profiles/, driving styles.
     /// </summary>
     /// <remarks>
     /// Keys, with TestKeys:
@@ -43,6 +43,7 @@ namespace RivalCars
         readonly DebugLog log;
         readonly Spawner spawner;
         readonly DebugView view = new DebugView();
+        readonly AdvantageMeter advantage = new AdvantageMeter();
         readonly RideTest ride;
         readonly ChaseTest chase;
         readonly LapRecorder laps;
@@ -50,6 +51,7 @@ namespace RivalCars
         readonly List<string> text = new List<string>();
         readonly string iniPath;
         readonly Stopwatch watch = new Stopwatch();
+        readonly FrameWatch frameWatch = new FrameWatch();
         int now, nextLog, nextTiming, wanted, wantedSince, frames;
         double slowest, total;
         bool started, on, linesShown;
@@ -63,6 +65,7 @@ namespace RivalCars
             fleet = new Fleet(dir, iniPath, log.Event);
             log.On = fleet.Config.Log;
             on = fleet.Config.On;
+            Warmup.Start();
             spawner = new Spawner(fleet, log.Event);
             ride = new RideTest(fleet, log);
             chase = new ChaseTest(fleet, log.Event);
@@ -160,6 +163,11 @@ namespace RivalCars
         void OnTick(object sender, EventArgs e)
         {
             now = Game.GameTime;
+            string slow = frameWatch.Begin();
+            if (slow != null)
+            {
+                log.Event(slow);
+            }
             float dt = Game.LastFrameTime;
             if (!started)
             {
@@ -179,6 +187,7 @@ namespace RivalCars
             watch.Restart();
             fleet.Update(now, dt);
             LogTiming(watch.Elapsed.TotalMilliseconds);
+            frameWatch.Mark("driving");
             LogWanted();
             laps.Update(now, dt);
             meter.Update(now, dt);
@@ -191,6 +200,7 @@ namespace RivalCars
             {
                 spawner.Update(now, dt, player, ReadSettings);
             }
+            frameWatch.Mark("spawning and removal");
             chase.Update(now, player, dt);
             if (now >= nextLog)
             {
@@ -201,7 +211,9 @@ namespace RivalCars
                     log.Drive(rival, ride.On ? ride.Name : "", from, chase.Columns(rival));
                 }
             }
+            frameWatch.Mark("logging");
             Draw(player);
+            frameWatch.Mark("drawing");
         }
 
         /// <summary>Read again before each rival, so changes don't need a reload.</summary>
@@ -365,6 +377,15 @@ namespace RivalCars
                 }
             }
             view.Draw(text);
+            advantage.Update(now, player, fleet);
+            if (!GameApi.IsHudHidden())
+            {
+                advantage.Draw(fleet.Config);
+                foreach (Rival rival in fleet.Rivals)
+                {
+                    rival.Tag.Draw(rival, now, Game.LastFrameTime, player.Position, fleet.Config.NameTags);
+                }
+            }
             if (linesShown)
             {
                 foreach (Rival rival in fleet.Rivals)

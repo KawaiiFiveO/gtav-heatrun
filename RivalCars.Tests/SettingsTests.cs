@@ -77,6 +77,9 @@ namespace RivalCars.Tests
                 {
                     Assert.True(c.On && c.Blips && c.GameCars && c.AddOnCars);
                     Assert.Equal(Keys.None, c.Power);
+                    Assert.Equal(60f, c.NameTags);
+                    Assert.True(c.Advantage);
+                    Assert.Equal(new[] { 0.04f, 0.16f, 0.5f }, new[] { c.AdvantageX, c.AdvantageY, c.AdvantageSize });
                     Assert.Equal(3, c.MaxRivals);
                     Assert.Equal(180f, c.Interval);
                     Assert.Equal(0.1f, c.OncomingChance, 4);
@@ -113,8 +116,8 @@ namespace RivalCars.Tests
                     c = Config.Load(dir.File("b.ini", "[Rivals]\nSpeed = 900\nRainSlowdown = -5\n"));
                     Assert.Equal(1.6f, c.Speed, 4);
                     Assert.Equal(0f, c.RainSlowdown);
-                    c = Config.Load(dir.File("c.ini", "[Rivals]\nPower = Ctrl+F7\nMaxRivals = 40\nInterval = 0\nGroupChance = 120\nChallengeMaxSpeed = 20\nAheadSpeed = 120\nDetectorChance = 150\nSlowSpeed = 5\nRange = 20\n"
-                        + "[Cars]\nModels = por959, f4090 ,\nExclude = adder\n"));
+                    c = Config.Load(dir.File("c.ini", "[Rivals]\nPower = Ctrl+F7\nMaxRivals = 40\nInterval = 0\nGroupChance = 120\nChallengeMaxSpeed = 20\nAheadSpeed = 120\nDetectorChance = 150\nSlowSpeed = 5\nNameTags = -20\nRange = 20\n"
+                        + "[Advantage]\nShow = false\nX = 120\nSize = 0\n[Cars]\nModels = por959, f4090 ,\nExclude = adder\n"));
                     Assert.Equal(Keys.Control | Keys.F7, c.Power);
                     Assert.Equal(6, c.MaxRivals);
                     Assert.Equal(10f, c.Interval);
@@ -123,6 +126,10 @@ namespace RivalCars.Tests
                     Assert.Equal(0.95f, c.AheadSpeed, 4);
                     Assert.Equal(1f, c.DetectorChance);
                     Assert.Equal(60f, c.SlowSpeed);
+                    Assert.Equal(0f, c.NameTags);
+                    Assert.False(c.Advantage);
+                    Assert.Equal(1f, c.AdvantageX);
+                    Assert.Equal(0.2f, c.AdvantageSize);
                     Assert.Equal(500f, c.Range);
                     Assert.Equal(new[] { "por959", "f4090" }, c.Models);
                     Assert.Equal(new[] { "adder" }, c.Exclude);

@@ -33,6 +33,11 @@ namespace RivalCars
 
         /// <summary>Rivals are on the map.</summary>
         public bool Blips;
+        /// <summary>Distance at which rivals' names show over their cars, m; 0 for not at all.</summary>
+        public float NameTags;
+        /// <summary>The player's lead over each rival on their road is on the HUD, with its top left corner here, 0 to 1 across and down the screen.</summary>
+        public bool Advantage;
+        public float AdvantageX, AdvantageY, AdvantageSize;
 
         /// <summary>Speed of every rival, 1 for as it is.</summary>
         public float Speed;
@@ -70,10 +75,15 @@ namespace RivalCars
                 SlowSpeed = Clamp(ini.GetValue("Rivals", "SlowSpeed", 130f), 60f, 250f),
                 Range = Clamp(ini.GetValue("Rivals", "Range", 500f), 500f, 1500f),
                 Blips = ini.GetValue("Rivals", "Blips", true),
+                NameTags = Clamp(ini.GetValue("Rivals", "NameTags", 60f), 0f, 500f),
                 Speed = Clamp(ini.GetValue("Rivals", "Speed", 100f), 40f, 160f) / 100f,
                 RainSlowdown = Clamp(ini.GetValue("Rivals", "RainSlowdown", 10f), 0f, 50f) / 100f,
                 Profile = profile.Equals("Random", StringComparison.OrdinalIgnoreCase) ? "" : profile,
                 CarChoice = ini.GetValue("Rivals", "CarChoice", CarChoice.Match),
+                Advantage = ini.GetValue("Advantage", "Show", true),
+                AdvantageX = Share(ini, "Advantage", "X", 4f),
+                AdvantageY = Share(ini, "Advantage", "Y", 16f),
+                AdvantageSize = Clamp(ini.GetValue("Advantage", "Size", 0.5f), 0.2f, 2f),
                 GameCars = ini.GetValue("Cars", "GameCars", true),
                 AddOnCars = ini.GetValue("Cars", "AddOnCars", true),
                 AddOnShare = Share(ini, "Cars", "AddOnShare", 50f),

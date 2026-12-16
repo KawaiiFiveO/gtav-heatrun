@@ -16,6 +16,7 @@
     <ProjectReference Include="../RivalCars/RivalCars.csproj" />
     <!-- Read by the tests. -->
     <None Include="../RivalCars/RivalCars.ini" Link="RivalCars.ini" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../RivalCars/names.txt" Link="names.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../RivalCars/roads.csv" Link="roads.csv" CopyToOutputDirectory="PreserveNewest" />
     <!-- Copied to the output: GTA.Math and ScriptSettings run outside the game. -->
     <Reference Include="ScriptHookVDotNet3">

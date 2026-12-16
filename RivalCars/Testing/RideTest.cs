@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Linq;
 using GTA;
 using GTA.Math;
 using GTA.Native;
@@ -48,7 +49,7 @@ namespace RivalCars
 
         /// <summary>Line of text on screen.</summary>
         public string State => stage == Stage.Return ? "Returning to own car"
-            : I($"Run {run + 1}/{fleet.Styles.Length + LongRuns}: {RunSetup}{(stage == Stage.Drive ? I($", {Math.Max(0f, Planned - rival.Time):0} s left") : "")}");
+            : I($"Run {run + 1}/{Tested.Length + LongRuns}: {RunSetup}{(stage == Stage.Drive ? I($", {Math.Max(0f, Planned - rival.Time):0} s left") : "")}");
 
         public string Name => Long ? "ride-long" : "ride";
 
@@ -77,9 +78,12 @@ namespace RivalCars
             Go(Stage.Load);
         }
 
-        bool Long => run >= fleet.Styles.Length;
+        /// <summary>The basic profiles, and players' own; variants have a dash in their names.</summary>
+        Style[] Tested => fleet.Styles.Where(s => s.Name.IndexOf('-') < 0).ToArray();
 
-        Style RunSetup => Long ? fleet.Fast : fleet.Styles[run];
+        bool Long => run >= Tested.Length;
+
+        Style RunSetup => Long ? fleet.Fast : Tested[run];
 
         float Planned => Long ? LongRun : ShortRun;
 
@@ -177,7 +181,7 @@ namespace RivalCars
             newCar = null;
             brakeDone = false;
             brakeFrom = brakeTime = brakeDistance = 0f;
-            log.Event(I($"run {run + 1}/{fleet.Styles.Length + LongRuns}: {RunSetup}, {Planned:0} s"));
+            log.Event(I($"run {run + 1}/{Tested.Length + LongRuns}: {RunSetup}, {Planned:0} s"));
             Go(Stage.Drive);
         }
 
@@ -230,7 +234,7 @@ namespace RivalCars
             {
                 start = here;
             }
-            if (run >= fleet.Styles.Length + LongRuns)
+            if (run >= Tested.Length + LongRuns)
             {
                 StopRide("finished");
                 return;

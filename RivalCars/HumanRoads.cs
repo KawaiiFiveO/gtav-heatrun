@@ -185,10 +185,13 @@ namespace RivalCars
         const double SingleLine = 0.4;
 
         readonly int seed;
+        readonly float computed;
 
-        public LineMix(int seed)
+        /// <summary>computed is the share of stretches on the computed line alone, aside from those the mix gives it.</summary>
+        public LineMix(int seed, float computed = 0f)
         {
             this.seed = seed;
+            this.computed = computed;
         }
 
         /// <summary>Each line's share at a place; they add up to 1.</summary>
@@ -199,13 +202,13 @@ namespace RivalCars
             float each = length / stretches;
             int stretch = Math.Min(stretches - 1, (int)(along / each));
             float left = (stretch + 1) * each - along;
-            float[] now = Pick(course.Lines, stretch);
+            float[] now = Pick(course, stretch);
             if (left >= Change)
             {
                 return now;
             }
             int after = stretch + 1 < stretches ? stretch + 1 : course.Closed ? 0 : stretch;
-            float[] next = Pick(course.Lines, after);
+            float[] next = Pick(course, after);
             float part = 1f - left / Change;
             part = part * part * (3f - 2f * part);
             for (int l = 0; l < now.Length; l++)
@@ -215,8 +218,9 @@ namespace RivalCars
             return now;
         }
 
-        float[] Pick(int lines, int stretch)
+        float[] Pick(Course course, int stretch)
         {
+            int lines = course.Lines;
             var random = new Random(unchecked(seed * 7919 + stretch * 104729));
             // The first numbers of close seeds are alike.
             random.NextDouble();
@@ -226,6 +230,13 @@ namespace RivalCars
             float split = random.NextDouble() < SingleLine ? 1f : 0.2f + 0.6f * (float)random.NextDouble();
             shares[one] += split;
             shares[two] += 1f - split;
+            // A line with no grip is computed, not recorded.
+            int line = Array.FindIndex(course.Grips, g => g <= 0f);
+            if (line >= 0 && random.NextDouble() < computed)
+            {
+                Array.Clear(shares, 0, lines);
+                shares[line] = 1f;
+            }
             return shares;
         }
 

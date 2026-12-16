@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using GTA;
@@ -14,7 +15,7 @@ namespace RivalCars
     {
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         const float ToKmh = Rival.ToKmh;
-        const int LoadMs = 10000, RoadMs = 500;
+        const int LoadMs = 10000, RoadMs = 500, WatchMs = 1500;
         /// <summary>Spawned to the right of the node, m.</summary>
         const float LaneOffset = 3f;
         /// <summary>Distance between rivals of a group, and free of other vehicles around each, m.</summary>
@@ -29,11 +30,16 @@ namespace RivalCars
         readonly Fleet fleet;
         readonly Action<string> log;
         readonly SpawnPlan plan;
-        readonly List<PoolCar> cars = new List<PoolCar>();
+        /// <summary>Rivals whose cars are loading.</summary>
+        readonly List<(PoolCar Car, RivalName Name, Style Style)> cars = new List<(PoolCar, RivalName, Style)>();
         SpawnKind kind;
-        Style style;
+        /// <summary>Places for the cars once they've loaded, taken one a frame; null before.</summary>
+        List<RoadNode> spots;
         bool forced, onHighway;
-        int loadStart, nextRoad;
+        int loadStart, nextRoad, spawned, tried, watchUntil;
+        /// <summary>Longest frames while loading, and from the first car on, ms; and the game's time to create cars.</summary>
+        float slowestLoading, slowestAfter;
+        readonly Stopwatch creating = new Stopwatch();
 
         public Spawner(Fleet fleet, Action<string> log)
         {
@@ -45,11 +51,16 @@ namespace RivalCars
         /// <summary>Cars are loading.</summary>
         public bool Busy => cars.Count > 0;
 
-        public void Cancel() => cars.Clear();
+        public void Cancel()
+        {
+            cars.Clear();
+            spots = null;
+        }
 
         /// <summary>readSettings is called before each spawn.</summary>
         public void Update(int now, float dt, Ped player, Action readSettings)
         {
+            WatchFrames(now);
             if (Busy)
             {
                 Load(now, player);
@@ -84,13 +95,13 @@ namespace RivalCars
 
         void Choose(int now, Ped player, int count)
         {
-            style = fleet.PickProfile();
             for (int i = 0; i < count; i++)
             {
                 PoolCar car = fleet.PickCar();
                 if (car != null)
                 {
-                    cars.Add(car);
+                    RivalName name = fleet.PickName(cars.Select(c => c.Name));
+                    cars.Add((car, name, fleet.PickProfile(name)));
                 }
             }
             if (cars.Count == 0)
@@ -101,32 +112,56 @@ namespace RivalCars
             float speed = ((Entity)player.CurrentVehicle ?? player).Speed * ToKmh;
             kind = plan.Kind(forced ? 0f : fleet.Config.OncomingChance, speed, cars.Min(Cruise));
             loadStart = now;
+            slowestLoading = slowestAfter = 0f;
+            watchUntil = 0;
+            creating.Reset();
+        }
+
+        /// <summary>Logs the longest frames around a spawn, the game's own work included.</summary>
+        void WatchFrames(int now)
+        {
+            float frame = Game.LastFrameTime * 1000f;
+            if (Busy && spots == null)
+            {
+                slowestLoading = Math.Max(slowestLoading, frame);
+            }
+            else if (watchUntil > 0)
+            {
+                slowestAfter = Math.Max(slowestAfter, frame);
+                if (!Busy && now > watchUntil)
+                {
+                    watchUntil = 0;
+                    log(I($"spawn frames: slowest {slowestLoading:0} ms while loading, {slowestAfter:0} ms after; creating cars took {creating.Elapsed.TotalMilliseconds:0.0} ms"));
+                }
+            }
         }
 
         /// <summary>km/h.</summary>
-        float Cruise(PoolCar car) => car.Top * style.Pace * fleet.Config.Speed;
+        float Cruise((PoolCar Car, RivalName Name, Style Style) c) => c.Car.Top * c.Style.Pace * fleet.Config.Speed;
 
         void Load(int now, Ped player)
         {
             GameApi.RequestNodes(player.Position, NodeArea);
             // Every model is requested in the same frame.
-            if (cars.Count(c => GameApi.Load(new Model(c.Hash))) < cars.Count)
+            if (cars.Count(c => GameApi.Load(new Model(c.Car.Hash))) < cars.Count)
             {
                 if (now - loadStart > LoadMs)
                 {
-                    End("not loaded: " + string.Join(", ", cars.Select(c => c.Name)), false);
+                    End("not loaded: " + string.Join(", ", cars.Select(c => c.Car.Name)), false);
                 }
                 return;
             }
             Entity at = (Entity)player.CurrentVehicle ?? player;
-            List<RoadNode> spots = Spots(at);
-            int spawned = 0;
-            foreach (RoadNode spot in spots)
+            if (spots == null)
             {
-                if (Spawn(cars[spawned], spot, at))
-                {
-                    spawned++;
-                }
+                spots = Spots(at);
+                spawned = tried = 0;
+                watchUntil = now + WatchMs;
+            }
+            if (tried < spots.Count)
+            {
+                spawned += Spawn(cars[spawned], spots[tried++], at) ? 1 : 0;
+                return;
             }
             End(spawned == 0 ? I($"no place to spawn, {kind}") : I($"spawned {spawned} of {cars.Count}, {kind}"), spawned > 0);
         }
@@ -146,22 +181,22 @@ namespace RivalCars
             {
                 plan.Failed();
             }
-            cars.Clear();
+            Cancel();
             forced = false;
         }
 
         /// <summary>A place for each car, as far as there are any: along the road from the player, Gap m apart, out of sight.</summary>
         List<RoadNode> Spots(Entity at)
         {
-            var spots = new List<RoadNode>();
+            var found = new List<RoadNode>();
             bool back = kind == SpawnKind.Overtaking;
             (float least, float most) = SpawnPlan.Distance(kind);
             if (!Roads.Nearest(at.Position, at.ForwardVector, out RoadNode node))
             {
-                return spots;
+                return found;
             }
             float walked = 0f, last = -Gap;
-            while (spots.Count < cars.Count && walked < most + spots.Count * Gap && Roads.Next(node, back, out RoadNode next))
+            while (found.Count < cars.Count && walked < most + found.Count * Gap && Roads.Next(node, back, out RoadNode next))
             {
                 walked += next.Position.DistanceTo(node.Position);
                 node = next;
@@ -172,11 +207,11 @@ namespace RivalCars
                 RoadNode spot = node;
                 if ((kind != SpawnKind.Oncoming || Opposite(node, out spot)) && Free(spot, at))
                 {
-                    spots.Add(spot);
+                    found.Add(spot);
                     last = walked;
                 }
             }
-            return spots;
+            return found;
         }
 
         /// <summary>The other direction's side of the road at a node.</summary>
@@ -198,16 +233,22 @@ namespace RivalCars
                 && (forced || position.DistanceTo(at.Position) > Unnoticed || !PlayerView.Sees(position));
         }
 
-        bool Spawn(PoolCar choice, RoadNode spot, Entity at)
+        bool Spawn((PoolCar Car, RivalName Name, Style Style) choice, RoadNode spot, Entity at)
         {
-            Vehicle car = Fleet.CreateAt(new Model(choice.Hash), spot, LaneOffset);
+            creating.Start();
+            Vehicle car = Fleet.CreateAt(new Model(choice.Car.Hash), spot, LaneOffset);
             Ped driver = car == null ? null : Fleet.CreateDriver(car);
+            creating.Stop();
             if (driver == null)
             {
                 car?.Delete();
                 return false;
             }
-            Rival rival = fleet.Add(car, driver, style);
+            Rival rival = fleet.Add(car, driver, choice.Style, choice.Name);
+            if (choice.Name != null)
+            {
+                fleet.UseName(choice.Name);
+            }
             bool detector = fleet.Random.NextDouble() < fleet.Config.DetectorChance;
             rival.Brake = detector ? new RadarBrake(fleet.Random) : null;
             fleet.Radar.Add(car.Handle, detector);
@@ -219,11 +260,11 @@ namespace RivalCars
             }
             rival.Start(speed);
             // One challenger in a group.
-            if (kind == SpawnKind.Overtaking && choice == cars[0] && fleet.Random.NextDouble() < fleet.Config.ChallengeChance)
+            if (kind == SpawnKind.Overtaking && choice.Car == cars[0].Car && choice.Name == cars[0].Name && fleet.Random.NextDouble() < fleet.Config.ChallengeChance)
             {
                 rival.Challenger = new Challenger(rival, fleet.Random, fleet.Config.ChallengeMaxSpeed / ToKmh, log);
             }
-            log(I($"rival {rival.Id}: {choice.Name}, top speed {choice.Top:0} km/h, {style}, {kind}, {car.Position.DistanceTo(at.Position):0} m away, ")
+            log(I($"{rival.Label}: {choice.Car.Name}, top speed {choice.Car.Top:0} km/h, {choice.Style}, {kind}, {car.Position.DistanceTo(at.Position):0} m away, ")
                 + I($"player {at.Speed * ToKmh:0} km/h, on screen {car.IsOnScreen}, collision loaded {Fleet.CollisionLoaded(car)}{(rival.Challenger != null ? ", challenger" : "")}{(detector ? ", detector" : "")}"));
             return true;
         }

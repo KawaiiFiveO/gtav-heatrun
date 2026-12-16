@@ -99,7 +99,7 @@ namespace RivalCars
             string name = rival.Car.Exists() ? rival.Car.DisplayName : "";
             runs.WriteLine(I($"{rival.Id},{test},{rival.Setup},{name},{planned:0},{rival.Time:0.0},{average:0},{rival.MaxSpeed:0},{rival.AtSpeedTime / time:0.00},{highway:0.00},")
                 + I($"{rival.Hits},{rival.Crashes},{rival.Holds},{rival.Resets},{rival.OffHighway},{rival.RouteEnds},{ended},{brake},{score:0.0}"));
-            Event(I($"rival {rival.Id} gone: {rival.Setup}, {(ended.Length > 0 ? ended : "full time")}, {rival.Time:0} s, average {average:0} km/h, ")
+            Event(I($"{rival.Label} gone: {rival.Setup}, {(ended.Length > 0 ? ended : "full time")}, {rival.Time:0} s, average {average:0} km/h, ")
                 + I($"{rival.Hits} hits, {rival.Crashes} crashes, {rival.Holds} holds, {rival.Resets} resets, highway {highway * 100f:0}%, score {score:0.0}"));
         }
 

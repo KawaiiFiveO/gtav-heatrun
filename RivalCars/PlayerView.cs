@@ -1,3 +1,4 @@
+using System.Drawing;
 using GTA;
 using GTA.Math;
 using GTA.Native;
@@ -7,14 +8,57 @@ namespace RivalCars
 {
     static class PlayerView
     {
+        /// <summary>The game's font for names.</summary>
+        const int Condensed = 4;
+
         /// <summary>A car there is on screen, with no terrain or building in the way.</summary>
         public static bool Sees(Vector3 position)
         {
             Vector3 roof = position + Vector3.WorldUp;
-            var x = new OutputArgument();
-            var y = new OutputArgument();
-            return Function.Call<bool>(Hash.GET_SCREEN_COORD_FROM_WORLD_COORD, roof.X, roof.Y, roof.Z, x, y)
-                && GameApi.MapClear(GameplayCamera.Position, roof);
+            return OnScreen(roof, out _, out _) && GameApi.MapClear(GameplayCamera.Position, roof);
+        }
+
+        /// <summary>Where a point is on the screen, 0 to 1 across and down; false when it's off it.</summary>
+        public static bool OnScreen(Vector3 point, out float x, out float y)
+        {
+            var across = new OutputArgument();
+            var down = new OutputArgument();
+            bool on = Function.Call<bool>(Hash.GET_SCREEN_COORD_FROM_WORLD_COORD, point.X, point.Y, point.Z, across, down);
+            x = across.GetResult<float>();
+            y = down.GetResult<float>();
+            return on;
+        }
+
+        /// <summary>White text with an outline, centered on x and ending over y, this frame; alpha is 0 to 255.</summary>
+        public static void DrawTextOver(string text, float x, float y, float size, int alpha)
+        {
+            const float Gap = 0.008f;
+            DrawText(text, x, y - Gap - Function.Call<float>(Hash.GET_RENDERED_CHARACTER_HEIGHT, size, Condensed), size, Color.FromArgb(alpha, Color.White), true);
+        }
+
+        /// <summary>Text with an outline, centered on x or starting there, with its top at y, this frame. Returns the height of a line.</summary>
+        public static float DrawText(string text, float x, float y, float size, Color color, bool centered)
+        {
+            const float LineSpacing = 1.35f;
+            Function.Call(Hash.SET_TEXT_FONT, Condensed);
+            Function.Call(Hash.SET_TEXT_SCALE, 1f, size);
+            Function.Call(Hash.SET_TEXT_COLOUR, (int)color.R, (int)color.G, (int)color.B, (int)color.A);
+            Function.Call(Hash.SET_TEXT_CENTRE, centered);
+            Function.Call(Hash.SET_TEXT_OUTLINE);
+            Function.Call(Hash.BEGIN_TEXT_COMMAND_DISPLAY_TEXT, "STRING");
+            Function.Call(Hash.ADD_TEXT_COMPONENT_SUBSTRING_PLAYER_NAME, text);
+            Function.Call(Hash.END_TEXT_COMMAND_DISPLAY_TEXT, x, y, 0);
+            return Function.Call<float>(Hash.GET_RENDERED_CHARACTER_HEIGHT, size, Condensed) * LineSpacing;
+        }
+
+        /// <summary>Share of the screen's width that a text takes up.</summary>
+        public static float WidthOf(string text, float size)
+        {
+            Function.Call(Hash.BEGIN_TEXT_COMMAND_GET_SCREEN_WIDTH_OF_DISPLAY_TEXT, "STRING");
+            Function.Call(Hash.ADD_TEXT_COMPONENT_SUBSTRING_PLAYER_NAME, text);
+            Function.Call(Hash.SET_TEXT_FONT, Condensed);
+            Function.Call(Hash.SET_TEXT_SCALE, 1f, size);
+            return Function.Call<float>(Hash.END_TEXT_COMMAND_GET_SCREEN_WIDTH_OF_DISPLAY_TEXT, true);
         }
     }
 }
