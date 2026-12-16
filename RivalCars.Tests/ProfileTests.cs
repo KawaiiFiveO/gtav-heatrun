@@ -203,6 +203,16 @@ namespace RivalCars.Tests
             Assert.Null(Advantage.OnLine(road, new Vector3(0f, -200f, 0f), way, rival));
         }
 
+        [Fact]
+        public void LabelHasTheCarsBestName()
+        {
+            Assert.Equal("[F50] Franklin", Advantage.Label(Advantage.CarName("F50", "ff50"), "Franklin"));
+            Assert.Equal("ff50", Advantage.CarName("NULL", "ff50"));
+            Assert.Equal("ff50", Advantage.CarName("", "ff50"));
+            Assert.Equal("ff50", Advantage.CarName(null, "ff50"));
+            Assert.Equal("Franklin", Advantage.Label("", "Franklin"));
+        }
+
         [Theory]
         [InlineData(85.4f, "+85m", true)]
         [InlineData(-44.2f, "-44m", false)]

@@ -67,7 +67,7 @@ namespace RivalCars
             float y = config.AdvantageY;
             foreach (Entry e in entries)
             {
-                string name = e.Rival.Name.Length > 0 ? e.Rival.Name : "Rival";
+                string name = Advantage.Label(e.Rival.CarName, e.Rival.Name.Length > 0 ? e.Rival.Name : "Rival");
                 float x = config.AdvantageX, size = config.AdvantageSize;
                 PlayerView.DrawText(name, x, y, size, Color.White, false);
                 x += PlayerView.WidthOf(name, size) + Gap * size;

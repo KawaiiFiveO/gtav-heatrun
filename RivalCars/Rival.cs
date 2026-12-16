@@ -44,6 +44,8 @@ namespace RivalCars
         /// <summary>Empty with no names to pick from.</summary>
         public readonly string Name;
         public readonly NameTag Tag = new NameTag();
+        /// <summary>For the player to read.</summary>
+        public readonly string CarName;
         public readonly Vehicle Car;
         public readonly Ped Driver;
         public readonly Style Setup;
@@ -99,6 +101,7 @@ namespace RivalCars
             Id = id;
             Name = name;
             Car = car;
+            CarName = Advantage.CarName(car.LocalizedName, car.DisplayName);
             Driver = driver;
             Setup = setup;
             this.human = human;
