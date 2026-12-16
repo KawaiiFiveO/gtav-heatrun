@@ -147,6 +147,17 @@ namespace RadarDetector.Tests
         }
 
         [Fact]
+        public void TheHighestLevelIsSetBackOnlyWhileHeld()
+        {
+            ContinuousDriving c = Held();
+            Assert.True(c.Raised(5));
+            Assert.False(c.Raised(1));
+            Assert.False(c.Raised(0));
+            c.End();
+            Assert.False(c.Raised(5));
+        }
+
+        [Fact]
         public void EndTellsIfItWasHeld()
         {
             Assert.False(new ContinuousDriving().End());

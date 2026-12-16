@@ -22,6 +22,8 @@ namespace RadarDetector
         const int PruneMs = 30000, LogMs = 200, RoadMs = 1000, HighwayFlag = 64;
         /// <summary>Continuous driving: hitting someone on foot within this, ms, is another crime.</summary>
         const int HitPedMs = 1000;
+        /// <summary>Debug: a highest wanted level raised again and again is logged once, with this long between, ms.</summary>
+        const int RaisedLogMs = 1000;
         /// <summary>Unmark removes the nearest spot within this, m.</summary>
         const float UnmarkRange = 30f;
         /// <summary>Debug: blips of spots marked since load.</summary>
@@ -38,8 +40,11 @@ namespace RadarDetector
         readonly Pursuits pursuits;
         readonly RivalAlerts rivalAlerts = new RivalAlerts();
         readonly ContinuousDriving continuous = new ContinuousDriving();
-        /// <summary>Highest wanted level before the mod held it at 1.</summary>
+        readonly FrameWatch frames = new FrameWatch();
+        /// <summary>Highest wanted level, aside from the mod holding it at 1.</summary>
         int maxWanted;
+        /// <summary>Debug: last level logged, and when the player was clocked, and the highest level raised, ms.</summary>
+        int loggedWanted, clockedAt = -1, raisedAt;
         readonly string spotsPath, iniPath;
         bool powered;
         int lastId, nextRoad;
@@ -129,6 +134,17 @@ namespace RadarDetector
 
         void OnTick(object sender, EventArgs e)
         {
+            string slow = frames.Begin();
+            if (slow != null)
+            {
+                LogEvent(slow);
+            }
+            Run();
+            frames.Mark("display and sound");
+        }
+
+        void Run()
+        {
             float dt = Game.LastFrameTime;
             int now = Game.GameTime;
             time += dt;
@@ -152,6 +168,7 @@ namespace RadarDetector
             {
                 UpdateWorld(now, dt, ped, car, wanted);
             }
+            frames.Mark("traps, radar, and chases");
             bool on = powered && car != null && HasDetector(car);
             if (on && (!detectorOn || car.Handle != vehicle))
             {
@@ -176,6 +193,7 @@ namespace RadarDetector
                 GameApi.Notify("~b~Radar Detector~w~: radardetector.ytd not found.");
             }
             sources.Update(now, dt, car, allBogeys, transmitting, config);
+            frames.Mark("detector");
             if (config.DebugLog && traps.SpotReport.Count > spotsReported)
             {
                 spotsReported = traps.SpotReport.Count;
@@ -324,6 +342,7 @@ namespace RadarDetector
                 transmitting, traps.CopOf, pursuits.IsChased, config, out other))
             {
                 continuous.Clocked();
+                clockedAt = now;
                 LogEvent("clocked the player");
             }
             if (other is (Source unit, Vehicle speeder, float speed))
@@ -339,24 +358,37 @@ namespace RadarDetector
             }
             pursuits.Update(dt, ped.Position, wanted > 0);
             rivalAlerts.Update(now, car, transmitting, config);
-            KeepDriving(dt, ped, car, wanted);
+            LogWanted(now, car, wanted);
+            KeepDriving(now, dt, ped, car, wanted);
         }
 
         /// <summary>Continuous driving: a wanted level of 1 from being clocked stays at 1, then is dropped.</summary>
-        void KeepDriving(float dt, Ped ped, Vehicle car, int wanted)
+        void KeepDriving(int now, float dt, Ped ped, Vehicle car, int wanted)
         {
+            int highest = GameApi.MaxWantedLevel;
+            if (continuous.Raised(highest))
+            {
+                maxWanted = highest;
+                GameApi.MaxWantedLevel = 1;
+                if (now - raisedAt > RaisedLogMs)
+                {
+                    LogEvent(string.Format(CultureInfo.InvariantCulture, "highest wanted level raised to {0} by something else, set to 1 again", highest));
+                }
+                raisedAt = now;
+            }
             bool atWheel = car != null && car.Driver == ped;
-            bool otherCrime = !atWheel || GameApi.ShootsOrHitsPed(ped, HitPedMs);
-            switch (continuous.Update(dt, wanted, atWheel ? car.Speed : 0f, otherCrime, config.DropWantedAfter, config.DropWantedSpeed / 3.6f))
+            int hitPed = GameApi.SinceHitPed();
+            string crime = !atWheel ? "not at the wheel" : GameApi.IsShooting(ped) ? "shooting" : hitPed >= 0 && hitPed < HitPedMs ? "hit someone on foot" : null;
+            switch (continuous.Update(dt, wanted, atWheel ? car.Speed : 0f, crime != null, config.DropWantedAfter, config.DropWantedSpeed / 3.6f))
             {
                 case WantedAction.Hold:
                     maxWanted = GameApi.MaxWantedLevel;
                     GameApi.MaxWantedLevel = 1;
-                    LogEvent("wanted level held at 1");
+                    LogEvent(string.Format(CultureInfo.InvariantCulture, "wanted level held at 1, highest was {0}, is {1}", maxWanted, GameApi.MaxWantedLevel));
                     break;
                 case WantedAction.Release:
+                    LogEvent(string.Format(CultureInfo.InvariantCulture, "wanted level released at {0}: {1}, highest {2}", wanted, crime ?? "level changed", GameApi.MaxWantedLevel));
                     GameApi.MaxWantedLevel = maxWanted;
-                    LogEvent(string.Format(CultureInfo.InvariantCulture, "wanted level released at {0}", wanted));
                     break;
                 case WantedAction.Drop:
                     GameApi.MaxWantedLevel = maxWanted;
@@ -366,7 +398,24 @@ namespace RadarDetector
             }
         }
 
-        /// <summary>Debug: clocking, chases, and continuous driving, in events_debug.csv.</summary>
+        /// <summary>Debug: changes of the wanted level.</summary>
+        void LogWanted(int now, Vehicle car, int wanted)
+        {
+            if (!config.DebugLog)
+            {
+                return;
+            }
+            if (wanted != loggedWanted)
+            {
+                LogEvent(string.Format(CultureInfo.InvariantCulture,
+                    "wanted level {0} to {1}: highest {2}, clocked {3:0.0} s ago, hit a vehicle {4:0.0} s ago, hit someone on foot {5:0.0} s ago, {6:0} km/h, {7}",
+                    loggedWanted, wanted, GameApi.MaxWantedLevel, clockedAt < 0 ? -1.0 : (now - clockedAt) / 1000.0, GameApi.SinceHitVehicle() / 1000.0, GameApi.SinceHitPed() / 1000.0,
+                    car != null ? car.Speed * 3.6f : 0f, GameApi.PoliceSearching() ? "police searching" : "police see the player"));
+                loggedWanted = wanted;
+            }
+        }
+
+        /// <summary>Debug: clocking, chases, the wanted level, and continuous driving, in events_debug.csv.</summary>
         void LogEvent(string what)
         {
             if (!config.DebugLog)

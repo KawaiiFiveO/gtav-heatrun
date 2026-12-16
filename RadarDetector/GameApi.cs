@@ -32,12 +32,13 @@ namespace RadarDetector
 
         public static void ClearWantedLevel() => Function.Call(Hash.CLEAR_PLAYER_WANTED_LEVEL, Game.Player.Handle);
 
-        /// <summary>The player is shooting, or hit someone on foot with a car within the last withinMs.</summary>
-        public static bool ShootsOrHitsPed(Ped player, int withinMs)
-        {
-            int hit = Function.Call<int>(Hash.GET_TIME_SINCE_PLAYER_HIT_PED, Game.Player.Handle);
-            return Function.Call<bool>(Hash.IS_PED_SHOOTING, player.Handle) || (hit >= 0 && hit < withinMs);
-        }
+        public static bool IsShooting(Ped ped) => Function.Call<bool>(Hash.IS_PED_SHOOTING, ped.Handle);
+
+        /// <summary>Time since the player hit someone on foot with a car, ms; below 0 for never.</summary>
+        public static int SinceHitPed() => Function.Call<int>(Hash.GET_TIME_SINCE_PLAYER_HIT_PED, Game.Player.Handle);
+
+        /// <summary>Time since the player hit another vehicle, ms; below 0 for never.</summary>
+        public static int SinceHitVehicle() => Function.Call<int>(Hash.GET_TIME_SINCE_PLAYER_HIT_VEHICLE, Game.Player.Handle);
 
         /// <summary>While wanted, police are searching: the stars flash grey.</summary>
         public static bool PoliceSearching() => Function.Call<bool>(Hash.ARE_PLAYER_STARS_GREYED_OUT, Game.Player.Handle);

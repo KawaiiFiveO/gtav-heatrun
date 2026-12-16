@@ -76,6 +76,12 @@ namespace RadarDetector
             return totalTime >= dropAfter && totalDistance > dropSpeed * totalTime;
         }
 
+        /// <summary>
+        /// The highest wanted level was raised while the level is held, so it has to be set to 1 again: the game or another
+        /// script does that now and then. A level of 0, such as from a trainer, is left alone.
+        /// </summary>
+        public bool Raised(int highest) => Holding && highest > 1;
+
         /// <summary>Stops; true when the level was held.</summary>
         public bool End()
         {
