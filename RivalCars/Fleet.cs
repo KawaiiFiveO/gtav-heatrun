@@ -1,0 +1,257 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using GTA;
+using GTA.Math;
+using GTA.Native;
+using RadarDetector;
+
+namespace RivalCars
+{
+    /// <summary>The rivals driving now, and what they're made from: settings, recorded roads, driving styles, and cars.</summary>
+    sealed class Fleet
+    {
+        static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+        const string GameCar = "adder";
+        const float ToKmh = Rival.ToKmh;
+        /// <summary>Classes of rivals' cars: compact, sedan, coupe, muscle, sports classic, sports, and super.</summary>
+        static readonly HashSet<int> RivalClasses = new HashSet<int> { 0, 1, 3, 4, 5, 6, 7 };
+        /// <summary>Classes of the game's own cars used: sports and super.</summary>
+        static readonly HashSet<int> GameClasses = new HashSet<int> { 6, 7 };
+        /// <summary>Game cars never used: rocket, weapon, and arena cars.</summary>
+        static readonly HashSet<string> NeverUsed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Voltic2", "Vigilante", "Scramjet", "ZR380", "ZR3802", "ZR3803", "Toreador" };
+
+        readonly string dir, iniPath;
+        readonly Action<string> log;
+        int lastId;
+
+        public Fleet(string dir, string iniPath, Action<string> log)
+        {
+            this.dir = dir;
+            this.iniPath = iniPath;
+            this.log = log;
+            Config = Config.Load(iniPath);
+        }
+
+        public List<Rival> Rivals { get; } = new List<Rival>();
+        public Config Config { get; private set; }
+        public Style[] Styles { get; private set; } = Style.Presets;
+        public HumanRoads Human { get; private set; } = new HumanRoads();
+        public CarPool Pool { get; } = new CarPool();
+        /// <summary>Installed add-on cars in rivals' classes, slowest estimate first.</summary>
+        public List<Model> AddOns { get; } = new List<Model>();
+        public Random Random { get; } = new Random();
+
+        /// <summary>The fast profile, for the long runs and the police.</summary>
+        public Style Fast => Styles.FirstOrDefault(s => s.Name.Equals("fast", StringComparison.OrdinalIgnoreCase)) ?? Styles[0];
+
+        /// <summary>A driver for a car, not one of Rivals.</summary>
+        public Rival Drive(Vehicle car, Ped driver, Style style) =>
+            new Rival(++lastId, car, driver, style, Human, Config.Speed, Random.Next(), Rival.LimitsOf(car.Model), log);
+
+        /// <summary>Adds a rival.</summary>
+        public Rival Add(Vehicle car, Ped driver, Style style)
+        {
+            Rival rival = Drive(car, driver, style);
+            rival.ShowBlip(Config.Blips);
+            Rivals.Add(rival);
+            return rival;
+        }
+
+        public Rival Nearest(Vector3 position) =>
+            Rivals.Where(r => r.Car.Exists()).OrderBy(r => r.Car.Position.DistanceTo(position)).FirstOrDefault();
+
+        /// <summary>Deletes the rival, or gives it back to the game.</summary>
+        public void Remove(Rival rival, bool delete)
+        {
+            if (delete)
+            {
+                rival.Delete();
+            }
+            else
+            {
+                rival.Release();
+            }
+            Rivals.Remove(rival);
+        }
+
+        public void Update(int now, float dt)
+        {
+            float weather = Config.InRain(Function.Call<float>(Hash.GET_RAIN_LEVEL));
+            foreach (Rival rival in Rivals)
+            {
+                rival.Weather = weather;
+                rival.Update(now, dt);
+            }
+        }
+
+        public void LoadRoads()
+        {
+            try
+            {
+                Human = HumanRoads.Load(Path.Combine(dir, "roads.csv"));
+                log(I($"roads: {Human.Courses.Count} recorded") + string.Concat(Human.Courses.Select(c => I($", {c.Count * c.Step / 1000f:0.0} km with {c.Lines} lines"))));
+            }
+            catch (Exception e) when (e is IOException || e is FormatException || e is IndexOutOfRangeException || e is NullReferenceException)
+            {
+                Human = new HumanRoads();
+                log("roads: not read, " + e.Message);
+                GameApi.Notify("~b~Rival Cars~w~: roads.csv not read.");
+            }
+        }
+
+        /// <summary>Read again before each rival, so changes don't need a reload.</summary>
+        public void LoadSettings()
+        {
+            try
+            {
+                // ScriptSettings gives defaults, with no exception, for a file it can't open.
+                using (new StreamReader(iniPath))
+                {
+                }
+                Config = Config.Load(iniPath);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                log("settings: INI not read, " + e.Message);
+            }
+            try
+            {
+                Styles = Style.LoadAll(Path.Combine(dir, "profiles")).ToArray();
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                Styles = Style.Presets;
+                log("settings: profiles not read, " + e.Message);
+            }
+            log(I($"settings: speed {Config.Speed * 100f:0}%, up to {Config.RainSlowdown * 100f:0}% slower in rain, cars {Config.CarChoice}, ")
+                + I($"profiles {string.Join(", ", Styles.Select(s => s.Name))}, used: {(Config.Profile.Length > 0 ? Config.Profile : "random")}"));
+            MarkCars();
+        }
+
+        /// <summary>Null with no cars to use.</summary>
+        public PoolCar PickCar()
+        {
+            Vehicle own = Game.Player.Character.CurrentVehicle;
+            float top = own == null ? 0f : Rival.LimitsOf(own.Model).Top * ToKmh;
+            PoolCar car = Pool.Pick(Random, Config, own?.Model.Hash ?? 0, top);
+            if (car != null)
+            {
+                log(I($"picked {car.Name}, {car.Top:0} km/h, {(Config.CarChoice == CarChoice.Match && top > 0f ? I($"to match {own.DisplayName}, {top:0} km/h") : "at random")}"));
+            }
+            return car;
+        }
+
+        public Style PickProfile() => Styles.FirstOrDefault(s => s.Name.Equals(Config.Profile, StringComparison.OrdinalIgnoreCase)) ?? Styles[Random.Next(Styles.Length)];
+
+        /// <summary>
+        /// Fills Pool and AddOns, and writes every installed car with its class to csv.
+        /// New is a car not in VehicleHash; an add-on is a new car that's not in the game's list of GTA Online cars either.
+        /// </summary>
+        public void ListCars(TextWriter csv)
+        {
+            var known = new HashSet<int>(Enum.GetValues(typeof(VehicleHash)).Cast<VehicleHash>().Select(h => unchecked((int)h)));
+            var online = new HashSet<int>();
+            int count = Function.Call<int>(Hash.GET_NUM_DLC_VEHICLES);
+            for (int i = 0; i < count; i++)
+            {
+                online.Add(Function.Call<int>(Hash.GET_DLC_VEHICLE_MODEL, i));
+            }
+            var found = new List<KeyValuePair<float, Model>>();
+            int total = 0, fresh = 0;
+            csv.WriteLine("hash,name,display_name,class,new,online_list,add_on,top_speed,top,accel,brake,grip");
+            Pool.Cars.Clear();
+            foreach (int hash in Vehicle.GetAllModelValues())
+            {
+                total++;
+                var model = new Model(hash);
+                if (!model.IsCar)
+                {
+                    continue;
+                }
+                bool isNew = !known.Contains(hash), listed = online.Contains(hash), addOn = isNew && !listed;
+                int cls = Function.Call<int>(Hash.GET_VEHICLE_CLASS_FROM_NAME, hash);
+                string display = Vehicle.GetModelDisplayName(model), name = isNew ? "" : ((VehicleHash)unchecked((uint)hash)).ToString();
+                // Written before the estimate, which crashes the game for a model with no handling data.
+                csv.Write(I($"0x{hash:X8},{name},{display},{cls},{isNew},{listed},{addOn},"));
+                float top = RivalClasses.Contains(cls) ? TopSpeed(model) : 0f;
+                CarLimits limits = top > 0f ? Rival.LimitsOf(model) : null;
+                csv.WriteLine(limits != null ? I($"{top:0.0},{limits.Top * ToKmh:0},{limits.Accel:0.0},{limits.Brake:0.0},{limits.Grip:0.0}") : ",,,,");
+                if (isNew)
+                {
+                    fresh++;
+                }
+                if (top > 0f && (addOn ? RivalClasses : GameClasses).Contains(cls) && !NeverUsed.Contains(name))
+                {
+                    Pool.Cars.Add(new PoolCar { Hash = hash, Name = display, AddOn = addOn, Top = limits.Top * ToKmh });
+                }
+                if (addOn && RivalClasses.Contains(cls))
+                {
+                    found.Add(new KeyValuePair<float, Model>(top, model));
+                    log(I($"add-on car: {display}, class {cls}, top speed {(limits != null ? limits.Top * ToKmh : 0f):0} km/h"));
+                }
+            }
+            MarkCars();
+            AddOns.AddRange(found.OrderBy(f => f.Key).Select(f => f.Value));
+            log(I($"{total} vehicle models, {fresh} cars not in VehicleHash, {online.Count} in the GTA Online list, {AddOns.Count} add-on cars used"));
+        }
+
+        /// <summary>Marks the cars in the INI's Models and Exclude, and adds those in Models that are missing.</summary>
+        void MarkCars()
+        {
+            var listed = new HashSet<int>(Config.Models.Select(n => new Model(n).Hash));
+            var excluded = new HashSet<int>(Config.Exclude.Select(n => new Model(n).Hash));
+            foreach (int hash in listed.Where(h => !Pool.Cars.Any(c => c.Hash == h)))
+            {
+                var model = new Model(hash);
+                if (model.IsInCdImage && model.IsCar)
+                {
+                    Pool.Cars.Add(new PoolCar { Hash = hash, OnlyListed = true, Name = Vehicle.GetModelDisplayName(model), Top = Rival.LimitsOf(model).Top * ToKmh });
+                }
+            }
+            foreach (PoolCar car in Pool.Cars)
+            {
+                car.Listed = listed.Contains(car.Hash);
+                car.Excluded = excluded.Contains(car.Hash);
+            }
+        }
+
+        /// <summary>The 959 when it's installed, for the pace the profiles are made for; otherwise a game car, which is much slower.</summary>
+        public Model RideModel()
+        {
+            var fast = new Model("por959");
+            return AddOns.Any(m => m.Hash == fast.Hash) ? fast : new Model(GameCar);
+        }
+
+        static float TopSpeed(Model model) => Function.Call<float>(Hash.GET_VEHICLE_MODEL_ESTIMATED_MAX_SPEED, model.Hash) * ToKmh;
+
+        /// <summary>Creates a car to the right of the node, removing ambient vehicles there; null with no room.</summary>
+        public static Vehicle CreateAt(Model model, RoadNode node, float offset)
+        {
+            Vector3 at = node.Position + new Vector3(node.Direction.Y, -node.Direction.X, 0f) * offset + Vector3.WorldUp * 0.5f;
+            Vehicle own = Game.Player.Character.CurrentVehicle;
+            foreach (Vehicle v in World.GetNearbyVehicles(at, 12f))
+            {
+                if (v != own && !GameApi.IsMissionEntity(v))
+                {
+                    v.Delete();
+                }
+            }
+            Vehicle car = GameApi.CreateVehicle(model, at, Roads.HeadingOf(node.Direction));
+            if (car != null)
+            {
+                Function.Call(Hash.SET_VEHICLE_ENGINE_ON, car.Handle, true, true, false);
+            }
+            return car;
+        }
+
+        public static Ped CreateDriver(Vehicle car) =>
+            Entity.FromHandle(Function.Call<int>(Hash.CREATE_RANDOM_PED_AS_DRIVER, car.Handle, true)) as Ped;
+
+        public static bool CollisionLoaded(Vehicle car) => Function.Call<bool>(Hash.HAS_COLLISION_LOADED_AROUND_ENTITY, car.Handle);
+
+        static string I(FormattableString text) => text.ToString(Inv);
+    }
+}

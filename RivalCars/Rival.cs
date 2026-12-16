@@ -15,8 +15,8 @@ namespace RivalCars
         const int DriveMs = 200;
         /// <summary>Nodes are requested this far around the car, each way, m.</summary>
         const float NodeArea = 600f;
-        /// <summary>Put back on the road after standing this long, s.</summary>
-        const float ResetTime = 2.5f;
+        /// <summary>Put back on the road after standing this long, s, out of the player's sight and farther than ResetRange, m.</summary>
+        const float ResetTime = 2.5f, ResetRange = 60f;
         /// <summary>Nudged vehicles' speed sideways, m/s.</summary>
         const float NudgeSpeed = 1.6f;
         const float StuckSpeed = 20f / ToKmh, StuckTime = 10f;
@@ -33,23 +33,28 @@ namespace RivalCars
         const float UprightRate = 6f, OnWheels = 2f, OffWheels = 12f;
         /// <summary>Added to the game's gravity in the air, m/s².</summary>
         const float AirGravity = 10f;
+        /// <summary>A contact within this time before a sudden stop makes it a crash; with none, it's a hold.</summary>
+        const int ContactMs = 150;
+        const string Solid = "something solid";
 
+        /// <summary>Its number in the log.</summary>
+        public readonly int Id;
         public readonly Vehicle Car;
         public readonly Ped Driver;
         public readonly Style Setup;
         readonly HumanRoads human;
-        readonly float scale;
         readonly int seed;
         public readonly Route Route = new Route();
         readonly Action<string> log;
-        readonly Blip blip;
+        Blip blip;
 
         readonly RoomFinder rooms = new RoomFinder();
         readonly List<Vehicle> near = new List<Vehicle>();
         bool wandering, offHighway;
         float stuck, standing, lastSpeed, offTime, crashed;
         Vector3 wanted;
-        int nextDrive, nextPlan, brakeLightsUntil, lastHit = -HitGapMs;
+        int nextDrive, nextPlan, brakeLightsUntil, lastHit = -HitGapMs, lastContact = -ContactMs, heldSince = -1;
+        Vector3 heldAt, lastPosition;
 
         /// <summary>Overrides the setup's speed, km/h; 0 for none.</summary>
         public float SlowTo;
@@ -58,7 +63,9 @@ namespace RivalCars
         public float Target;
         public int Hits, OffHighway, RouteEnds, Flags;
         public bool NodesLoaded, HitNow;
-        public int Resets, Crashes;
+        public int Resets, Crashes, Holds;
+        /// <summary>The game stopped the car with no contact, and hasn't let it go yet.</summary>
+        public bool Held => heldSince >= 0;
         /// <summary>Speed factor for the weather, set from outside.</summary>
         public float Weather = 1f;
         /// <summary>The body's angle to the road, deg.</summary>
@@ -71,21 +78,20 @@ namespace RivalCars
         public string Wreck { get; private set; }
 
         /// <summary>scale is the speed of every rival, 1 for as it is; seed makes its own lines and mistakes; limits are the car's, with no scale.</summary>
-        public Rival(Vehicle car, Ped driver, Style setup, HumanRoads human, float scale, int seed, CarLimits limits, Action<string> log)
+        public Rival(int id, Vehicle car, Ped driver, Style setup, HumanRoads human, float scale, int seed, CarLimits limits, Action<string> log)
         {
+            Id = id;
             Car = car;
             Driver = driver;
             Setup = setup;
             this.human = human;
-            this.scale = scale;
             this.seed = seed;
-            this.log = log;
+            this.log = message => log(string.Format(CultureInfo.InvariantCulture, "rival {0}: {1}", id, message));
             Function.Call(Hash.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS, driver.Handle, true);
             Function.Call(Hash.SET_PED_KEEP_TASK, driver.Handle, true);
             Function.Call(Hash.SET_DRIVER_ABILITY, driver.Handle, 1f);
             Function.Call(Hash.SET_DRIVER_AGGRESSIVENESS, driver.Handle, 1f);
             Function.Call(Hash.SET_ENTITY_LOAD_COLLISION_FLAG, car.Handle, true, 1);
-            blip = car.AddBlip();
             Limits = limits.Scaled(scale);
             car.CanTiresBurst = false;
             car.CanEngineDegrade = false;
@@ -93,6 +99,18 @@ namespace RivalCars
         }
 
         public float Kmh => Car.Speed * ToKmh;
+
+        public void ShowBlip(bool shown)
+        {
+            if (!shown)
+            {
+                RemoveBlip();
+            }
+            else if (blip == null && Car.Exists())
+            {
+                blip = Car.AddBlip();
+            }
+        }
 
         /// <summary>Share of the planned time survived, on highways, times average speed, less 5 for each hit.</summary>
         public float Score(float planned) =>
@@ -107,7 +125,7 @@ namespace RivalCars
             Wreck = Wrecked(dt);
             if (Wreck != null)
             {
-                log("rival ended: " + Wreck);
+                log("ended: " + Wreck);
                 return;
             }
             Vector3 position = Car.Position;
@@ -152,6 +170,7 @@ namespace RivalCars
             HitNow = Function.Call<bool>(Hash.HAS_ENTITY_COLLIDED_WITH_ANYTHING, Car.Handle);
             if (HitNow)
             {
+                lastContact = now;
                 if (now - lastHit >= HitGapMs)
                 {
                     Hits++;
@@ -233,20 +252,29 @@ namespace RivalCars
             }
             double time = now / 1000.0;
             Vector3 position = Car.Position, velocity = Car.Velocity, forward = Car.ForwardVector;
+            if (Crashed(now, dt, position, ref velocity))
+            {
+                return;
+            }
             if (now >= nextPlan)
             {
                 nextPlan = now + PlanMs;
                 rooms.Begin();
                 Road.Plan(time, Route.Nodes, position, velocity, Traffic(position), rooms.Measure);
             }
-            if (Road.Road == null || Crashed(dt, velocity))
+            if (Road.Road == null)
             {
                 return;
             }
             standing = Car.Speed < 2f ? standing + dt : 0f;
-            if (standing > ResetTime || Car.UpVector.Z < 0.3f)
+            bool onRoof = Car.UpVector.Z < 0.3f;
+            if ((standing > ResetTime || onRoof) && (position.DistanceTo(Game.Player.Character.Position) > ResetRange && !PlayerView.Sees(position)))
             {
                 Reset(position);
+                return;
+            }
+            if (onRoof)
+            {
                 return;
             }
             Pushing = false;
@@ -297,8 +325,11 @@ namespace RivalCars
             return change - up * Vector3.Dot(change, up);
         }
 
-        /// <summary>A hard hit since the last frame leaves the car to the game's physics for a while; true meanwhile.</summary>
-        bool Crashed(float dt, Vector3 velocity)
+        /// <summary>
+        /// A hard hit since the last frame leaves the car to the game's physics for a while; true meanwhile. With no contact,
+        /// the game stopped the car: velocity is then the one it had, to drive on with once the game lets go.
+        /// </summary>
+        bool Crashed(int now, float dt, Vector3 position, ref Vector3 velocity)
         {
             if (crashed > 0f)
             {
@@ -316,12 +347,15 @@ namespace RivalCars
             float lost = wanted.Length() - Vector3.Dot(Flatland.Flat(wanted), velocity);
             Vector3 before = wanted;
             wanted = Vector3.Zero;
+            Vector3 from = lastPosition;
+            lastPosition = position;
             if (before.Length() < 10f || lost < CrashLoss)
             {
+                EndHold(now, position, velocity);
                 return false;
             }
             bool rear = false;
-            string what = "something solid";
+            string what = Solid;
             foreach (Vehicle v in near)
             {
                 if (v.Exists() && v.Position.DistanceTo(Car.Position) < 14f && Function.Call<bool>(Hash.IS_ENTITY_TOUCHING_ENTITY, Car.Handle, v.Handle))
@@ -335,6 +369,20 @@ namespace RivalCars
             {
                 return false;
             }
+            if (what == Solid && now - lastContact > ContactMs)
+            {
+                if (heldSince < 0)
+                {
+                    heldSince = now;
+                    heldAt = position;
+                    Holds++;
+                    log(string.Format(CultureInfo.InvariantCulture, "hold {0}: {1:0} km/h to {2:0}, at {3:0}, {4:0}, {5:0}, moved {6:0.00} m in {7:0} ms, {8}", Holds,
+                        before.Length() * ToKmh, velocity.Length() * ToKmh, position.X, position.Y, position.Z, position.DistanceTo(from), dt * 1000f, Streaming(position)));
+                }
+                velocity = new Vector3(before.X, before.Y, velocity.Z);
+                return false;
+            }
+            EndHold(now, position, velocity);
             Crashes++;
             crashed = CrashTime;
             log(string.Format(CultureInfo.InvariantCulture, "crash {0}: {1}, {2:0} km/h, {3:0} lost, at {4:0}, {5:0}, {6:0}", Crashes, what, before.Length() * ToKmh, lost * ToKmh,
@@ -345,6 +393,32 @@ namespace RivalCars
                 Car.EngineHealth = 150f;
             }
             return true;
+        }
+
+        void EndHold(int now, Vector3 position, Vector3 velocity)
+        {
+            if (heldSince < 0)
+            {
+                return;
+            }
+            log(string.Format(CultureInfo.InvariantCulture, "hold {0} ended after {1} ms: {2:0} km/h, moved {3:0.0} m, {4}", Holds, now - heldSince,
+                velocity.Length() * ToKmh, position.DistanceTo(heldAt), Streaming(position)));
+            heldSince = -1;
+        }
+
+        /// <summary>What can make the game stop a car far from the player, for the log.</summary>
+        string Streaming(Vector3 position) => string.Format(CultureInfo.InvariantCulture,
+            "{0:0} m from the player, collision loaded {1}, waiting for collision {2}, frozen {3}, on screen {4}, ground found {5}",
+            position.DistanceTo(Game.Player.Character.Position), Function.Call<bool>(Hash.HAS_COLLISION_LOADED_AROUND_ENTITY, Car.Handle), WaitingForCollision,
+            Car.IsPositionFrozen, Car.IsOnScreen, GroundUnder(position));
+
+        public bool WaitingForCollision => Function.Call<bool>(Hash.IS_ENTITY_WAITING_FOR_WORLD_COLLISION, Car.Handle);
+
+        static bool GroundUnder(Vector3 position)
+        {
+            var z = new OutputArgument();
+            var normal = new OutputArgument();
+            return Function.Call<bool>(Hash.GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD, position.X, position.Y, position.Z + 0.5f, z, normal);
         }
 
         /// <summary>Moves nudged vehicles sideways, and leaves their speed along the road alone.</summary>
@@ -367,6 +441,7 @@ namespace RivalCars
         {
             Resets++;
             standing = 0f;
+            heldSince = -1;
             float along = Math.Min(Road.Road.Length - 10f, Road.Road.Locate(position).Along + 12f);
             Vector3 way = Road.Road.TangentAt(along);
             log(string.Format(CultureInfo.InvariantCulture, "reset {0} at {1:0}, {2:0}, {3:0}: {4}, side {5:0.0}", Resets, position.X, position.Y, position.Z, Road.LimitedBy, Road.Side));
@@ -427,6 +502,7 @@ namespace RivalCars
             {
                 blip.Delete();
             }
+            blip = null;
         }
 
         public void Delete()

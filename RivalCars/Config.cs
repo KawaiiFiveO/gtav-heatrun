@@ -1,4 +1,6 @@
 using System;
+using System.Linq;
+using System.Windows.Forms;
 using RadarDetector;
 
 namespace RivalCars
@@ -8,14 +10,35 @@ namespace RivalCars
     /// <summary>Settings from RivalCars.ini.</summary>
     sealed class Config
     {
+        /// <summary>Power at load; the Power key saves it.</summary>
+        public bool On;
+        public Keys Power;
+
+        /// <summary>Rivals at a time.</summary>
+        public int MaxRivals;
+        /// <summary>Average highway driving time between rivals, s.</summary>
+        public float Interval;
+        /// <summary>Shares, 0 to 1.</summary>
+        public float OncomingChance, GroupChance;
+        /// <summary>A rival this far from the player is removed, m.</summary>
+        public float Range;
+
         /// <summary>Speed of every rival, 1 for as it is.</summary>
         public float Speed;
         /// <summary>Share of a rival's speed taken off in the heaviest rain.</summary>
         public float RainSlowdown;
-        public CarChoice CarChoice;
         /// <summary>A profile's name, or empty for a random one.</summary>
         public string Profile;
-        public bool TestKeys;
+
+        public CarChoice CarChoice;
+        public bool GameCars, AddOnCars;
+        /// <summary>Share of add-on and listed cars with a random choice, 0 to 1.</summary>
+        public float AddOnShare;
+        /// <summary>Model names.</summary>
+        public string[] Models, Exclude;
+
+        /// <summary>Debug features.</summary>
+        public bool TestKeys, Overlay, Lines, Blips, Log;
 
         public static Config Load(string path)
         {
@@ -23,16 +46,38 @@ namespace RivalCars
             string profile = ini.GetValue("Rivals", "Profile", "Random").Trim();
             return new Config
             {
+                On = ini.GetValue("Rivals", "On", true),
+                Power = KeyName.TryParse(ini.GetValue("Rivals", "Power", ""), out Keys power) ? power : Keys.None,
+                MaxRivals = Math.Max(1, Math.Min(6, ini.GetValue("Rivals", "MaxRivals", 3))),
+                Interval = Clamp(ini.GetValue("Rivals", "Interval", 300f), 10f, 3600f),
+                OncomingChance = Share(ini, "Rivals", "OncomingChance", 25f),
+                GroupChance = Share(ini, "Rivals", "GroupChance", 15f),
+                Range = Clamp(ini.GetValue("Rivals", "Range", 500f), 500f, 1500f),
                 Speed = Clamp(ini.GetValue("Rivals", "Speed", 100f), 40f, 160f) / 100f,
                 RainSlowdown = Clamp(ini.GetValue("Rivals", "RainSlowdown", 10f), 0f, 50f) / 100f,
-                CarChoice = ini.GetValue("Rivals", "CarChoice", CarChoice.Match),
                 Profile = profile.Equals("Random", StringComparison.OrdinalIgnoreCase) ? "" : profile,
-                TestKeys = ini.GetValue("Debug", "TestKeys", true),
+                CarChoice = ini.GetValue("Rivals", "CarChoice", CarChoice.Match),
+                GameCars = ini.GetValue("Cars", "GameCars", true),
+                AddOnCars = ini.GetValue("Cars", "AddOnCars", true),
+                AddOnShare = Share(ini, "Cars", "AddOnShare", 50f),
+                Models = Names(ini, "Models"),
+                Exclude = Names(ini, "Exclude"),
+                TestKeys = ini.GetValue("Debug", "TestKeys", false),
+                Overlay = ini.GetValue("Debug", "Overlay", false),
+                Lines = ini.GetValue("Debug", "Lines", false),
+                Blips = ini.GetValue("Debug", "Blips", false),
+                Log = ini.GetValue("Debug", "Log", false),
             };
         }
 
         /// <summary>Speed factor at a rain level, 0 to 1.</summary>
         public float InRain(float rain) => 1f - RainSlowdown * Clamp(rain, 0f, 1f);
+
+        /// <summary>A percentage as a share.</summary>
+        static float Share(IniFile ini, string section, string name, float percent) => Clamp(ini.GetValue(section, name, percent), 0f, 100f) / 100f;
+
+        static string[] Names(IniFile ini, string name) =>
+            ini.GetValue("Cars", name, "").Split(',').Select(n => n.Trim()).Where(n => n.Length > 0).ToArray();
 
         static float Clamp(float value, float low, float high) => float.IsNaN(value) ? low : Math.Max(low, Math.Min(high, value));
     }

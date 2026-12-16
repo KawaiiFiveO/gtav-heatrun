@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Windows.Forms;
 using Xunit;
 
 namespace RivalCars.Tests
@@ -71,7 +72,23 @@ namespace RivalCars.Tests
                 Assert.Equal(empty.CarChoice, read.CarChoice);
                 Assert.Equal("", read.Profile);
                 Assert.Equal(empty.Profile, read.Profile);
-                Assert.Equal(empty.TestKeys, read.TestKeys);
+                foreach (Config c in new[] { empty, read })
+                {
+                    Assert.True(c.On && c.GameCars && c.AddOnCars);
+                    Assert.Equal(Keys.None, c.Power);
+                    Assert.Equal(3, c.MaxRivals);
+                    Assert.Equal(300f, c.Interval);
+                    Assert.Equal(0.25f, c.OncomingChance);
+                    Assert.Equal(0.15f, c.GroupChance, 4);
+                    Assert.Equal(500f, c.Range);
+                    Assert.Equal(0.5f, c.AddOnShare);
+                    Assert.Empty(c.Models);
+                    Assert.Empty(c.Exclude);
+                }
+                foreach (Config c in new[] { empty, read })
+                {
+                    Assert.False(c.TestKeys || c.Overlay || c.Lines || c.Blips || c.Log);
+                }
             }
         }
 
@@ -90,6 +107,15 @@ namespace RivalCars.Tests
                     c = Config.Load(dir.File("b.ini", "[Rivals]\nSpeed = 900\nRainSlowdown = -5\n"));
                     Assert.Equal(1.6f, c.Speed, 4);
                     Assert.Equal(0f, c.RainSlowdown);
+                    c = Config.Load(dir.File("c.ini", "[Rivals]\nPower = Ctrl+F7\nMaxRivals = 40\nInterval = 0\nGroupChance = 120\nRange = 20\n"
+                        + "[Cars]\nModels = por959, f4090 ,\nExclude = adder\n"));
+                    Assert.Equal(Keys.Control | Keys.F7, c.Power);
+                    Assert.Equal(6, c.MaxRivals);
+                    Assert.Equal(10f, c.Interval);
+                    Assert.Equal(1f, c.GroupChance);
+                    Assert.Equal(500f, c.Range);
+                    Assert.Equal(new[] { "por959", "f4090" }, c.Models);
+                    Assert.Equal(new[] { "adder" }, c.Exclude);
                 }
             });
         }
@@ -145,36 +171,122 @@ namespace RivalCars.Tests
 
     public class CarPoolTests
     {
-        static CarPool Pool(params (int Hash, float Top, bool AddOn)[] cars)
+        static readonly Config Match = new Config { CarChoice = CarChoice.Match, GameCars = true, AddOnCars = true, AddOnShare = 0.5f };
+        static readonly Config Random = new Config { CarChoice = CarChoice.Random, GameCars = true, AddOnCars = true, AddOnShare = 0.5f };
+
+        static CarPool Pool(params PoolCar[] cars)
         {
             var pool = new CarPool();
-            pool.Cars.AddRange(cars.Select(c => new PoolCar { Hash = c.Hash, Top = c.Top, AddOn = c.AddOn }));
+            pool.Cars.AddRange(cars);
             return pool;
+        }
+
+        static PoolCar Car(int hash, float top, bool addOn = false) => new PoolCar { Hash = hash, Top = top, AddOn = addOn };
+
+        /// <summary>Every car picked in 500 tries, in order.</summary>
+        static int[] Picked(CarPool pool, Config config, int playerHash = 0, float playerTop = 0f)
+        {
+            var random = new Random(4);
+            return Enumerable.Range(0, 500).Select(_ => pool.Pick(random, config, playerHash, playerTop)?.Hash ?? 0).Distinct().OrderBy(h => h).ToArray();
         }
 
         [Fact]
         public void MatchesCarsCloseInTopSpeedAndNotThePlayersModel()
         {
-            CarPool pool = Pool((1, 325f, true), (2, 329f, true), (3, 305f, true), (4, 319f, true), (5, 205f, false), (6, 210f, false), (7, 215f, false));
-            Assert.Equal(new[] { 2, 3, 4 }, pool.Matching(1, 325f).Select(c => c.Hash).OrderBy(h => h));
-            Assert.Equal(new[] { 5, 6, 7 }, pool.Matching(99, 212f).Select(c => c.Hash).OrderBy(h => h));
+            CarPool pool = Pool(Car(1, 325f, true), Car(2, 329f, true), Car(3, 305f, true), Car(4, 319f, true), Car(5, 205f), Car(6, 210f), Car(7, 215f));
+            Assert.Equal(new[] { 2, 3, 4 }, Picked(pool, Match, 1, 325f));
+            Assert.Equal(new[] { 5, 6, 7 }, Picked(pool, Match, 99, 212f));
         }
 
         [Fact]
         public void TakesTheClosestWhenNoneMatch()
         {
-            CarPool pool = Pool((1, 200f, false), (2, 210f, false), (3, 220f, false), (4, 230f, false));
-            Assert.Equal(new[] { 2, 3, 4 }, pool.Matching(99, 400f).Select(c => c.Hash).OrderBy(h => h));
+            CarPool pool = Pool(Car(1, 200f), Car(2, 210f), Car(3, 220f), Car(4, 230f));
+            Assert.Equal(new[] { 2, 3, 4 }, Picked(pool, Match, 99, 400f));
         }
 
         [Fact]
-        public void RandomChoiceGivesAddOnsHalfTheTime()
+        public void RandomChoiceGivesAddOnsTheirShare()
         {
-            CarPool pool = Pool((1, 300f, true), (2, 200f, false), (3, 200f, false), (4, 200f, false));
+            CarPool pool = Pool(Car(1, 300f, true), Car(2, 200f), Car(3, 200f), Car(4, 200f));
             var random = new Random(4);
-            int addOns = Enumerable.Range(0, 2000).Count(_ => pool.Pick(random, false, 0, 0f).AddOn);
+            int addOns = Enumerable.Range(0, 2000).Count(_ => pool.Pick(random, Random, 0, 0f).AddOn);
             Assert.InRange(addOns, 900, 1100);
-            Assert.Null(Pool().Pick(random, true, 0, 300f));
+            Assert.Null(Pool().Pick(random, Match, 0, 300f));
+        }
+
+        [Fact]
+        public void UsesTheCarsTheSettingsAllow()
+        {
+            PoolCar truck = Car(5, 120f), excluded = Car(6, 200f), left = Car(7, 120f);
+            truck.Listed = truck.OnlyListed = left.OnlyListed = excluded.Excluded = true;
+            CarPool pool = Pool(Car(1, 300f, true), Car(2, 200f), truck, excluded, left);
+            Assert.Equal(new[] { 1, 2, 5 }, Picked(pool, Random));
+            Assert.Equal(new[] { 2, 5 }, Picked(pool, new Config { CarChoice = CarChoice.Random, GameCars = true, AddOnShare = 0.5f }));
+            Assert.Equal(new[] { 5 }, Picked(pool, new Config { CarChoice = CarChoice.Match, AddOnShare = 0.5f }, 99, 300f));
+        }
+    }
+
+    public class SpawnPlanTests
+    {
+        [Fact]
+        public void IsDueByHighwayTimeAlone()
+        {
+            var plan = new SpawnPlan(new Random(1));
+            for (int i = 0; i < 10000; i++)
+            {
+                Assert.False(plan.Due(1f, false, 300f));
+            }
+            var waits = new List<float>();
+            for (int n = 0; n < 400; n++)
+            {
+                float wait = 0f;
+                while (!plan.Due(1f, true, 300f))
+                {
+                    wait += 1f;
+                }
+                waits.Add(wait);
+                plan.Done();
+            }
+            Assert.InRange(waits.Average(), 280f, 320f);
+            Assert.InRange(waits.Min(), 115f, 160f);
+            Assert.InRange(waits.Max(), 440f, 485f);
+        }
+
+        [Fact]
+        public void TriesAgainSoonAfterAFailure()
+        {
+            var plan = new SpawnPlan(new Random(1));
+            Assert.True(plan.Due(1000f, true, 300f));
+            plan.Failed();
+            Assert.False(plan.Due(5f, true, 300f));
+            Assert.True(plan.Due(5f, true, 300f));
+        }
+
+        [Fact]
+        public void TakesAShorterIntervalAtOnce()
+        {
+            var plan = new SpawnPlan(new Random(1));
+            Assert.False(plan.Due(1f, true, 3000f));
+            Assert.True(plan.Due(20f, true, 10f));
+        }
+
+        [Fact]
+        public void OvertakesOnlyASlowerPlayer()
+        {
+            var plan = new SpawnPlan(new Random(1));
+            Assert.Equal(SpawnKind.Overtaking, plan.Kind(0f, 120f, 280f));
+            Assert.Equal(SpawnKind.Ahead, plan.Kind(0f, 270f, 280f));
+            Assert.Equal(SpawnKind.Oncoming, plan.Kind(1f, 120f, 280f));
+        }
+
+        [Fact]
+        public void GroupsAreTwoOrThreeWithinTheRoomLeft()
+        {
+            var plan = new SpawnPlan(new Random(1));
+            Assert.Equal(new[] { 2, 3 }, Enumerable.Range(0, 200).Select(_ => plan.Count(1f, 6)).Distinct().OrderBy(c => c));
+            Assert.All(Enumerable.Range(0, 200).Select(_ => plan.Count(1f, 1)), c => Assert.Equal(1, c));
+            Assert.All(Enumerable.Range(0, 200).Select(_ => plan.Count(0f, 6)), c => Assert.Equal(1, c));
         }
     }
 }

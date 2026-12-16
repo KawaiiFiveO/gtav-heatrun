@@ -38,6 +38,8 @@
     <!-- Shared with the main mod, as source: neither DLL needs the other. -->
     <Compile Include="../RadarDetector/GameApi.cs" Link="GameApi.cs" />
     <Compile Include="../RadarDetector/IniFile.cs" Link="IniFile.cs" />
+    <Compile Include="../RadarDetector/IniEdit.cs" Link="IniEdit.cs" />
+    <Compile Include="../RadarDetector/KeyName.cs" Link="KeyName.cs" />
   </ItemGroup>
 
   <!-- dotnet build -t:Deploy : copies the DLL into scripts/, and the recorded roads into scripts/RivalCars/. The INI is
