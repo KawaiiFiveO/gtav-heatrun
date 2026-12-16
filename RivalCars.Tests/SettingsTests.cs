@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
+using GTA.Math;
 using Xunit;
 
 namespace RivalCars.Tests
@@ -77,10 +78,12 @@ namespace RivalCars.Tests
                     Assert.True(c.On && c.Blips && c.GameCars && c.AddOnCars);
                     Assert.Equal(Keys.None, c.Power);
                     Assert.Equal(3, c.MaxRivals);
-                    Assert.Equal(300f, c.Interval);
-                    Assert.Equal(0.25f, c.OncomingChance);
+                    Assert.Equal(180f, c.Interval);
+                    Assert.Equal(0.1f, c.OncomingChance, 4);
                     Assert.Equal(0.15f, c.GroupChance, 4);
                     Assert.Equal(0.75f, c.ChallengeChance);
+                    Assert.Equal(0.5f, c.DetectorChance);
+                    Assert.Equal(130f, c.SlowSpeed);
                     Assert.Equal(0.7f, c.AheadSpeed, 4);
                     Assert.Equal(500f, c.Range);
                     Assert.Equal(0.5f, c.AddOnShare);
@@ -109,13 +112,15 @@ namespace RivalCars.Tests
                     c = Config.Load(dir.File("b.ini", "[Rivals]\nSpeed = 900\nRainSlowdown = -5\n"));
                     Assert.Equal(1.6f, c.Speed, 4);
                     Assert.Equal(0f, c.RainSlowdown);
-                    c = Config.Load(dir.File("c.ini", "[Rivals]\nPower = Ctrl+F7\nMaxRivals = 40\nInterval = 0\nGroupChance = 120\nAheadSpeed = 120\nRange = 20\n"
+                    c = Config.Load(dir.File("c.ini", "[Rivals]\nPower = Ctrl+F7\nMaxRivals = 40\nInterval = 0\nGroupChance = 120\nAheadSpeed = 120\nDetectorChance = 150\nSlowSpeed = 5\nRange = 20\n"
                         + "[Cars]\nModels = por959, f4090 ,\nExclude = adder\n"));
                     Assert.Equal(Keys.Control | Keys.F7, c.Power);
                     Assert.Equal(6, c.MaxRivals);
                     Assert.Equal(10f, c.Interval);
                     Assert.Equal(1f, c.GroupChance);
                     Assert.Equal(0.95f, c.AheadSpeed, 4);
+                    Assert.Equal(1f, c.DetectorChance);
+                    Assert.Equal(60f, c.SlowSpeed);
                     Assert.Equal(500f, c.Range);
                     Assert.Equal(new[] { "por959", "f4090" }, c.Models);
                     Assert.Equal(new[] { "adder" }, c.Exclude);
@@ -273,6 +278,101 @@ namespace RivalCars.Tests
             float before = start.Cap;
             start.Update(0.1f, 400f, 20f);
             Assert.InRange(before - start.Cap, 0.4f, 0.6f);
+        }
+    }
+
+    public class RadarBrakeTests
+    {
+        const float Dt = 1f / 60f, Slow = 130f / 3.6f, Speed = 250f / 3.6f;
+        static readonly int[] Ka = { RadarBrake.Ka, 4 };
+
+        /// <summary>Time until it starts or stops braking, s.</summary>
+        static float Until(RadarBrake brake, int[] alert, float speed = Speed)
+        {
+            float time = 0f;
+            while (!brake.Update(Dt, alert, speed, Slow))
+            {
+                time += Dt;
+                Assert.True(time < 60f);
+            }
+            return time;
+        }
+
+        [Fact]
+        public void BrakesAfterAMomentAndSpeedsUpAfterTheAlert()
+        {
+            var times = Enumerable.Range(0, 100).Select(seed => Until(new RadarBrake(new Random(seed)), Ka)).ToList();
+            Assert.InRange(times.Min(), 0.45f, 0.7f);
+            Assert.InRange(times.Max(), 1.3f, 1.55f);
+            var brake = new RadarBrake(new Random(1));
+            Until(brake, Ka);
+            Assert.Equal(Slow, brake.Cap);
+            Assert.InRange(Until(brake, null), 2.9f, 3.1f);
+            Assert.False(brake.Braking);
+            Assert.Equal(float.MaxValue, brake.Cap);
+            Assert.InRange(Until(brake, Ka), 0.45f, 1.55f);
+        }
+
+        [Fact]
+        public void KeepsSlowWhileAWeakAlertLasts()
+        {
+            var brake = new RadarBrake(new Random(1));
+            int[] weak = { RadarBrake.Ka, 2 };
+            Until(brake, weak);
+            for (float t = 0f; t < 20f; t += Dt)
+            {
+                Assert.False(brake.Update(Dt, weak, Slow, Slow), $"speeds up after {t:0.0} s");
+            }
+        }
+
+        [Fact]
+        public void BrakesForAShortBurst()
+        {
+            var brake = new RadarBrake(new Random(1));
+            brake.Update(Dt, Ka, Speed, Slow);
+            Assert.InRange(Until(brake, null), 0.4f, 1.55f);
+            Assert.True(brake.Braking);
+        }
+
+        [Theory]
+        [InlineData(RadarBrake.K, 1, 120f, true)]
+        [InlineData(RadarBrake.Laser, 1, 120f, true)]
+        [InlineData(RadarBrake.Ka, 2, 180f, false)]
+        [InlineData(RadarBrake.Ka, 3, 180f, true)]
+        [InlineData(RadarBrake.Ka, 2, 280f, true)]
+        [InlineData(RadarBrake.Ka, 1, 280f, false)]
+        public void WeakKaCountsOnlyAtHighSpeed(int band, int segments, float kmh, bool counts) =>
+            Assert.Equal(counts, RadarBrake.Counts(band, segments, kmh / 3.6f));
+
+        /// <summary>Speed trap: the detector's range, and the range it clocks at, m.</summary>
+        [Theory]
+        [InlineData(200f)]
+        [InlineData(260f)]
+        [InlineData(300f)]
+        public void SlowsBeforeASpeedTrapClocksIt(float kmh)
+        {
+            const float Detected = 1500f, Clocked = 400f, ClockSpeed = 150f / 3.6f;
+            var nodes = Enumerable.Range(0, 120).Select(i => new RoadNode(new Vector3(0f, i * 30f, 0f), new Vector3(0f, 1f, 0f), RoadNode.HighwayFlag).With(Lanes.OneWay(3))).ToList();
+            for (int seed = 0; seed < 5; seed++)
+            {
+                var brake = new RadarBrake(new Random(seed));
+                var driver = new RoadDriver(1f, 2.4f, new CarLimits { Top = kmh / 3.6f }, new Style { Pace = 1f, CarHits = 0f, WallHits = 0f }, new HumanRoads(), 1);
+                Vector3 position = new Vector3(0f, 60f, 0f), velocity = new Vector3(0f, kmh / 3.6f, 0f), forward = new Vector3(0f, 1f, 0f);
+                float trap = position.Y + Detected + 100f;
+                for (int frame = 0; trap - position.Y > Clocked; frame++)
+                {
+                    float distance = trap - position.Y, margin = 20f * (float)Math.Log10(Detected / distance);
+                    brake.Update(Dt, margin >= 0f ? new[] { RadarBrake.Ka, 1 + (int)(margin / 3f) } : null, velocity.Y, Slow);
+                    driver.Cap = brake.Cap;
+                    if (frame % 6 == 0)
+                    {
+                        driver.Plan(frame * Dt, nodes.GetRange(Math.Max(0, (int)(position.Y / 30f) - 2), 30), position, velocity, new List<Obstacle>(), (p, d, l, s) => new Room(-10f, 10f));
+                    }
+                    velocity = driver.Step(frame * Dt, Dt, position, velocity, forward, false).Velocity;
+                    position += velocity * Dt;
+                }
+                Assert.True(velocity.Length() < ClockSpeed, $"{velocity.Length() * 3.6f:0} km/h at {Clocked} m");
+            }
         }
     }
 

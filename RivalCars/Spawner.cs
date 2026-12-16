@@ -208,6 +208,9 @@ namespace RivalCars
                 return false;
             }
             Rival rival = fleet.Add(car, driver, style);
+            bool detector = fleet.Random.NextDouble() < fleet.Config.DetectorChance;
+            rival.Brake = detector ? new RadarBrake(fleet.Random) : null;
+            fleet.Radar.Add(car.Handle, detector);
             float speed = Cruise(choice) / ToKmh;
             if (kind == SpawnKind.Ahead)
             {
@@ -221,7 +224,7 @@ namespace RivalCars
                 rival.Challenger = new Challenger(rival, fleet.Random, log);
             }
             log(I($"rival {rival.Id}: {choice.Name}, top speed {choice.Top:0} km/h, {style}, {kind}, {car.Position.DistanceTo(at.Position):0} m away, ")
-                + I($"player {at.Speed * ToKmh:0} km/h, on screen {car.IsOnScreen}, collision loaded {Fleet.CollisionLoaded(car)}{(rival.Challenger != null ? ", challenger" : "")}"));
+                + I($"player {at.Speed * ToKmh:0} km/h, on screen {car.IsOnScreen}, collision loaded {Fleet.CollisionLoaded(car)}{(rival.Challenger != null ? ", challenger" : "")}{(detector ? ", detector" : "")}"));
             return true;
         }
 

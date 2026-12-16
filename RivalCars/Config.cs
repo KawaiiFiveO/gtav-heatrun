@@ -22,6 +22,10 @@ namespace RivalCars
         public float OncomingChance, GroupChance, ChallengeChance;
         /// <summary>Speed of a rival that spawned ahead, until the player has caught up, as a share of theirs.</summary>
         public float AheadSpeed;
+        /// <summary>Share of rivals with a radar detector, 0 to 1.</summary>
+        public float DetectorChance;
+        /// <summary>Speed of a rival braking for radar, km/h.</summary>
+        public float SlowSpeed;
         /// <summary>A rival this far from the player is removed, m.</summary>
         public float Range;
 
@@ -54,11 +58,13 @@ namespace RivalCars
                 On = ini.GetValue("Rivals", "On", true),
                 Power = KeyName.TryParse(ini.GetValue("Rivals", "Power", ""), out Keys power) ? power : Keys.None,
                 MaxRivals = Math.Max(1, Math.Min(6, ini.GetValue("Rivals", "MaxRivals", 3))),
-                Interval = Clamp(ini.GetValue("Rivals", "Interval", 300f), 10f, 3600f),
-                OncomingChance = Share(ini, "Rivals", "OncomingChance", 25f),
+                Interval = Clamp(ini.GetValue("Rivals", "Interval", 180f), 10f, 3600f),
+                OncomingChance = Share(ini, "Rivals", "OncomingChance", 10f),
                 GroupChance = Share(ini, "Rivals", "GroupChance", 15f),
                 ChallengeChance = Share(ini, "Rivals", "ChallengeChance", 75f),
                 AheadSpeed = Clamp(ini.GetValue("Rivals", "AheadSpeed", 70f), 40f, 95f) / 100f,
+                DetectorChance = Share(ini, "Rivals", "DetectorChance", 50f),
+                SlowSpeed = Clamp(ini.GetValue("Rivals", "SlowSpeed", 130f), 60f, 250f),
                 Range = Clamp(ini.GetValue("Rivals", "Range", 500f), 500f, 1500f),
                 Blips = ini.GetValue("Rivals", "Blips", true),
                 Speed = Clamp(ini.GetValue("Rivals", "Speed", 100f), 40f, 160f) / 100f,

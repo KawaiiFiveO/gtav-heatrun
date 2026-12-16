@@ -82,6 +82,7 @@ namespace RivalCars
             meter.Stop("script stop");
             chase.EndChase("script stop", true);
             RemoveAll("script stop");
+            fleet.Radar.Clear();
             log.Event("stop");
             log.Dispose();
         }

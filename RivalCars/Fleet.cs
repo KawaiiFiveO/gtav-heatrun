@@ -43,6 +43,7 @@ namespace RivalCars
         /// <summary>Installed add-on cars in rivals' classes, slowest estimate first.</summary>
         public List<Model> AddOns { get; } = new List<Model>();
         public Random Random { get; } = new Random();
+        public RadarLink Radar { get; } = new RadarLink();
 
         /// <summary>The fast profile, for the long runs and the police.</summary>
         public Style Fast => Styles.FirstOrDefault(s => s.Name.Equals("fast", StringComparison.OrdinalIgnoreCase)) ?? Styles[0];
@@ -68,6 +69,7 @@ namespace RivalCars
         {
             if (delete)
             {
+                Radar.Forget(rival.Car.Handle);
                 rival.Delete();
             }
             else
@@ -80,9 +82,11 @@ namespace RivalCars
         public void Update(int now, float dt)
         {
             float weather = Config.InRain(Function.Call<float>(Hash.GET_RAIN_LEVEL));
+            Radar.Prune(now);
             foreach (Rival rival in Rivals)
             {
                 rival.Weather = weather;
+                rival.SlowSpeed = Config.SlowSpeed;
                 rival.Challenger?.Update(now, dt);
                 rival.Update(now, dt);
             }

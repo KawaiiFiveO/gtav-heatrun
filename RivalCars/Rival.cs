@@ -65,6 +65,8 @@ namespace RivalCars
         public Challenger Challenger;
         /// <summary>Null when it didn't spawn ahead of the player, or once they've caught up.</summary>
         public HeadStart HeadStart;
+        /// <summary>Null when it has no radar detector.</summary>
+        public RadarBrake Brake;
         public float Time, Distance, HighwayTime, AtSpeedTime, MaxSpeed, LimitKmh;
         /// <summary>Target speed now, km/h.</summary>
         public float Target;
@@ -73,6 +75,8 @@ namespace RivalCars
         public int Resets, Crashes, Holds;
         /// <summary>The game stopped the car with no contact, and hasn't let it go yet.</summary>
         public bool Held => heldSince >= 0;
+        /// <summary>Speed it brakes to for radar, km/h, set from outside.</summary>
+        public float SlowSpeed;
         /// <summary>Speed factor for the weather, set from outside.</summary>
         public float Weather = 1f;
         /// <summary>The body's angle to the road, deg.</summary>
@@ -107,7 +111,7 @@ namespace RivalCars
 
         public float Kmh => Car.Speed * ToKmh;
         /// <summary>Highest speed set from outside, m/s.</summary>
-        float Cap => Math.Min(Math.Min(SlowTo > 0f ? SlowTo / ToKmh : float.MaxValue, ChallengeCap), HeadStart?.Cap ?? float.MaxValue);
+        float Cap => Math.Min(Math.Min(SlowTo > 0f ? SlowTo / ToKmh : float.MaxValue, ChallengeCap), Math.Min(HeadStart?.Cap ?? float.MaxValue, Brake?.Cap ?? float.MaxValue));
         /// <summary>Speed with the road clear, m/s.</summary>
         public float Cruise => Limits.Top * Weather * Setup.Pace;
 
@@ -153,6 +157,7 @@ namespace RivalCars
             Vector3 position = Car.Position;
             NodesLoaded = GameApi.RequestNodes(position, NodeArea);
             CatchUp(position, dt);
+            Listen(dt);
             Measure(now, dt);
             if (now >= nextDrive)
             {
@@ -175,6 +180,17 @@ namespace RivalCars
             {
                 HeadStart = null;
                 log(string.Format(CultureInfo.InvariantCulture, "speeds up: {0:0} m from the player, player {1:0} km/h, rival {2:0} km/h", distance, player.Speed * ToKmh, Kmh));
+            }
+        }
+
+        /// <summary>Brakes for what its detector picks up.</summary>
+        void Listen(float dt)
+        {
+            int[] alert = Brake == null ? null : RadarLink.AlertFor(Car.Handle);
+            if (Brake != null && Brake.Update(dt, alert, Car.Speed, SlowSpeed / ToKmh))
+            {
+                string heard = alert == null ? "quiet" : string.Format(CultureInfo.InvariantCulture, "{0} {1}", new[] { "K", "Ka", "Laser" }[alert[0]], alert[1]);
+                log(string.Format(CultureInfo.InvariantCulture, "detector {0}: {1} at {2:0} km/h", heard, Brake.Braking ? "brakes" : "speeds up", Kmh));
             }
         }
 
