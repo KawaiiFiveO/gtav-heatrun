@@ -20,6 +20,8 @@ namespace RadarDetector
         /// <summary>Realistic mode mutes beeps this long into a wanted level, s.</summary>
         const float WantedMuteDelay = 2f;
         const int PruneMs = 30000, LogMs = 200, RoadMs = 1000, HighwayFlag = 64;
+        /// <summary>Continuous driving: hitting someone on foot within this, ms, is another crime.</summary>
+        const int HitPedMs = 1000;
         /// <summary>Unmark removes the nearest spot within this, m.</summary>
         const float UnmarkRange = 30f;
         /// <summary>Debug: blips of spots marked since load.</summary>
@@ -33,13 +35,18 @@ namespace RadarDetector
         readonly Traps traps;
         readonly MovingRadar moving = new MovingRadar();
         readonly Clocker clocker = new Clocker();
+        readonly Pursuits pursuits;
+        readonly RivalAlerts rivalAlerts = new RivalAlerts();
+        readonly ContinuousDriving continuous = new ContinuousDriving();
+        /// <summary>Highest wanted level before the mod held it at 1.</summary>
+        int maxWanted;
         readonly string spotsPath, iniPath;
         bool powered;
         int lastId, nextRoad;
         bool onHighway;
         readonly AlertBeeper beeper = new AlertBeeper();
         /// <summary>Cars entered, by handle, as they were then, for the car's life; the game reuses handles.</summary>
-        readonly Dictionary<int, (int Model, bool Own, string Plate)> entered = new Dictionary<int, (int, bool, string)>();
+        readonly Dictionary<int, (int Model, bool Own, string Plate, bool? Rival)> entered = new Dictionary<int, (int, bool, string, bool?)>();
         readonly List<TextElement> overlay = new List<TextElement>();
         /// <summary>Speed traps and moving radar transmitting this frame.</summary>
         readonly HashSet<Source> transmitting = new HashSet<Source>();
@@ -76,6 +83,7 @@ namespace RadarDetector
             spotsPath = Path.Combine(dataDir, "spots.txt");
             sources = new Sources(NextId);
             traps = new Traps(SpotFile.Load(spotsPath), NextId);
+            pursuits = new Pursuits(LogEvent);
             Tick += OnTick;
             KeyDown += OnKeyDown;
             Aborted += OnAborted;
@@ -87,9 +95,8 @@ namespace RadarDetector
             {
                 GameApi.SetPoliceOnMinimap(true);
             }
-            traps.Clear("script stop");
+            Stop("script stop");
             marked.ForEach(m => m.Blip?.Delete());
-            moving.Release(config);
             audio.Dispose();
             debugLog?.Dispose();
             soundLog?.Dispose();
@@ -210,6 +217,19 @@ namespace RadarDetector
 
         int NextId() => ++lastId;
 
+        /// <summary>Ends speed traps, moving radar, chases, and alerts for rivals; a held wanted level is the game's again.</summary>
+        void Stop(string why)
+        {
+            traps.Clear(why);
+            moving.Release(config);
+            pursuits.Clear(why);
+            rivalAlerts.Clear();
+            if (continuous.End())
+            {
+                GameApi.MaxWantedLevel = maxWanted;
+            }
+        }
+
         /// <summary>
         /// Powers the mod on or off, with a notification, and saves it to the INI, which is read again on powering on; off,
         /// there are no speed traps, moving radar, or clocking.
@@ -219,8 +239,7 @@ namespace RadarDetector
             powered = !powered;
             if (!powered)
             {
-                traps.Clear("power off");
-                moving.Release(config);
+                Stop("power off");
                 transmitting.Clear();
                 clocker.Readout.Clear();
             }
@@ -300,11 +319,66 @@ namespace RadarDetector
             transmitting.Clear();
             transmitting.UnionWith(traps.Transmitting(now, config));
             transmitting.UnionWith(moving.Transmitting());
-            if (car != null)
+            (Source Unit, Vehicle Car, float Speed)? other = null;
+            if (car != null && clocker.Update(now, dt, car, wanted > 0, config.Mode == DetectorMode.Arcade, traps.Units().Concat(moving.Transmitting()),
+                transmitting, traps.CopOf, pursuits.IsChased, config, out other))
             {
-                clocker.Update(now, dt, car, wanted > 0, config.Mode == DetectorMode.Arcade, traps.Units().Concat(moving.Transmitting()),
-                    transmitting, traps.CopOf, config);
+                continuous.Clocked();
+                LogEvent("clocked the player");
             }
+            if (other is (Source unit, Vehicle speeder, float speed))
+            {
+                Vehicle police = unit.Vehicle;
+                Ped cop = traps.HandOver(unit);
+                if (unit == moving.Unit)
+                {
+                    moving.HandOver(config);
+                }
+                transmitting.Remove(unit);
+                pursuits.Start(police, cop, speeder, speed);
+            }
+            pursuits.Update(dt, ped.Position, wanted > 0);
+            rivalAlerts.Update(now, car, transmitting, config);
+            KeepDriving(dt, ped, car, wanted);
+        }
+
+        /// <summary>Continuous driving: a wanted level of 1 from being clocked stays at 1, then is dropped.</summary>
+        void KeepDriving(float dt, Ped ped, Vehicle car, int wanted)
+        {
+            bool atWheel = car != null && car.Driver == ped;
+            bool otherCrime = !atWheel || GameApi.ShootsOrHitsPed(ped, HitPedMs);
+            switch (continuous.Update(dt, wanted, atWheel ? car.Speed : 0f, otherCrime, config.DropWantedAfter, config.DropWantedSpeed / 3.6f))
+            {
+                case WantedAction.Hold:
+                    maxWanted = GameApi.MaxWantedLevel;
+                    GameApi.MaxWantedLevel = 1;
+                    LogEvent("wanted level held at 1");
+                    break;
+                case WantedAction.Release:
+                    GameApi.MaxWantedLevel = maxWanted;
+                    LogEvent(string.Format(CultureInfo.InvariantCulture, "wanted level released at {0}", wanted));
+                    break;
+                case WantedAction.Drop:
+                    GameApi.MaxWantedLevel = maxWanted;
+                    GameApi.ClearWantedLevel();
+                    LogEvent("wanted level dropped");
+                    break;
+            }
+        }
+
+        /// <summary>Debug: clocking, chases, and continuous driving, in events_debug.csv.</summary>
+        void LogEvent(string what)
+        {
+            if (!config.DebugLog)
+            {
+                return;
+            }
+            string path = Path.Combine(Path.GetDirectoryName(logPath), "events_debug.csv");
+            if (!File.Exists(path))
+            {
+                File.WriteAllText(path, "time,event\n");
+            }
+            File.AppendAllText(path, string.Format(CultureInfo.InvariantCulture, "{0:0.00},\"{1}\"\n", Game.GameTime / 1000.0, what));
         }
 
         /// <summary>Debug: adds a spot where the car is, as the police car would park, to the spot file, with a blip.</summary>
@@ -475,17 +549,17 @@ namespace RadarDetector
             soundLog.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0:0.000},{1},{2},{3},{4:0.00}", Game.GameTime / 1000.0, clip, source, priority, volume));
         }
 
-        /// <summary>Own cars always; others by their class's chance.</summary>
+        /// <summary>Own cars always; a rival's if the rival had one; others by their class's chance.</summary>
         bool HasDetector(Vehicle car)
         {
             int model = car.Model.Hash;
-            if (!entered.TryGetValue(car.Handle, out (int Model, bool Own, string Plate) known) || known.Model != model)
+            if (!entered.TryGetValue(car.Handle, out (int Model, bool Own, string Plate, bool? Rival) known) || known.Model != model)
             {
-                known = (model, GameApi.IsPersonalVehicle(car), GameApi.Plate(car));
+                known = (model, GameApi.IsPersonalVehicle(car), GameApi.Plate(car), RivalAlerts.DetectorIn(car));
                 entered[car.Handle] = known;
             }
             return config.DebugAlwaysDetector || (config.OwnCars && known.Own)
-                || DetectorChoice.Has(model, known.Plate, config.ChanceFor(GameApi.VehicleClass(car)));
+                || (known.Rival ?? DetectorChoice.Has(model, known.Plate, config.ChanceFor(GameApi.VehicleClass(car))));
         }
 
         /// <summary>Drops cars that no longer exist.</summary>

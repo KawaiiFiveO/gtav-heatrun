@@ -25,7 +25,7 @@ namespace RadarDetector
         public Vehicle Vehicle;
         public Sight Sight;
         public readonly MarginFilter Filter = new MarginFilter();
-        /// <summary>Clocked the player; a unit clocks once.</summary>
+        /// <summary>Clocked the player or another vehicle; a unit clocks once.</summary>
         public bool Clocked;
         // From the last update; Angle is off the car's nose, deg.
         public float Distance, Angle, FrontDb = float.NegativeInfinity, RearDb = float.NegativeInfinity;
@@ -144,16 +144,10 @@ namespace RadarDetector
         void LaserTrap(int now, Source s, Vehicle car, Vector3 antenna, Vector3 forward, float backscatterRange)
         {
             s.Filter.Reset();
-            Vehicle target = s.LaserTarget;
-            if (s.LaserOn && target != null && target.Exists())
+            if (LaserArrow(s, car, antenna, forward, s.Angle, backscatterRange) is Arrow arrow)
             {
-                Arrow arrow = Signal.LaserArrowFor(s.Angle, s.Arrow);
-                Vector3 at = target.Position + target.UpVector * DetectorHeight;
-                if (target == car || (Signal.Backscatter(at - antenna, forward, backscatterRange, out arrow) && GameApi.MapClear(antenna, at)))
-                {
-                    s.Arrow = arrow;
-                    s.LaserUntil = now + LaserHoldMs;
-                }
+                s.Arrow = arrow;
+                s.LaserUntil = now + LaserHoldMs;
             }
             if (now >= s.LaserUntil || s.Arrow == null)
             {
@@ -163,6 +157,25 @@ namespace RadarDetector
             s.RearDb = s.Arrow == Arrow.Rear ? LaserDb : float.NegativeInfinity;
             InRange.Add(s);
             Bogeys.Add(new Bogey(s.Band, s.FrontDb, s.RearDb, s.Arrow.Value, s.Id));
+        }
+
+        /// <summary>
+        /// Where a laser trap's beam is picked up from now, on the car itself or by backscatter; null when it isn't. angle
+        /// is the trap's off the car's nose, deg.
+        /// </summary>
+        public static Arrow? LaserArrow(Source s, Vehicle car, Vector3 antenna, Vector3 forward, float angle, float backscatterRange)
+        {
+            Vehicle target = s.LaserTarget;
+            if (!s.LaserOn || target == null || !target.Exists())
+            {
+                return null;
+            }
+            if (target == car)
+            {
+                return Signal.LaserArrowFor(angle, s.Arrow);
+            }
+            Vector3 at = target.Position + target.UpVector * DetectorHeight;
+            return Signal.Backscatter(at - antenna, forward, backscatterRange, out Arrow arrow) && GameApi.MapClear(antenna, at) ? arrow : (Arrow?)null;
         }
 
         void ScanPolice(int now, bool allBogeys, Config config)

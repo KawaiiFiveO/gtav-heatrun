@@ -123,6 +123,13 @@ namespace RadarDetector
             cooldown = config.MovingCooldown;
         }
 
+        /// <summary>The unit leaves to chase another vehicle; the cooldown starts.</summary>
+        public void HandOver(Config config)
+        {
+            Unit = null;
+            cooldown = config.MovingCooldown;
+        }
+
         public IEnumerable<Source> Transmitting() => Unit == null ? Enumerable.Empty<Source>() : new[] { Unit };
     }
 }

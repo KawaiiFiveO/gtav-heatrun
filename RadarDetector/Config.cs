@@ -51,6 +51,10 @@ namespace RadarDetector
         public float TrapClockRange, MovingRange, MovingClockRange, MovingCooldown;
         /// <summary>Clocking speed by radar, and by eye within VisualRange, km/h.</summary>
         public float ClockSpeed, VisualSpeed, VisualRange;
+        /// <summary>Units clock other vehicles too, and chase them.</summary>
+        public bool ClockTraffic;
+        /// <summary>A wanted level of 1 from being clocked is dropped after this long, s, at this average speed, km/h; 0 s for off.</summary>
+        public float DropWantedAfter, DropWantedSpeed;
         public ReadoutMode Readout;
         public bool LiveSpeed;
         public SpeedUnit Unit;
@@ -102,6 +106,9 @@ namespace RadarDetector
                 ClockSpeed = Math.Max(0f, ini.GetValue("Radar", "ClockSpeed", 150f)),
                 VisualSpeed = Math.Max(0f, ini.GetValue("Radar", "VisualSpeed", 200f)),
                 VisualRange = Math.Max(0f, ini.GetValue("Radar", "VisualRange", 100f)),
+                ClockTraffic = ini.GetValue("Radar", "ClockTraffic", true),
+                DropWantedAfter = Clamp(ini.GetValue("Radar", "DropWantedAfter", 0f), 0f, 600f),
+                DropWantedSpeed = Clamp(ini.GetValue("Radar", "DropWantedSpeed", 200f), 50f, 400f),
                 Placement = Enum.TryParse(ini.GetValue("Traps", "Placement", "Shifts").Trim(), true, out Placement placement) ? placement : Placement.Shifts,
                 ShiftTraps = new[]
                 {

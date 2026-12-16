@@ -23,6 +23,22 @@ namespace RadarDetector
 
         public static int WantedLevel() => Function.Call<int>(Hash.GET_PLAYER_WANTED_LEVEL, Game.Player.Handle);
 
+        /// <summary>Highest wanted level the player can get, 0 to 5.</summary>
+        public static int MaxWantedLevel
+        {
+            get => Function.Call<int>(Hash.GET_MAX_WANTED_LEVEL);
+            set => Function.Call(Hash.SET_MAX_WANTED_LEVEL, value);
+        }
+
+        public static void ClearWantedLevel() => Function.Call(Hash.CLEAR_PLAYER_WANTED_LEVEL, Game.Player.Handle);
+
+        /// <summary>The player is shooting, or hit someone on foot with a car within the last withinMs.</summary>
+        public static bool ShootsOrHitsPed(Ped player, int withinMs)
+        {
+            int hit = Function.Call<int>(Hash.GET_TIME_SINCE_PLAYER_HIT_PED, Game.Player.Handle);
+            return Function.Call<bool>(Hash.IS_PED_SHOOTING, player.Handle) || (hit >= 0 && hit < withinMs);
+        }
+
         /// <summary>While wanted, police are searching: the stars flash grey.</summary>
         public static bool PoliceSearching() => Function.Call<bool>(Hash.ARE_PLAYER_STARS_GREYED_OUT, Game.Player.Handle);
 

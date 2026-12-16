@@ -45,7 +45,7 @@ namespace RadarDetector
             public bool Active, Desired, Adversarial, InstantOn, Receding, TwoAntennas, NoRoom;
             /// <summary>Removed from the spot file since load; its blip is hidden.</summary>
             public bool Unmarked;
-            /// <summary>Officer left: clocked the player, drove off, or the car is gone.</summary>
+            /// <summary>Officer left: clocked a car, drove off, or the car is gone.</summary>
             public bool Left;
             public Ped Cop;
             public Blip Blip;
@@ -101,6 +101,21 @@ namespace RadarDetector
         /// <summary>Active traps with their car parked, which can clock.</summary>
         public IEnumerable<Source> Units() =>
             traps.Where(t => t.Active && !t.Left && t.Source.Vehicle != null && t.Source.Vehicle.Exists()).Select(t => t.Source);
+
+        /// <summary>The officer leaves a trap to chase another vehicle, and the car isn't the trap's anymore. Returns the officer; null for no trap.</summary>
+        public Ped HandOver(Source source)
+        {
+            Trap t = traps.FirstOrDefault(trap => trap.Source == source);
+            if (t == null)
+            {
+                return null;
+            }
+            Ped cop = t.Cop;
+            Leave(t, -1f);
+            source.Vehicle = null;
+            t.Cop = null;
+            return cop;
+        }
 
         /// <summary>The officer at a trap.</summary>
         public Ped CopOf(Source source) => traps.FirstOrDefault(t => t.Source == source)?.Cop;
