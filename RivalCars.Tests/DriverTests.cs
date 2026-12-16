@@ -120,6 +120,140 @@ namespace RivalCars.Tests
         }
     }
 
+    public class ChallengeTests
+    {
+        readonly Xunit.Abstractions.ITestOutputHelper output;
+
+        public ChallengeTests(Xunit.Abstractions.ITestOutputHelper output)
+        {
+            this.output = output;
+        }
+
+        const float Dt = 1f / 60f, Kmh = 1f / 3.6f;
+
+        sealed class Meet
+        {
+            public Challenge Challenge;
+            public float Nearest = float.MaxValue, HoldStart = -1f, HoldTime, LeadLow = float.MaxValue, LeadHigh = float.MinValue, SideMost, Lead, RivalSpeed;
+        }
+
+        /// <summary>A rival from 140 m behind on a straight 3-lane road, with the driver itself; the player keeps to their lane.</summary>
+        static Meet Run(bool roomInFront, bool roomBehind, Func<float, float> playerKmh, float playerSide = 5f, float seconds = 45f, Func<float, bool> open = null, int seed = 1)
+        {
+            var nodes = Enumerable.Range(0, 600).Select(i => new RoadNode(new Vector3(0f, i * 30f, 0f), new Vector3(0f, 1f, 0f), RoadNode.HighwayFlag).With(Lanes.OneWay(3))).ToList();
+            var car = new CarLimits();
+            var style = new Style { CarHits = 0f, WallHits = 0f };
+            var driver = new RoadDriver(1f, 2.4f, car, style, new HumanRoads(), 1);
+            var result = new Meet { Challenge = new Challenge(new Random(seed)) };
+            float player = 240f, time = 0f;
+            Vector3 position = new Vector3(0f, 100f, 0f), velocity = new Vector3(0f, car.Top * style.Pace * 0.9f, 0f), forward = new Vector3(0f, 1f, 0f);
+            for (int frame = 0; time < seconds; frame++)
+            {
+                time = frame * Dt;
+                float playerSpeed = playerKmh(time) * Kmh;
+                player += playerSpeed * Dt;
+                float lead = position.Y - player, side = position.X - playerSide;
+                result.Challenge.Update(Dt, new Meeting
+                {
+                    Lead = lead,
+                    Side = side,
+                    PlayerSpeed = playerSpeed,
+                    Cruise = car.Top * style.Pace,
+                    Open = open?.Invoke(time) ?? true,
+                    RoomInFront = roomInFront,
+                    RoomBehind = roomBehind,
+                });
+                driver.Cap = result.Challenge.Cap;
+                driver.InLineWith = result.Challenge.LineUp ? new Vector3(playerSide, player, 0f) : (Vector3?)null;
+                if (frame % 6 == 0)
+                {
+                    int from = Math.Max(0, (int)(position.Y / 30f) - 2);
+                    var traffic = new List<Obstacle> { new Obstacle(1, new Vector3(playerSide, player, 0f), new Vector3(0f, playerSpeed, 0f), 1f, 2.4f, false) };
+                    driver.Plan(time, nodes.GetRange(from, 20), position, velocity, traffic, (p, d, l, s) => new Room(-10f, 10f));
+                }
+                Motion m = driver.Step(time, Dt, position, velocity, forward, false);
+                velocity = m.Velocity;
+                position += velocity * Dt;
+                forward = Flatland.Flat(velocity);
+                if (Math.Abs(side) < 2f)
+                {
+                    result.Nearest = Math.Min(result.Nearest, Math.Abs(lead));
+                }
+                if (result.Challenge.Stage == ChallengeStage.Holding)
+                {
+                    result.HoldStart = result.HoldStart < 0f ? time : result.HoldStart;
+                    result.HoldTime += Dt;
+                    result.LeadLow = Math.Min(result.LeadLow, lead);
+                    result.LeadHigh = Math.Max(result.LeadHigh, lead);
+                    result.SideMost = Math.Max(result.SideMost, Math.Abs(side));
+                }
+            }
+            result.Lead = position.Y - player;
+            result.RivalSpeed = velocity.Length() / Kmh;
+            return result;
+        }
+
+        [Theory]
+        [InlineData(true, 100f, 5f)]
+        [InlineData(true, 100f, -5f)]
+        [InlineData(true, 150f, 0f)]
+        [InlineData(false, 100f, 5f)]
+        [InlineData(false, 100f, -5f)]
+        [InlineData(false, 150f, 0f)]
+        public void MatchesThePlayerThenPullsAway(bool front, float kmh, float side)
+        {
+            Meet m = Run(front, !front, t => kmh, side);
+            string state = $"{m.Challenge.Result}, hold from {m.HoldStart:0.0} s for {m.HoldTime:0.0} s, lead {m.LeadLow:0} to {m.LeadHigh:0} m, side {m.SideMost:0.0} m, nearest {m.Nearest:0.0} m, then {m.Lead:0} m at {m.RivalSpeed:0} km/h";
+            output.WriteLine(state);
+            Assert.True(m.Challenge.Result == "not taken up", state);
+            Assert.True(m.HoldStart < 20f, state);
+            Assert.True(front ? m.LeadLow > 11f && m.LeadHigh < 29f : m.LeadLow > -22f && m.LeadHigh < -8f, state);
+            Assert.True(m.SideMost < 1.8f && m.Nearest > 7f, state);
+            Assert.True(m.Lead > 150f && m.RivalSpeed > kmh + 40f, state);
+        }
+
+        [Fact]
+        public void PullsAwayAtOnceWhenThePlayerSpeedsUp()
+        {
+            float start = Run(true, false, t => 100f).HoldStart + 0.5f;
+            Meet m = Run(true, false, t => t < start ? 100f : Math.Min(200f, 100f + (t - start) * 25f), seconds: 30f);
+            Assert.Equal("taken up", m.Challenge.Result);
+            Assert.InRange(m.HoldTime, 1f, 2f);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void SpeedingUpBeforeTheRivalIsInPlaceDoesntEndIt(bool front)
+        {
+            Meet m = Run(front, !front, t => t < 3f ? 99f : Math.Min(140f, 99f + (t - 3f) * 7f));
+            Assert.Equal("not taken up", m.Challenge.Result);
+            Assert.True(m.HoldTime > 1.9f, $"held for {m.HoldTime:0.0} s");
+        }
+
+        [Fact]
+        public void EndsWhenThePlayerSlowsOrLeavesTheHighway()
+        {
+            Assert.Equal("player slow", Run(false, true, t => t < 3f ? 100f : 40f).Challenge.Result);
+            Assert.Equal("left the highway, or wanted", Run(false, true, t => 100f, open: t => t < 3f).Challenge.Result);
+        }
+
+        [Fact]
+        public void NeedsRoomAndASlowerPlayer()
+        {
+            Assert.Equal("passed with no room or speed for one", Run(false, false, t => 100f).Challenge.Result);
+            Assert.Equal("passed with no room or speed for one", Run(true, true, t => 50f).Challenge.Result);
+            Assert.Equal(ChallengeStage.Waiting, Run(true, true, t => 400f, seconds: 5f).Challenge.Stage);
+        }
+
+        [Fact]
+        public void PicksEitherWayWithRoomForBoth()
+        {
+            var ways = Enumerable.Range(0, 12).Select(seed => Run(true, true, t => 100f, seconds: 3f, seed: seed).Challenge.Way).Distinct().ToList();
+            Assert.Equal(2, ways.Count);
+        }
+    }
+
     public class CarLimitsTests
     {
         /// <summary>Handling's top speed, km/h; the game's estimate, km/h; and real top speed, from laps and published tests, km/h.</summary>

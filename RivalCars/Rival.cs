@@ -58,6 +58,13 @@ namespace RivalCars
 
         /// <summary>Overrides the setup's speed, km/h; 0 for none.</summary>
         public float SlowTo;
+        /// <summary>Set by its challenge: highest speed, m/s, and the point it keeps in line with.</summary>
+        public float ChallengeCap = float.MaxValue;
+        public Vector3? InLineWith;
+        /// <summary>Null when it doesn't challenge the player.</summary>
+        public Challenger Challenger;
+        /// <summary>Null when it didn't spawn ahead of the player, or once they've caught up.</summary>
+        public HeadStart HeadStart;
         public float Time, Distance, HighwayTime, AtSpeedTime, MaxSpeed, LimitKmh;
         /// <summary>Target speed now, km/h.</summary>
         public float Target;
@@ -99,6 +106,10 @@ namespace RivalCars
         }
 
         public float Kmh => Car.Speed * ToKmh;
+        /// <summary>Highest speed set from outside, m/s.</summary>
+        float Cap => Math.Min(Math.Min(SlowTo > 0f ? SlowTo / ToKmh : float.MaxValue, ChallengeCap), HeadStart?.Cap ?? float.MaxValue);
+        /// <summary>Speed with the road clear, m/s.</summary>
+        public float Cruise => Limits.Top * Weather * Setup.Pace;
 
         public void ShowBlip(bool shown)
         {
@@ -109,12 +120,23 @@ namespace RivalCars
             else if (blip == null && Car.Exists())
             {
                 blip = Car.AddBlip();
+                blip.Color = BlipColor.Orange;
+                blip.Scale = 0.8f;
+                blip.Name = "Rival";
             }
         }
 
         /// <summary>Share of the planned time survived, on highways, times average speed, less 5 for each hit.</summary>
         public float Score(float planned) =>
             Time <= 0f ? 0f : Distance / Time * ToKmh * (HighwayTime / Time) * Math.Min(1f, Time / planned) - 5f * Hits;
+
+        /// <summary>Sets off at a speed, m/s. If the game stops the car while map collision loads, it's a hold, and the speed is kept.</summary>
+        public void Start(float speed)
+        {
+            Function.Call(Hash.SET_VEHICLE_FORWARD_SPEED, Car.Handle, speed);
+            wanted = Flatland.Flat(Car.ForwardVector) * speed;
+            lastPosition = Car.Position;
+        }
 
         public void Update(int now, float dt)
         {
@@ -130,6 +152,7 @@ namespace RivalCars
             }
             Vector3 position = Car.Position;
             NodesLoaded = GameApi.RequestNodes(position, NodeArea);
+            CatchUp(position, dt);
             Measure(now, dt);
             if (now >= nextDrive)
             {
@@ -137,6 +160,22 @@ namespace RivalCars
                 Drive(position);
             }
             Steer(now, dt);
+        }
+
+        void CatchUp(Vector3 position, float dt)
+        {
+            if (HeadStart == null)
+            {
+                return;
+            }
+            Entity player = (Entity)Game.Player.Character.CurrentVehicle ?? Game.Player.Character;
+            float distance = position.DistanceTo(player.Position);
+            HeadStart.Update(dt, distance, player.Speed);
+            if (HeadStart.Over)
+            {
+                HeadStart = null;
+                log(string.Format(CultureInfo.InvariantCulture, "speeds up: {0:0} m from the player, player {1:0} km/h, rival {2:0} km/h", distance, player.Speed * ToKmh, Kmh));
+            }
         }
 
         string Wrecked(float dt)
@@ -213,7 +252,7 @@ namespace RivalCars
         {
             Flags = GameApi.NodeFlags(position);
             Route.Update(position, Car.ForwardVector);
-            Target = Math.Min(Limits.Top * Weather * Setup.Pace * ToKmh, SlowTo > 0f ? SlowTo : 999f);
+            Target = Math.Min(Cruise, Cap) * ToKmh;
             if (Route.Ready || human.Find(position, Flatland.Flat(Car.ForwardVector), out _) != null)
             {
                 if (Road == null)
@@ -226,7 +265,6 @@ namespace RivalCars
                     nextPlan = 0;
                 }
                 Road.Pacing = Weather;
-                Road.Cap = SlowTo > 0f ? SlowTo / ToKmh : float.MaxValue;
                 return;
             }
             if (!wandering)
@@ -238,6 +276,7 @@ namespace RivalCars
                 }
                 wandering = true;
                 Road = null;
+                wanted = Vector3.Zero;
                 const int SwerveAroundAll = 786468;
                 Function.Call(Hash.TASK_VEHICLE_DRIVE_WANDER, Driver.Handle, Car.Handle, 30f, SwerveAroundAll);
             }
@@ -250,6 +289,8 @@ namespace RivalCars
             {
                 return;
             }
+            Road.Cap = Cap;
+            Road.InLineWith = InLineWith;
             double time = now / 1000.0;
             Vector3 position = Car.Position, velocity = Car.Velocity, forward = Car.ForwardVector;
             if (Crashed(now, dt, position, ref velocity))

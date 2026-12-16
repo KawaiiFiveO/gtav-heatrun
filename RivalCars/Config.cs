@@ -19,9 +19,14 @@ namespace RivalCars
         /// <summary>Average highway driving time between rivals, s.</summary>
         public float Interval;
         /// <summary>Shares, 0 to 1.</summary>
-        public float OncomingChance, GroupChance;
+        public float OncomingChance, GroupChance, ChallengeChance;
+        /// <summary>Speed of a rival that spawned ahead, until the player has caught up, as a share of theirs.</summary>
+        public float AheadSpeed;
         /// <summary>A rival this far from the player is removed, m.</summary>
         public float Range;
+
+        /// <summary>Rivals are on the map.</summary>
+        public bool Blips;
 
         /// <summary>Speed of every rival, 1 for as it is.</summary>
         public float Speed;
@@ -38,7 +43,7 @@ namespace RivalCars
         public string[] Models, Exclude;
 
         /// <summary>Debug features.</summary>
-        public bool TestKeys, Overlay, Lines, Blips, Log;
+        public bool TestKeys, Overlay, Lines, Log;
 
         public static Config Load(string path)
         {
@@ -52,7 +57,10 @@ namespace RivalCars
                 Interval = Clamp(ini.GetValue("Rivals", "Interval", 300f), 10f, 3600f),
                 OncomingChance = Share(ini, "Rivals", "OncomingChance", 25f),
                 GroupChance = Share(ini, "Rivals", "GroupChance", 15f),
+                ChallengeChance = Share(ini, "Rivals", "ChallengeChance", 75f),
+                AheadSpeed = Clamp(ini.GetValue("Rivals", "AheadSpeed", 70f), 40f, 95f) / 100f,
                 Range = Clamp(ini.GetValue("Rivals", "Range", 500f), 500f, 1500f),
+                Blips = ini.GetValue("Rivals", "Blips", true),
                 Speed = Clamp(ini.GetValue("Rivals", "Speed", 100f), 40f, 160f) / 100f,
                 RainSlowdown = Clamp(ini.GetValue("Rivals", "RainSlowdown", 10f), 0f, 50f) / 100f,
                 Profile = profile.Equals("Random", StringComparison.OrdinalIgnoreCase) ? "" : profile,
@@ -65,7 +73,6 @@ namespace RivalCars
                 TestKeys = ini.GetValue("Debug", "TestKeys", false),
                 Overlay = ini.GetValue("Debug", "Overlay", false),
                 Lines = ini.GetValue("Debug", "Lines", false),
-                Blips = ini.GetValue("Debug", "Blips", false),
                 Log = ini.GetValue("Debug", "Log", false),
             };
         }

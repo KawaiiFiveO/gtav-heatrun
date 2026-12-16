@@ -74,12 +74,14 @@ namespace RivalCars.Tests
                 Assert.Equal(empty.Profile, read.Profile);
                 foreach (Config c in new[] { empty, read })
                 {
-                    Assert.True(c.On && c.GameCars && c.AddOnCars);
+                    Assert.True(c.On && c.Blips && c.GameCars && c.AddOnCars);
                     Assert.Equal(Keys.None, c.Power);
                     Assert.Equal(3, c.MaxRivals);
                     Assert.Equal(300f, c.Interval);
                     Assert.Equal(0.25f, c.OncomingChance);
                     Assert.Equal(0.15f, c.GroupChance, 4);
+                    Assert.Equal(0.75f, c.ChallengeChance);
+                    Assert.Equal(0.7f, c.AheadSpeed, 4);
                     Assert.Equal(500f, c.Range);
                     Assert.Equal(0.5f, c.AddOnShare);
                     Assert.Empty(c.Models);
@@ -87,7 +89,7 @@ namespace RivalCars.Tests
                 }
                 foreach (Config c in new[] { empty, read })
                 {
-                    Assert.False(c.TestKeys || c.Overlay || c.Lines || c.Blips || c.Log);
+                    Assert.False(c.TestKeys || c.Overlay || c.Lines || c.Log);
                 }
             }
         }
@@ -107,12 +109,13 @@ namespace RivalCars.Tests
                     c = Config.Load(dir.File("b.ini", "[Rivals]\nSpeed = 900\nRainSlowdown = -5\n"));
                     Assert.Equal(1.6f, c.Speed, 4);
                     Assert.Equal(0f, c.RainSlowdown);
-                    c = Config.Load(dir.File("c.ini", "[Rivals]\nPower = Ctrl+F7\nMaxRivals = 40\nInterval = 0\nGroupChance = 120\nRange = 20\n"
+                    c = Config.Load(dir.File("c.ini", "[Rivals]\nPower = Ctrl+F7\nMaxRivals = 40\nInterval = 0\nGroupChance = 120\nAheadSpeed = 120\nRange = 20\n"
                         + "[Cars]\nModels = por959, f4090 ,\nExclude = adder\n"));
                     Assert.Equal(Keys.Control | Keys.F7, c.Power);
                     Assert.Equal(6, c.MaxRivals);
                     Assert.Equal(10f, c.Interval);
                     Assert.Equal(1f, c.GroupChance);
+                    Assert.Equal(0.95f, c.AheadSpeed, 4);
                     Assert.Equal(500f, c.Range);
                     Assert.Equal(new[] { "por959", "f4090" }, c.Models);
                     Assert.Equal(new[] { "adder" }, c.Exclude);
@@ -224,6 +227,52 @@ namespace RivalCars.Tests
             Assert.Equal(new[] { 1, 2, 5 }, Picked(pool, Random));
             Assert.Equal(new[] { 2, 5 }, Picked(pool, new Config { CarChoice = CarChoice.Random, GameCars = true, AddOnShare = 0.5f }));
             Assert.Equal(new[] { 5 }, Picked(pool, new Config { CarChoice = CarChoice.Match, AddOnShare = 0.5f }, 99, 300f));
+        }
+    }
+
+    public class HeadStartTests
+    {
+        const float Dt = 1f / 60f, Kmh = 1f / 3.6f;
+
+        /// <summary>Time until the rival speeds up, s; until then, it drives at its cap.</summary>
+        static float CatchUpTime(float gap, Func<float, float> playerKmh)
+        {
+            var start = new HeadStart(0.7f, playerKmh(0f) * Kmh);
+            float time = 0f;
+            while (!start.Over)
+            {
+                float player = playerKmh(time) * Kmh;
+                gap += (start.Cap - player) * Dt;
+                time += Dt;
+                start.Update(Dt, gap, player);
+            }
+            Assert.Equal(float.MaxValue, start.Cap);
+            return time;
+        }
+
+        [Theory]
+        [InlineData(300f, 250f)]
+        [InlineData(450f, 250f)]
+        [InlineData(450f, 300f)]
+        public void PlayerCatchesUpSoon(float gap, float kmh) => Assert.InRange(CatchUpTime(gap, t => kmh), 5f, 20f);
+
+        [Fact]
+        public void StaysWithinReachOfAPlayerWhoSlows() => Assert.InRange(CatchUpTime(400f, t => Math.Max(160f, 270f - t * 20f)), 15f, 35f);
+
+        [Fact]
+        public void DrivesOnWithoutThePlayer()
+        {
+            Assert.InRange(CatchUpTime(300f, t => 0f), 44f, 46f);
+            Assert.Equal(80f, new HeadStart(0.7f, 0f).Cap / Kmh, 2);
+        }
+
+        [Fact]
+        public void ChangesSpeedSmoothly()
+        {
+            var start = new HeadStart(0.7f, 75f);
+            float before = start.Cap;
+            start.Update(0.1f, 400f, 20f);
+            Assert.InRange(before - start.Cap, 0.4f, 0.6f);
         }
     }
 

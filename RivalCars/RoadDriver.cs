@@ -82,6 +82,8 @@ namespace RivalCars
         const float WallCost = 2000f, OncomingHit = 1200f, StoppedHit = 800f, SameWayHit = 400f, LostMeter = 0.5f, NudgeCost = 5f;
         const float NearCost = 5f, NearWall = 0.6f, RateCost = 0.15f, ChangeCost = 0.4f, LineCost = 0.06f, ShoulderCost = 0.3f, OncomingSide = 0.6f;
         const float KeepCost = 0.02f;
+        /// <summary>The line costs this much more to leave with InLineWith.</summary>
+        const float InLine = 5f;
         /// <summary>Per meter outside the part of the road the laps used: it can have dividers and poles the edges don't show.</summary>
         const float UnknownCost = 0.5f;
         const float UsedMargin = 1.2f;
@@ -185,6 +187,8 @@ namespace RivalCars
         public float Pacing = 1f;
         /// <summary>Highest speed set from outside, m/s, such as while braking for radar.</summary>
         public float Cap = float.MaxValue;
+        /// <summary>Keeps in line with this point, such as the player's car, in place of its own line; null for none.</summary>
+        public Vector3? InLineWith { get; set; }
         public Line Road { get; private set; }
         public IReadOnlyList<Nudge> Nudges => nudges;
         /// <summary>What sets the speed: pace, curve, or a vehicle, with its handle.</summary>
@@ -493,6 +497,15 @@ namespace RivalCars
                 line[i] = Math.Max(room[i].Left + halfWidth, Math.Min(room[i].Right - halfWidth, line[i]));
             }
             TakeWrongSide(places, along);
+            if (InLineWith.HasValue)
+            {
+                float side = Road.Locate(InLineWith.Value).Side;
+                for (int i = 0; i < n; i++)
+                {
+                    line[i] = Math.Max(low[i], Math.Min(high[i], side));
+                    wrongSide[i] = 0f;
+                }
+            }
             if (any)
             {
                 line = Ease(Ease(line));
@@ -824,7 +837,7 @@ namespace RivalCars
                 float left = Math.Max(r.Left, before.Left) + halfWidth + space, right = Math.Min(r.Right, before.Right) - halfWidth - space;
                 float own = l.TwoWay ? l.Middle + halfWidth * 0.5f : float.MinValue;
                 float paved = l.Last + Lanes.Width / 2f - halfWidth, pavedLeft = l.TwoWay ? float.MinValue : l.First - Lanes.Width / 2f + halfWidth;
-                float mine = LineAt(ahead[i + 1]), keep = LineCost * (0.5f + 0.5f * style.SideCost);
+                float mine = LineAt(ahead[i + 1]), keep = LineCost * (0.5f + 0.5f * style.SideCost) * (InLineWith.HasValue ? InLine : 1f);
                 for (int c = 0; c < Cells; c++)
                 {
                     float off = zero + (c - HalfCells) * Cell, d = mine + off, sum = keep * Math.Min(off * off, 6f * Math.Abs(off) - 9f > 0f ? 6f * Math.Abs(off) - 9f : off * off);

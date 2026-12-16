@@ -207,10 +207,21 @@ namespace RivalCars
                 car?.Delete();
                 return false;
             }
-            Function.Call(Hash.SET_VEHICLE_FORWARD_SPEED, car.Handle, Cruise(choice) / ToKmh);
             Rival rival = fleet.Add(car, driver, style);
+            float speed = Cruise(choice) / ToKmh;
+            if (kind == SpawnKind.Ahead)
+            {
+                rival.HeadStart = new HeadStart(fleet.Config.AheadSpeed, at.Speed);
+                speed = Math.Min(speed, rival.HeadStart.Cap);
+            }
+            rival.Start(speed);
+            // One challenger in a group.
+            if (kind == SpawnKind.Overtaking && choice == cars[0] && fleet.Random.NextDouble() < fleet.Config.ChallengeChance)
+            {
+                rival.Challenger = new Challenger(rival, fleet.Random, log);
+            }
             log(I($"rival {rival.Id}: {choice.Name}, top speed {choice.Top:0} km/h, {style}, {kind}, {car.Position.DistanceTo(at.Position):0} m away, ")
-                + I($"player {at.Speed * ToKmh:0} km/h, on screen {car.IsOnScreen}, collision loaded {Fleet.CollisionLoaded(car)}"));
+                + I($"player {at.Speed * ToKmh:0} km/h, on screen {car.IsOnScreen}, collision loaded {Fleet.CollisionLoaded(car)}{(rival.Challenger != null ? ", challenger" : "")}"));
             return true;
         }
 

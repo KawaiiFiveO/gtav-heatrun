@@ -83,6 +83,7 @@ namespace RivalCars
             foreach (Rival rival in Rivals)
             {
                 rival.Weather = weather;
+                rival.Challenger?.Update(now, dt);
                 rival.Update(now, dt);
             }
         }
