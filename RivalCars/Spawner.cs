@@ -221,7 +221,7 @@ namespace RivalCars
             // One challenger in a group.
             if (kind == SpawnKind.Overtaking && choice == cars[0] && fleet.Random.NextDouble() < fleet.Config.ChallengeChance)
             {
-                rival.Challenger = new Challenger(rival, fleet.Random, log);
+                rival.Challenger = new Challenger(rival, fleet.Random, fleet.Config.ChallengeMaxSpeed / ToKmh, log);
             }
             log(I($"rival {rival.Id}: {choice.Name}, top speed {choice.Top:0} km/h, {style}, {kind}, {car.Position.DistanceTo(at.Position):0} m away, ")
                 + I($"player {at.Speed * ToKmh:0} km/h, on screen {car.IsOnScreen}, collision loaded {Fleet.CollisionLoaded(car)}{(rival.Challenger != null ? ", challenger" : "")}{(detector ? ", detector" : "")}"));

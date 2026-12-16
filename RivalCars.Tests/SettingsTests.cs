@@ -84,6 +84,7 @@ namespace RivalCars.Tests
                     Assert.Equal(0.75f, c.ChallengeChance);
                     Assert.Equal(0.5f, c.DetectorChance);
                     Assert.Equal(130f, c.SlowSpeed);
+                    Assert.Equal(200f, c.ChallengeMaxSpeed);
                     Assert.Equal(0.7f, c.AheadSpeed, 4);
                     Assert.Equal(500f, c.Range);
                     Assert.Equal(0.5f, c.AddOnShare);
@@ -112,12 +113,13 @@ namespace RivalCars.Tests
                     c = Config.Load(dir.File("b.ini", "[Rivals]\nSpeed = 900\nRainSlowdown = -5\n"));
                     Assert.Equal(1.6f, c.Speed, 4);
                     Assert.Equal(0f, c.RainSlowdown);
-                    c = Config.Load(dir.File("c.ini", "[Rivals]\nPower = Ctrl+F7\nMaxRivals = 40\nInterval = 0\nGroupChance = 120\nAheadSpeed = 120\nDetectorChance = 150\nSlowSpeed = 5\nRange = 20\n"
+                    c = Config.Load(dir.File("c.ini", "[Rivals]\nPower = Ctrl+F7\nMaxRivals = 40\nInterval = 0\nGroupChance = 120\nChallengeMaxSpeed = 20\nAheadSpeed = 120\nDetectorChance = 150\nSlowSpeed = 5\nRange = 20\n"
                         + "[Cars]\nModels = por959, f4090 ,\nExclude = adder\n"));
                     Assert.Equal(Keys.Control | Keys.F7, c.Power);
                     Assert.Equal(6, c.MaxRivals);
                     Assert.Equal(10f, c.Interval);
                     Assert.Equal(1f, c.GroupChance);
+                    Assert.Equal(100f, c.ChallengeMaxSpeed);
                     Assert.Equal(0.95f, c.AheadSpeed, 4);
                     Assert.Equal(1f, c.DetectorChance);
                     Assert.Equal(60f, c.SlowSpeed);

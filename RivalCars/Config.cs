@@ -20,6 +20,8 @@ namespace RivalCars
         public float Interval;
         /// <summary>Shares, 0 to 1.</summary>
         public float OncomingChance, GroupChance, ChallengeChance;
+        /// <summary>Rivals don't challenge a player faster than this, km/h.</summary>
+        public float ChallengeMaxSpeed;
         /// <summary>Speed of a rival that spawned ahead, until the player has caught up, as a share of theirs.</summary>
         public float AheadSpeed;
         /// <summary>Share of rivals with a radar detector, 0 to 1.</summary>
@@ -62,6 +64,7 @@ namespace RivalCars
                 OncomingChance = Share(ini, "Rivals", "OncomingChance", 10f),
                 GroupChance = Share(ini, "Rivals", "GroupChance", 15f),
                 ChallengeChance = Share(ini, "Rivals", "ChallengeChance", 75f),
+                ChallengeMaxSpeed = Clamp(ini.GetValue("Rivals", "ChallengeMaxSpeed", 200f), 100f, 500f),
                 AheadSpeed = Clamp(ini.GetValue("Rivals", "AheadSpeed", 70f), 40f, 95f) / 100f,
                 DetectorChance = Share(ini, "Rivals", "DetectorChance", 50f),
                 SlowSpeed = Clamp(ini.GetValue("Rivals", "SlowSpeed", 130f), 60f, 250f),

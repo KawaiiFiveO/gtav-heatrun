@@ -38,11 +38,14 @@ namespace RivalCars
         const float PassSpeed = 12f, PassLead = 11f;
 
         readonly Random random;
+        readonly float fastest;
         float time, hold, startSpeed;
 
-        public Challenge(Random random)
+        /// <summary>No challenge with the player over fastest, m/s: the rival keeps its own speed.</summary>
+        public Challenge(Random random, float fastest)
         {
             this.random = random;
+            this.fastest = fastest;
         }
 
         public ChallengeStage Stage { get; private set; }
@@ -66,7 +69,7 @@ namespace RivalCars
                 {
                     End("passed with no room or speed for one");
                 }
-                else if (m.Open && m.Lead > -Farthest && m.PlayerSpeed > Slowest && m.Cruise > m.PlayerSpeed + Faster && (m.RoomInFront || m.RoomBehind))
+                else if (m.Open && m.Lead > -Farthest && m.PlayerSpeed > Slowest && m.PlayerSpeed <= fastest && m.Cruise > m.PlayerSpeed + Faster && (m.RoomInFront || m.RoomBehind))
                 {
                     Way = m.RoomInFront && (!m.RoomBehind || random.Next(2) == 0) ? ChallengeWay.InFront : ChallengeWay.Behind;
                     Stage = ChallengeStage.MovingIn;
@@ -82,6 +85,11 @@ namespace RivalCars
             if (m.PlayerSpeed < Slowest)
             {
                 End("player slow");
+                return;
+            }
+            if (m.PlayerSpeed > fastest)
+            {
+                End("player fast");
                 return;
             }
             if (Stage == ChallengeStage.Holding && m.PlayerSpeed > startSpeed + TakenUp)

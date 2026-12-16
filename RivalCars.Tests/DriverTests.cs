@@ -138,13 +138,13 @@ namespace RivalCars.Tests
         }
 
         /// <summary>A rival from 140 m behind on a straight 3-lane road, with the driver itself; the player keeps to their lane.</summary>
-        static Meet Run(bool roomInFront, bool roomBehind, Func<float, float> playerKmh, float playerSide = 5f, float seconds = 45f, Func<float, bool> open = null, int seed = 1)
+        static Meet Run(bool roomInFront, bool roomBehind, Func<float, float> playerKmh, float playerSide = 5f, float seconds = 45f, Func<float, bool> open = null, int seed = 1, float fastestKmh = 280f)
         {
             var nodes = Enumerable.Range(0, 600).Select(i => new RoadNode(new Vector3(0f, i * 30f, 0f), new Vector3(0f, 1f, 0f), RoadNode.HighwayFlag).With(Lanes.OneWay(3))).ToList();
             var car = new CarLimits();
             var style = new Style { CarHits = 0f, WallHits = 0f };
             var driver = new RoadDriver(1f, 2.4f, car, style, new HumanRoads(), 1);
-            var result = new Meet { Challenge = new Challenge(new Random(seed)) };
+            var result = new Meet { Challenge = new Challenge(new Random(seed), fastestKmh * Kmh) };
             float player = 240f, time = 0f;
             Vector3 position = new Vector3(0f, 100f, 0f), velocity = new Vector3(0f, car.Top * style.Pace * 0.9f, 0f), forward = new Vector3(0f, 1f, 0f);
             for (int frame = 0; time < seconds; frame++)
@@ -236,6 +236,17 @@ namespace RivalCars.Tests
         {
             Assert.Equal("player slow", Run(false, true, t => t < 3f ? 100f : 40f).Challenge.Result);
             Assert.Equal("left the highway, or wanted", Run(false, true, t => 100f, open: t => t < 3f).Challenge.Result);
+        }
+
+        [Fact]
+        public void LeavesAFastPlayerAlone()
+        {
+            Meet passing = Run(true, true, t => 150f, fastestKmh: 140f);
+            Assert.Equal("passed with no room or speed for one", passing.Challenge.Result);
+            Assert.True(passing.HoldStart < 0f && passing.RivalSpeed > 190f, $"{passing.RivalSpeed:0} km/h");
+            Meet during = Run(false, true, t => t < 5f ? 100f : Math.Min(160f, 100f + (t - 5f) * 15f), seconds: 30f, fastestKmh: 140f);
+            Assert.Equal("player fast", during.Challenge.Result);
+            Assert.True(during.RivalSpeed > 190f, $"{during.RivalSpeed:0} km/h");
         }
 
         [Fact]

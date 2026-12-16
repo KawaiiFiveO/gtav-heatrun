@@ -31,11 +31,12 @@ namespace RivalCars
         int nextLook, signalStart, honked, lastHighway = -OffHighwayMs;
         bool lit;
 
-        public Challenger(Rival rival, Random random, Action<string> log)
+        /// <summary>fastest is the player's highest speed for a challenge, m/s.</summary>
+        public Challenger(Rival rival, Random random, float fastest, Action<string> log)
         {
             this.rival = rival;
             this.log = log;
-            challenge = new Challenge(random);
+            challenge = new Challenge(random, fastest);
         }
 
         /// <summary>For the screen; empty before and after.</summary>
