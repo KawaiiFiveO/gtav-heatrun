@@ -16,10 +16,13 @@ namespace RadarDetector
         const string Detectors = "RivalCars.Detectors";
         /// <summary>For Rival Cars: Dictionary of int to int[], vehicle handle, and its strongest alert's Band and segments.</summary>
         const string Alerts = "RadarDetector.RivalAlerts";
+        /// <summary>For Rival Cars: int[] of the player's strongest alert's Band and segments, 0 for none, and ClockSpeed, km/h; null with no detector.</summary>
+        const string Player = "RadarDetector.PlayerAlert";
         const int CheckMs = 200;
 
         int nextCheck;
         bool published;
+        int[] player;
 
         /// <summary>Whether a rival's car has a detector; null for any other car.</summary>
         public static bool? DetectorIn(Vehicle car) =>
@@ -36,7 +39,7 @@ namespace RadarDetector
             var rivals = AppDomain.CurrentDomain.GetData(Detectors) as Dictionary<int, bool>;
             if (rivals == null || radar.Count == 0)
             {
-                Clear();
+                ClearRivals();
                 return;
             }
             var alerts = new Dictionary<int, int[]>();
@@ -51,7 +54,37 @@ namespace RadarDetector
             published = true;
         }
 
+        public void SharePlayer(int[] alert)
+        {
+            if (alert == null ? player != null : player == null || !alert.SequenceEqual(player))
+            {
+                player = alert;
+                AppDomain.CurrentDomain.SetData(Player, alert);
+            }
+        }
+
+        public static int[] PlayerAlert(IReadOnlyList<Bogey> bogeys, float clockSpeed)
+        {
+            var alert = new[] { 0, 0, (int)clockSpeed };
+            foreach (Bogey b in bogeys)
+            {
+                int segments = Signal.SegmentsFor(b.Margin);
+                if (segments > alert[1])
+                {
+                    alert[0] = (int)b.Band;
+                    alert[1] = segments;
+                }
+            }
+            return alert;
+        }
+
         public void Clear()
+        {
+            SharePlayer(null);
+            ClearRivals();
+        }
+
+        void ClearRivals()
         {
             if (published)
             {

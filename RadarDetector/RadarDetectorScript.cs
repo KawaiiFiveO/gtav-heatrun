@@ -183,6 +183,7 @@ namespace RadarDetector
                 StopAlert();
                 beeper.Update(dt, Array.Empty<Bogey>(), 0f, -1, out _);
                 priority = -1;
+                rivalAlerts.SharePlayer(null);
                 return;
             }
 
@@ -193,6 +194,7 @@ namespace RadarDetector
                 GameApi.Notify("~b~Radar Detector~w~: radardetector.ytd not found.");
             }
             sources.Update(now, dt, car, allBogeys, transmitting, config);
+            rivalAlerts.SharePlayer(RivalAlerts.PlayerAlert(allBogeys ? Array.Empty<Bogey>() : (IReadOnlyList<Bogey>)sources.Bogeys, config.ClockSpeed));
             frames.Mark("detector");
             if (config.DebugLog && traps.SpotReport.Count > spotsReported)
             {

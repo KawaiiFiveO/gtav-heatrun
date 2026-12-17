@@ -389,4 +389,18 @@ namespace RadarDetector.Tests
             Assert.False(float.IsInfinity(front) || float.IsNaN(rear));
         }
     }
+
+    public class RivalAlertsTests
+    {
+        [Fact]
+        public void PlayersStrongestAlertIsShared()
+        {
+            Assert.Equal(new[] { 0, 0, 150 }, RivalAlerts.PlayerAlert(new Bogey[0], 150f));
+            var weak = new Bogey(Band.K, 1f, -20f, Arrow.Front);
+            var strong = new Bogey(Band.Ka, -20f, 30f, Arrow.Rear);
+            int[] alert = RivalAlerts.PlayerAlert(new[] { weak, strong }, 120f);
+            Assert.Equal(new[] { (int)Band.Ka, Signal.SegmentsFor(30f), 120 }, alert);
+            Assert.True(alert[1] > RivalAlerts.PlayerAlert(new[] { weak }, 120f)[1]);
+        }
+    }
 }
