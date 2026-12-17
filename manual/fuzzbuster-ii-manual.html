@@ -6,10 +6,12 @@
 <style>
   @page { size: 5.75in 9in; margin: 0; }
   @font-face { font-family: "Label"; src: local("Franklin Gothic Demi Cond"), local("FranklinGothic-DemiCond"); }
+  /* Spaces from a separate font face; Gill Sans MT's kerning nearly closes a space between punctuation and T or W. */
+  @font-face { font-family: "Body Space"; src: local("Gill Sans MT"), local("GillSansMT"); unicode-range: U+20; }
   :root { --red: #d42a2a; --ink: #111; --grey: #6b6b6b; --label: "Label", "Arial Narrow", sans-serif; }
   * { box-sizing: border-box; }
   html { background: #8a8a8a; }
-  body { margin: 0; color: var(--ink); font: 8.6pt/1.38 "Gill Sans MT", "Segoe UI", sans-serif;
+  body { margin: 0; color: var(--ink); font: 8.6pt/1.38 "Body Space", "Gill Sans MT", "Segoe UI", sans-serif;
          -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .page { position: relative; width: 5.75in; height: 9in; margin: 0.3in auto; padding: 0.72in 0.5in 0.6in;
           background: #fff; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.4); overflow: hidden; }
@@ -122,8 +124,8 @@
   </div>
 
   <h2>Bogey counter</h2>
-  <p>The counter shows the number of bogeys (radar sources) detected, 1 to 9. With none, it shows R (Radar). In Arcade mode while Wanted, the decimal point is lit, and normal alert tones will not play. The display will show A (All Bogeys).</p>
-  <p>With more than one bogey in range, the Priority Target is determined by the FuzzBuster's internal computer. The beeps and strength readout will correspond to that target.</p>
+  <p>The counter shows the number of bogeys (radar sources) detected, 1 to 9. With none, it shows R (Radar). In Arcade mode while Wanted, the decimal point is lit, and normal alert tones will not play. The display will show A (All Bogeys), and all police units will be detected.</p>
+  <p>With more than one bogey in range, the Priority Target is determined by the FuzzBuster's internal computer. The beeps and strength readout will correspond to that target. <em>Note: The FuzzBuster II features Advanced-Smart-Signal Processing, which automatically rejects all false alerts.</em></p>
 
   <div class="folio">1</div>
 </section>
@@ -152,9 +154,9 @@
     </div>
     <div>
       <h2>Power-on</h2>
-      <p>Upon starting the car, the display lights will sweep, and the test tone will play.</p>
+      <p>Upon starting the car, the display lights will sweep, and the test tone will play. <b>Ctrl+F6</b> toggles the detector off or on.</p>
       <h2>Clocked speed</h2>
-      <p>When clocked by a radar or laser, its speed readout shows below the display in green, for a few seconds.</p>
+      <p>In Arcade mode, when clocked by a radar or laser, its speed readout shows below the display in green, for a few seconds.</p>
     </div>
   </div>
 
