@@ -67,6 +67,8 @@ namespace RivalCars
         public float Lane;
         /// <summary>Shares of Cornering used in left and right curves.</summary>
         public float LeftCurves = 1f, RightCurves = 1f;
+        /// <summary>Share of Cornering used in fast, wide curves.</summary>
+        public float FastCurves = 1f;
         /// <summary>Share of the car's acceleration used out of curves.</summary>
         public float Throttle = 1f;
         /// <summary>How early it turns into curves, -1 for late to 1 for early.</summary>
@@ -77,6 +79,10 @@ namespace RivalCars
         public float Pressure;
         /// <summary>Share of the road where it's on the computed racing line alone, 0 to 1; 0 for a mix with the recorded laps.</summary>
         public float RacingLine;
+        /// <summary>Share of radar alerts it slows for, 0 to 1.</summary>
+        public float Radar = 1f;
+        /// <summary>1 always has a detector; 0 by DetectorChance.</summary>
+        public float Detector;
         /// <summary>1 when names can get it on their own; 0 when it's only for names set to it, which then drive it exactly.</summary>
         public float Random = 1f;
 
@@ -123,11 +129,14 @@ namespace RivalCars
             new Key("Lane", "Side of the road it likes, -1 for left to 1 for right.", -1f, 1f, 0.2f, false, s => s.Lane, (s, v) => s.Lane = v),
             new Key("LeftCurves", "Share of Cornering used in left curves.", 0.5f, 1.3f, 0.04f, false, s => s.LeftCurves, (s, v) => s.LeftCurves = v),
             new Key("RightCurves", "Share of Cornering used in right curves.", 0.5f, 1.3f, 0.04f, false, s => s.RightCurves, (s, v) => s.RightCurves = v),
+            new Key("FastCurves", "Share of Cornering used in fast, wide curves.", 0.5f, 1.5f, 0.04f, false, s => s.FastCurves, (s, v) => s.FastCurves = v),
             new Key("Throttle", "Share of the car's acceleration used out of curves.", 0.2f, 1f, 0.08f, false, s => s.Throttle, (s, v) => s.Throttle = v),
             new Key("TurnIn", "How early it turns into curves, -1 for late to 1 for early.", -1f, 1f, 0.2f, false, s => s.TurnIn, (s, v) => s.TurnIn = v),
             new Key("Consistency", "How evenly it drives from curve to curve, 0 to 1.", 0f, 1f, 0.15f, false, s => s.Consistency, (s, v) => s.Consistency = v),
             new Key("Pressure", "With you close behind: 1 drives harder; -1 slower, with more mistakes.", -1f, 1f, 0.2f, false, s => s.Pressure, (s, v) => s.Pressure = v),
             new Key("RacingLine", "Share of the road on the computed racing line alone, 0 to 1.", 0f, 1f, 0f, false, s => s.RacingLine, (s, v) => s.RacingLine = v),
+            new Key("Radar", "With a radar detector: share of alerts it slows for, 0 to 1.", 0f, 1f, 0f, false, s => s.Radar, (s, v) => s.Radar = v),
+            new Key("Detector", "1 always has a radar detector; 0 by DetectorChance in RivalCars.ini.", 0f, 1f, 0f, false, s => s.Detector, (s, v) => s.Detector = v),
             new Key("Random", "1 for any rival, 0 only for names set to it in names.txt.", 0f, 1f, 0f, false, s => s.Random, (s, v) => s.Random = v),
         };
 

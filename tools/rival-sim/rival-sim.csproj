@@ -17,6 +17,9 @@
     <Compile Include="../../RivalCars/HumanRoads.cs" Link="HumanRoads.cs" />
     <Compile Include="../../RivalCars/Style.cs" Link="Style.cs" />
     <Compile Include="../../RivalCars/NameList.cs" Link="NameList.cs" />
+    <Compile Include="../../RivalCars/ProfileCode.cs" Link="ProfileCode.cs" />
+    <Compile Include="../../RivalCars/Learner.cs" Link="Learner.cs" />
+    <Compile Include="../../RivalCars/DriveStudy.cs" Link="DriveStudy.cs" />
     <Compile Include="../../RivalCars/Route.cs" Link="Route.cs" />
     <Compile Include="../../RivalCars/RoadMap.cs" Link="RoadMap.cs" />
     <Compile Include="../../RivalCars/RoutePlan.cs" Link="RoutePlan.cs" />

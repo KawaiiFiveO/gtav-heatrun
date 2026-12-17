@@ -223,9 +223,9 @@ namespace RivalCars
                 List<Style> random = Style.AtRandom(Styles);
                 return all ?? random[Random.Next(random.Count)];
             }
-            if (all == null && name.Profile.Length > 0 && !Styles.Any(s => s.Name.Equals(name.Profile, StringComparison.OrdinalIgnoreCase)))
+            if (all == null && name.Profile.Length > 0 && !ProfileCode.TryRead(name.Profile, out _) && !Styles.Any(s => s.Name.Equals(name.Profile, StringComparison.OrdinalIgnoreCase)))
             {
-                log(I($"{name.Name}: no profile {name.Profile}"));
+                log(I($"{name.Name}: no profile, or code with a typo: {name.Profile}"));
             }
             return (all ?? name.Pick(Styles)).For(name.Name);
         }

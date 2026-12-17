@@ -14,7 +14,7 @@ namespace RivalCars.Tests
         static float[] Values(Style s) => new[]
         {
             s.Pace, s.Cornering, s.Braking, s.Clearance, s.Weaving, s.Oncoming, s.Drift, s.Wander, s.CarHits, s.WallHits,
-            s.Lane, s.LeftCurves, s.RightCurves, s.Throttle, s.TurnIn, s.Consistency, s.Pressure,
+            s.Lane, s.LeftCurves, s.RightCurves, s.Throttle, s.TurnIn, s.Consistency, s.Pressure, s.Radar, s.Detector,
         };
 
         [Fact]
@@ -336,6 +336,15 @@ namespace RivalCars.Tests
             Assert.True(left < right * 0.93f, $"left {left:0.0}, right {right:0.0} m/s");
             Assert.InRange(Slowest(even, true, false) / Slowest(even, false, true), 0.96f, 1.04f);
             Assert.InRange(right / Slowest(even, false, true), 0.97f, 1.03f);
+        }
+
+        [Fact]
+        public void FastCurvesAreApartFromTightOnes()
+        {
+            Assert.Equal(new[] { 0f, 0f, 1f, 1f }, new[] { 0.02f, 1f / 150f, 1f / 400f, 0.0001f }.Select(b => RoadDriver.Fastness(b)));
+            // The radius here is in between.
+            float fast = Slowest(Drive(Clean(s => s.FastCurves = 1.3f)), true, true), even = Slowest(Drive(Clean()), true, true);
+            Assert.InRange(fast / even, 1.03f, 1.1f);
         }
 
         [Fact]

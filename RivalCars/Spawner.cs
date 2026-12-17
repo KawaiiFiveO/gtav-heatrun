@@ -36,7 +36,6 @@ namespace RivalCars
         /// <summary>Places for the cars once they've loaded, taken one a frame; null before.</summary>
         List<RoadNode> spots;
         bool forced, onHighway;
-        /// <summary>Cars whose models are loaded, and when the next one's is requested.</summary>
         int loaded, nextLoad;
         int loadStart, nextRoad, spawned, tried, watchUntil;
         /// <summary>Longest frames while loading, and from the first car on, ms; and the game's time to create cars.</summary>
@@ -246,7 +245,7 @@ namespace RivalCars
                 && (forced || position.DistanceTo(at.Position) > Unnoticed || !PlayerView.Sees(position));
         }
 
-        /// <summary>No vehicle on the road ahead that a rival spawned at speed, m/s, would be on too soon to brake or steer around.</summary>
+        /// <summary>No vehicle too close ahead for a spawn at speed, m/s.</summary>
         static bool ClearAhead(RoadNode spot, float speed)
         {
             float reach = SpawnPlan.Reach(speed);
@@ -292,8 +291,8 @@ namespace RivalCars
             {
                 fleet.UseName(choice.Name);
             }
-            bool detector = fleet.Random.NextDouble() < fleet.Config.DetectorChance;
-            rival.Brake = detector ? new RadarBrake(fleet.Random) : null;
+            bool detector = choice.Style.Detector > 0f || fleet.Random.NextDouble() < fleet.Config.DetectorChance;
+            rival.Brake = detector ? new RadarBrake(fleet.Random, choice.Style.Radar) : null;
             fleet.Radar.Add(car.Handle, detector);
             rival.Start(StartSpeed(choice, at, out rival.HeadStart));
             // One challenger in a group.

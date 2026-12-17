@@ -15,6 +15,7 @@ namespace RivalCars
     /// <summary>
     /// Runs the rivals, and the test features. Reads RivalCars.ini, and from scripts/RivalCars/, roads.csv and shortcuts.csv,
     /// the recorded lines; roadmap.csv, the freeways; names.txt, rivals' names; and profiles/, driving styles.
+    /// Writes the player's own profile there, and its code to player_code.txt.
     /// </summary>
     /// <remarks>
     /// Keys, with TestKeys:
@@ -42,6 +43,7 @@ namespace RivalCars
         readonly Fleet fleet;
         readonly DebugLog log;
         readonly Spawner spawner;
+        readonly PlayerProfile profile;
         readonly DebugView view = new DebugView();
         readonly AdvantageMeter advantage = new AdvantageMeter();
         readonly RideTest ride;
@@ -67,6 +69,7 @@ namespace RivalCars
             on = fleet.Config.On;
             Warmup.Start();
             spawner = new Spawner(fleet, log.Event);
+            profile = new PlayerProfile(dir, iniPath, log);
             ride = new RideTest(fleet, log);
             chase = new ChaseTest(fleet, log.Event);
             laps = new LapRecorder(dir, log.Event);
@@ -86,6 +89,7 @@ namespace RivalCars
             chase.EndChase("script stop", true);
             RemoveAll("script stop");
             fleet.Radar.Clear();
+            profile.Save();
             log.Event("stop");
             log.Dispose();
         }
@@ -202,6 +206,11 @@ namespace RivalCars
             }
             frameWatch.Mark("spawning and removal");
             chase.Update(now, player, dt);
+            if (!Testing)
+            {
+                profile.Update(now, player, fleet);
+            }
+            frameWatch.Mark("learning");
             if (now >= nextLog)
             {
                 nextLog = now + LogMs;
@@ -222,6 +231,7 @@ namespace RivalCars
             fleet.LoadSettings();
             log.On = fleet.Config.Log;
             linesShown = fleet.Config.Lines;
+            profile.Configure(fleet.Config);
         }
 
         // Rivals
@@ -367,6 +377,7 @@ namespace RivalCars
             }
             if (fleet.Config.Overlay)
             {
+                text.Add(profile.State);
                 foreach (Rival rival in fleet.Rivals)
                 {
                     DebugView.Describe(rival, player, text);

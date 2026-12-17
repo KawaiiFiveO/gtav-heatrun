@@ -6,7 +6,7 @@ using GTA.Math;
 
 namespace RivalCars
 {
-    /// <summary>Drives RoadDriver on made-up roads with walls and traffic, and prints speed, hits, and stops. Arguments: v for each hit, quick for fewer runs, blind for a driver that sees no traffic; loop <roads file> for laps of the recorded loop; cars <roads file> <name:top km/h:accel:brake:grip>... for lap times; map <folder of roads.csv and roadmap.csv> <vehicles per km> <runs> <minutes> for drives over the road map, and unplanned to take the nearest recorded road, not the route's; follow <folder> [<gap, m>...] for rivals after a leader; shortcuts <folder> for drives over each shortcut, with cross traffic and people.</summary>
+    /// <summary>Drives RoadDriver on made-up roads with walls and traffic, and prints speed, hits, and stops. Arguments: v for each hit, quick for fewer runs, blind for a driver that sees no traffic; loop <roads file> for laps of the recorded loop; cars <roads file> <name:top km/h:accel:brake:grip>... for lap times; map <folder of roads.csv and roadmap.csv> <vehicles per km> <runs> <minutes> for drives over the road map, and unplanned to take the nearest recorded road, not the route's; follow <folder> [<gap, m>...] for rivals after a leader; shortcuts <folder> for drives over each shortcut, with cross traffic and people; learn <folder> <km> <vehicles per km> [<value>...] for what's learned of profiles from watching them; learnlaps <folder> <folder of recordings> <cars.csv> for what's learned from recorded laps; learndrive <folder> <player.csv> <cars.csv> for what's learned from the game's recording of the player.</summary>
     static partial class Program
     {
         sealed class Car
@@ -260,6 +260,24 @@ namespace RivalCars
             if (args.Contains("cars"))
             {
                 Cars(args[1], args.Skip(2));
+                return;
+            }
+            if (args.Contains("learndrive"))
+            {
+                int at = Array.IndexOf(args, "learndrive");
+                LearnDrive(args[at + 1], args[at + 2], args[at + 3]);
+                return;
+            }
+            if (args.Contains("learnlaps"))
+            {
+                int at = Array.IndexOf(args, "learnlaps");
+                LearnLaps(args[at + 1], args[at + 2], args[at + 3]);
+                return;
+            }
+            if (args.Contains("learn"))
+            {
+                int at = Array.IndexOf(args, "learn");
+                Learn(args[at + 1], float.Parse(args[at + 2], CultureInfo.InvariantCulture), float.Parse(args[at + 3], CultureInfo.InvariantCulture), args.Skip(at + 4));
                 return;
             }
             if (args.Contains("follow") || args.Contains("shortcuts"))

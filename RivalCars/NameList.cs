@@ -10,7 +10,7 @@ namespace RivalCars
     sealed class RivalName
     {
         public readonly string Name;
-        /// <summary>The profile set in the list; empty for the one from the hash.</summary>
+        /// <summary>Profile or code in the list; empty for the one from the hash.</summary>
         public readonly string Profile;
 
         public RivalName(string name, string profile)
@@ -22,11 +22,11 @@ namespace RivalCars
         /// <summary>For the rival's mix of lines, its drifts, and its mistakes.</summary>
         public int Seed => (int)(Hash(Name, "seed") & 0x7FFFFFFF);
 
-        /// <summary>The profile set in the list, if it exists; otherwise the Random one with the highest hash, so a new profile takes over only some names.</summary>
+        /// <summary>The listed profile or code; otherwise the Random one with the highest hash, so a new profile takes over only some names.</summary>
         public Style Pick(IEnumerable<Style> styles)
         {
             List<Style> all = styles.ToList();
-            return all.FirstOrDefault(s => s.Name.Equals(Profile, StringComparison.OrdinalIgnoreCase))
+            return all.FirstOrDefault(s => s.Name.Equals(Profile, StringComparison.OrdinalIgnoreCase)) ?? (ProfileCode.TryRead(Profile, out Style shared) ? shared : null)
                 ?? Style.AtRandom(all).OrderByDescending(s => Hash(Name, s.Name)).ThenBy(s => s.Name, StringComparer.Ordinal).First();
         }
 
@@ -52,7 +52,14 @@ namespace RivalCars
         /// <summary>A number from -1 to 1.</summary>
         public static float Spread(string name, string use) => (float)(Hash(name, use) / (double)uint.MaxValue * 2.0 - 1.0);
 
-        /// <summary>Names from a file, one per line, with an optional profile: Keisuke = fast. Lines starting with ; are comments.</summary>
+        /// <summary>Without characters that names.txt can't have.</summary>
+        public static string Clean(string name)
+        {
+            name = new string(name.Where(c => c != '=' && !char.IsControl(c)).ToArray()).Trim(' ', ';');
+            return name.Length > 0 ? name : "Player";
+        }
+
+        /// <summary>Names from a file, one per line, with an optional profile or code: Keisuke = fast. Lines starting with ; are comments.</summary>
         public static List<RivalName> Load(string path) => Parse(File.ReadAllLines(path));
 
         public static List<RivalName> Parse(IEnumerable<string> lines)

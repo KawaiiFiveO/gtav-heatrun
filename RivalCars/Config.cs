@@ -48,6 +48,11 @@ namespace RivalCars
         /// <summary>A profile's name, or empty for a random one.</summary>
         public string Profile;
 
+        public bool Learn, Relearn;
+        /// <summary>km.</summary>
+        public float LearnDistance;
+        public string PlayerName;
+
         public CarChoice CarChoice;
         public bool GameCars, AddOnCars;
         /// <summary>Share of add-on and listed cars with a random choice, 0 to 1.</summary>
@@ -67,7 +72,7 @@ namespace RivalCars
                 On = ini.GetValue("Rivals", "On", true),
                 Power = KeyName.TryParse(ini.GetValue("Rivals", "Power", ""), out Keys power) ? power : Keys.None,
                 MaxRivals = Math.Max(1, Math.Min(6, ini.GetValue("Rivals", "MaxRivals", 3))),
-                Interval = Clamp(ini.GetValue("Rivals", "Interval", 180f), 10f, 3600f),
+                Interval = Clamp(ini.GetValue("Rivals", "Interval", 90f), 10f, 3600f),
                 OncomingChance = Share(ini, "Rivals", "OncomingChance", 10f),
                 GroupChance = Share(ini, "Rivals", "GroupChance", 15f),
                 ChallengeChance = Share(ini, "Rivals", "ChallengeChance", 75f),
@@ -83,6 +88,10 @@ namespace RivalCars
                 Speed = Clamp(ini.GetValue("Rivals", "Speed", 100f), 40f, 160f) / 100f,
                 RainSlowdown = Clamp(ini.GetValue("Rivals", "RainSlowdown", 10f), 0f, 50f) / 100f,
                 Profile = profile.Equals("Random", StringComparison.OrdinalIgnoreCase) ? "" : profile,
+                Learn = ini.GetValue("RivalProfile", "Learn", true),
+                LearnDistance = Clamp(ini.GetValue("RivalProfile", "LearnDistance", 50f), 10f, 500f),
+                Relearn = ini.GetValue("RivalProfile", "Relearn", false),
+                PlayerName = RivalName.Clean(ini.GetValue("RivalProfile", "PlayerName", "")),
                 CarChoice = ini.GetValue("Rivals", "CarChoice", CarChoice.Match),
                 Advantage = ini.GetValue("Advantage", "Show", true),
                 AdvantageX = Share(ini, "Advantage", "X", 2f),

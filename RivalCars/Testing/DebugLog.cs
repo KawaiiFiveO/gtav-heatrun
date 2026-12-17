@@ -1,17 +1,20 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
 using GTA;
+using GTA.Math;
 using RadarDetector;
 
 namespace RivalCars
 {
     /// <summary>
     /// With Log: events.log; drive.csv, each rival 5 times a second; runs.csv, a line per rival; and cars.csv, installed
-    /// cars. Files are opened at the first line written.
+    /// cars; and player.csv, the player's driving while it's learned, for rival-sim learndrive. Files are opened at the
+    /// first line written.
     /// </summary>
     sealed class DebugLog : IDisposable
     {
@@ -23,7 +26,9 @@ namespace RivalCars
             + "ended,brake_from,brake_s,brake_m,score";
 
         readonly string dir;
-        StreamWriter events, drive, runs;
+        /// <summary>Range of vehicles in player.csv, m.</summary>
+        const float PlayerTraffic = 130f;
+        StreamWriter events, drive, runs, player;
 
         public DebugLog(string dir)
         {
@@ -103,6 +108,29 @@ namespace RivalCars
                 + I($"{rival.Hits} hits, {rival.Crashes} crashes, {rival.Holds} holds, {rival.Resets} resets, highway {highway * 100f:0}%, score {score:0.0}"));
         }
 
+        public void Player(Vehicle car, float throttle, bool pressed)
+        {
+            if (On)
+            {
+                player = player ?? Open("player.csv", null);
+                Vector3 p = car.Position, v = car.Velocity, f = car.ForwardVector;
+                player.WriteLine(I($"p,{Game.GameTime / 1000.0:0.000},{car.DisplayName},{p.X:0.00},{p.Y:0.00},{p.Z:0.00},{v.X:0.00},{v.Y:0.00},{v.Z:0.00},{f.X:0.000},{f.Y:0.000},{throttle:0.00},{(pressed ? 1 : 0)}"));
+            }
+        }
+
+        public void Traffic(List<Obstacle> traffic, Vector3 from)
+        {
+            if (!On || player == null)
+            {
+                return;
+            }
+            foreach (Obstacle o in traffic.Where(o => o.Position.DistanceTo(from) < PlayerTraffic))
+            {
+                Vector3 p = o.Position, v = o.Velocity;
+                player.WriteLine(I($"v,{o.Id},{p.X:0.0},{p.Y:0.0},{p.Z:0.0},{v.X:0.0},{v.Y:0.0},{v.Z:0.0},{o.HalfWidth:0.0},{o.HalfLength:0.0}"));
+            }
+        }
+
         /// <summary>A new cars.csv, or a writer to nowhere.</summary>
         public TextWriter Cars() => On ? new StreamWriter(Path.Combine(dir, "cars.csv"), false, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" } : TextWriter.Null;
 
@@ -128,7 +156,8 @@ namespace RivalCars
             events?.Dispose();
             drive?.Dispose();
             runs?.Dispose();
-            events = drive = runs = null;
+            player?.Dispose();
+            events = drive = runs = player = null;
         }
 
         static string I(FormattableString text) => text.ToString(Inv);

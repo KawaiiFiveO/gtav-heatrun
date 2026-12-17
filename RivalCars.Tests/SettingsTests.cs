@@ -70,6 +70,9 @@ namespace RivalCars.Tests
                 Assert.Equal(0.1f, read.RainSlowdown, 4);
                 Assert.Equal(empty.RainSlowdown, read.RainSlowdown);
                 Assert.Equal(CarChoice.Match, read.CarChoice);
+                Assert.True(read.Learn && empty.Learn && !read.Relearn && !empty.Relearn);
+                Assert.Equal(new[] { 50f, 50f }, new[] { read.LearnDistance, empty.LearnDistance });
+                Assert.Equal(new[] { "Player", "Player" }, new[] { read.PlayerName, empty.PlayerName });
                 Assert.Equal(empty.CarChoice, read.CarChoice);
                 Assert.Equal("", read.Profile);
                 Assert.Equal(empty.Profile, read.Profile);
@@ -81,7 +84,7 @@ namespace RivalCars.Tests
                     Assert.True(c.Advantage);
                     Assert.Equal(new[] { 0.02f, 0.16f, 0.5f }, new[] { c.AdvantageX, c.AdvantageY, c.AdvantageSize });
                     Assert.Equal(3, c.MaxRivals);
-                    Assert.Equal(180f, c.Interval);
+                    Assert.Equal(90f, c.Interval);
                     Assert.Equal(0.1f, c.OncomingChance, 4);
                     Assert.Equal(0.15f, c.GroupChance, 4);
                     Assert.Equal(0.75f, c.ChallengeChance);
@@ -354,6 +357,29 @@ namespace RivalCars.Tests
             Assert.True(brake.Braking);
         }
 
+        [Fact]
+        public void RunsFromItsShareOfAlerts()
+        {
+            var brake = new RadarBrake(new Random(1), 0.7f);
+            int braked = 0, ran = 0;
+            for (int i = 0; i < 400; i++)
+            {
+                Until(brake, Ka);
+                Assert.True(brake.Braking != brake.Running);
+                Assert.Equal(brake.Braking ? Slow : float.MaxValue, brake.Cap);
+                bool ranNow = brake.Running;
+                braked += ranNow ? 0 : 1;
+                ran += ranNow ? 1 : 0;
+                for (float t = 0f; t < 4f; t += Dt)
+                {
+                    // One choice for the whole alert.
+                    brake.Update(Dt, t < 0.5f ? Ka : null, Speed, Slow);
+                }
+                Assert.False(brake.Braking || brake.Running);
+            }
+            Assert.InRange(braked / (float)(braked + ran), 0.63f, 0.77f);
+        }
+
         [Theory]
         [InlineData(RadarBrake.K, 1, 120f, true)]
         [InlineData(RadarBrake.Laser, 1, 120f, true)]
@@ -470,6 +496,57 @@ namespace RivalCars.Tests
             Assert.Equal(new[] { 2, 3 }, Enumerable.Range(0, 200).Select(_ => plan.Count(1f, 6)).Distinct().OrderBy(c => c));
             Assert.All(Enumerable.Range(0, 200).Select(_ => plan.Count(1f, 1)), c => Assert.Equal(1, c));
             Assert.All(Enumerable.Range(0, 200).Select(_ => plan.Count(0f, 6)), c => Assert.Equal(1, c));
+        }
+    }
+
+    public class RadarHabitTests
+    {
+        const float Dt = 0.05f;
+
+        /// <summary>The player's speed, km/h, over time with an alert from 1 s to until, and 5 s more.</summary>
+        static bool?[] Drive(Func<float, float> kmh, float until = 9f, int segments = 4, bool wanted = false)
+        {
+            var habit = new RadarHabit();
+            var told = new List<bool?>();
+            for (float t = 0f; t < until + 5f; t += Dt)
+            {
+                bool? slowed = habit.Update(Dt, new[] { RadarBrake.Ka, t >= 1f && t < until ? segments : 0, 150 }, kmh(t) / 3.6f, wanted);
+                if (slowed != null)
+                {
+                    told.Add(slowed);
+                }
+            }
+            Assert.False(habit.Alerted);
+            return told.ToArray();
+        }
+
+        [Fact]
+        public void TellsSlowingFromRunning()
+        {
+            Assert.Equal(new bool?[] { true }, Drive(t => Math.Max(120f, 260f - Math.Max(0f, t - 2f) * 40f)));
+            Assert.Equal(new bool?[] { false }, Drive(t => 260f));
+            Assert.Equal(new bool?[] { false }, Drive(t => t > 3f ? 180f : 260f));
+        }
+
+        [Fact]
+        public void LeavesOutAlertsThatTellNothing()
+        {
+            Assert.Empty(Drive(t => 120f));
+            Assert.Empty(Drive(t => 260f, wanted: true));
+            Assert.Empty(Drive(t => 260f, segments: 1));
+            Assert.Empty(Drive(t => 260f, until: 2f));
+        }
+
+        [Fact]
+        public void NeedsADetector()
+        {
+            var habit = new RadarHabit();
+            Assert.Null(habit.Update(Dt, null, 80f, false));
+            Assert.False(habit.Alerted);
+            habit.Update(Dt, new[] { RadarBrake.K, 2, 150 }, 80f, false);
+            Assert.True(habit.Alerted);
+            habit.Reset();
+            Assert.False(habit.Alerted);
         }
     }
 }

@@ -15,6 +15,8 @@ namespace RivalCars
         const string Detectors = "RivalCars.Detectors";
         /// <summary>From Radar Detector: Dictionary of int to int[], vehicle handle, and its strongest alert's band and segments.</summary>
         const string Alerts = "RadarDetector.RivalAlerts";
+        /// <summary>From Radar Detector: int[] of the player's strongest alert's band and segments, 0 for none, and the clocking speed, km/h.</summary>
+        const string Player = "RadarDetector.PlayerAlert";
         const int PruneMs = 1000;
 
         /// <summary>Rivals' cars, for the car's life: the player can take one.</summary>
@@ -54,6 +56,9 @@ namespace RivalCars
         /// <summary>The car's strongest alert, band and segments; null for none.</summary>
         public static int[] AlertFor(int car) =>
             AppDomain.CurrentDomain.GetData(Alerts) is Dictionary<int, int[]> alerts && alerts.TryGetValue(car, out int[] alert) ? alert : null;
+
+        /// <summary>Null without a detector.</summary>
+        public static int[] PlayerAlert => AppDomain.CurrentDomain.GetData(Player) is int[] alert && alert.Length == 3 ? alert : null;
 
         void Share() => AppDomain.CurrentDomain.SetData(Detectors, cars.Count == 0 ? null : new Dictionary<int, bool>(cars));
     }

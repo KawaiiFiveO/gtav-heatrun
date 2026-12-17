@@ -14,18 +14,15 @@ namespace RivalCars
     {
         public const float ToKmh = 3.6f;
         const int DriveMs = 200;
-        /// <summary>
-        /// The road map's node MapCheck m ahead has one of the game's within MapReach, m; after MapMisses times with none, the
-        /// map isn't used for MapOffMs.
-        /// </summary>
+        /// <summary>Map isn't used for MapOffMs after MapMisses checks with no game node near the one MapCheck ahead, m.</summary>
         const float MapCheck = 60f, MapReach = 5f;
         const int MapMisses = 8, MapOffMs = 15000;
-        /// <summary>The player's road is followed over this speed, m/s, once it's been another one for FollowTicks times DriveMs.</summary>
+        /// <summary>Player's least speed to be followed, m/s, and checks on another road before that.</summary>
         const float FollowSpeed = 12f;
         const int FollowTicks = 2;
-        /// <summary>People on foot are looked for this far around on a shortcut's streets, and from this far before them, m.</summary>
+        /// <summary>Range for people on foot, and distance before a shortcut's streets to look for them, m.</summary>
         const float PedRange = 130f, StreetsNear = 150f;
-        /// <summary>Half of the room a person on foot takes, m.</summary>
+        /// <summary>m.</summary>
         const float PedHalf = 0.5f;
         /// <summary>Nodes are requested this far around the car, each way, m.</summary>
         const float NodeArea = 600f;
@@ -50,9 +47,9 @@ namespace RivalCars
         /// <summary>A contact within this time before a sudden stop makes it a crash; with none, it's a hold.</summary>
         const int ContactMs = 150;
         const string Solid = "something solid";
-        /// <summary>Vehicles that appear in the way are driven through this far from the player at least, m; collision with them is back on past Beside, m.</summary>
+        /// <summary>Least distance from the player to drive through a vehicle, and past it before collision is back on, m.</summary>
         const float Unseen = 50f, Beside = 15f;
-        /// <summary>After a crash into something solid, what's this close is logged, m, the Listed nearest of each kind.</summary>
+        /// <summary>For the log of a crash: range, m, and entities listed of each kind.</summary>
         const float CrashNear = 15f;
         const int Listed = 3;
         /// <summary>The player is close behind: this far, m, to the side by this at most, and over this speed, m/s. Felt over PressedTime, s.</summary>
@@ -70,7 +67,7 @@ namespace RivalCars
         public readonly Style Setup;
         readonly HumanRoads human;
         readonly int seed;
-        /// <summary>Its route on the road map, and the one found from the game's nodes while it's off the map.</summary>
+        /// <summary>Route on the road map, and from the game's nodes when off it.</summary>
         public readonly RoutePlan Planned;
         public readonly Route Route = new Route();
         readonly Action<string> log;
@@ -110,7 +107,7 @@ namespace RivalCars
         public bool Held => heldSince >= 0;
         /// <summary>Speed it brakes to for radar, km/h, set from outside.</summary>
         public float SlowSpeed;
-        /// <summary>Speed factor in curves for the weather, set from outside.</summary>
+        /// <summary>Speed factor in curves.</summary>
         public float Weather = 1f;
         /// <summary>The body's angle to the road, deg.</summary>
         public float Tilt;
@@ -119,9 +116,9 @@ namespace RivalCars
         /// <summary>Null while there's no route, and the game drives.</summary>
         public RoadDriver Road { get; private set; }
         public bool OnMap => onMap;
-        /// <summary>Chance of taking the player's road when it's not on the route, 0 to 1.</summary>
+        /// <summary>Chance of taking the player's road, 0 to 1.</summary>
         public float FollowChance;
-        /// <summary>Length of the route ahead, m.</summary>
+        /// <summary>m.</summary>
         public float RouteLength => onMap ? Planned.Length : Route.Length;
         /// <summary>Why the run ended early; null while the rival drives.</summary>
         public string Wreck { get; private set; }
@@ -136,7 +133,7 @@ namespace RivalCars
             Driver = driver;
             Setup = setup;
             this.human = human;
-            // Other ways each time, where its lines are the same.
+            // Not the same ways each time.
             Planned = new RoutePlan(map, seed ^ Game.GameTime);
             random = new Random(seed ^ Game.GameTime ^ 0x5bd1e995);
             this.seed = seed;
@@ -237,7 +234,7 @@ namespace RivalCars
             if (Brake != null && Brake.Update(dt, alert, Car.Speed, SlowSpeed / ToKmh))
             {
                 string heard = alert == null ? "quiet" : string.Format(CultureInfo.InvariantCulture, "{0} {1}", new[] { "K", "Ka", "Laser" }[alert[0]], alert[1]);
-                log(string.Format(CultureInfo.InvariantCulture, "detector {0}: {1} at {2:0} km/h", heard, Brake.Braking ? "brakes" : "speeds up", Kmh));
+                log(string.Format(CultureInfo.InvariantCulture, "detector {0}: {1} at {2:0} km/h", heard, Brake.Braking ? "brakes" : Brake.Running ? "runs" : "speeds up", Kmh));
             }
         }
 
@@ -311,7 +308,7 @@ namespace RivalCars
                 : CarLimits.FromHandling(0.33f, estimate / 1.15f, 0.8f, 2.2f, estimate);
         }
 
-        /// <summary>Keeps to its route on the road map; false where there's none, or where the game's nodes are elsewhere.</summary>
+        /// <summary>False with no road of the map here.</summary>
         bool FollowMap(int now, Vector3 position)
         {
             bool was = onMap;
@@ -341,7 +338,7 @@ namespace RivalCars
             return onMap;
         }
 
-        /// <summary>When the player has taken another road than the one on the route, takes it too, by FollowChance, or keeps to its own.</summary>
+        /// <summary>Takes the player's road at a fork, by FollowChance.</summary>
         void FollowPlayer(Vector3 position)
         {
             Vehicle player = Game.Player.Character.CurrentVehicle;
@@ -352,7 +349,7 @@ namespace RivalCars
                 partings = 0;
                 return;
             }
-            // Not for the player only passing over to another lane.
+            // The player may only be changing lanes.
             if (++partings == FollowTicks)
             {
                 follows = random.NextDouble() < FollowChance;
@@ -383,7 +380,7 @@ namespace RivalCars
                     Function.Call(Hash.CLEAR_PED_TASKS, Driver.Handle);
                     Function.Call(Hash.SET_DISABLE_SUPERDUMMY, Car.Handle, true);
                     wandering = false;
-                    Road = new RoadDriver(Size(Car).X / 2f, Size(Car).Y / 2f, Limits, Setup, human, seed);
+                    Road = new RoadDriver(SizeOf(Car).X / 2f, SizeOf(Car).Y / 2f, Limits, Setup, human, seed);
                     nextPlan = 0;
                 }
                 Road.Pacing = Weather;
@@ -441,7 +438,7 @@ namespace RivalCars
                 Road.Plan(time, onMap ? Planned.Nodes : Route.Nodes, position, velocity, Traffic(now, position, velocity), rooms.Measure, onMap);
                 if (Road.Road != null)
                 {
-                    walls.Look(position, Road.Trail(Road.Road.Locate(position).Along), Size(Car).X / 2f);
+                    walls.Look(position, Road.Trail(Road.Road.Locate(position).Along), SizeOf(Car).X / 2f);
                 }
             }
             if (Road.Road == null)
@@ -587,7 +584,7 @@ namespace RivalCars
             return true;
         }
 
-        /// <summary>What the car may have hit, for the log: places are from the car along way, to the right, and up, m.</summary>
+        /// <summary>For the log; places are ahead, to the right, and up, m.</summary>
         string Surroundings(Vector3 way, Vector3 velocity)
         {
             Vector3 position = Car.Position, right = Flatland.Right(way);
@@ -684,7 +681,7 @@ namespace RivalCars
                     continue;
                 }
                 near.Add(v);
-                Vector3 size = Size(v);
+                Vector3 size = SizeOf(v);
                 traffic.Add(new Obstacle(v.Handle, v.Position, v.Velocity, size.X / 2f, size.Y / 2f, v != player && !GameApi.IsMissionEntity(v)));
             }
             traffic.AddRange(walls.Found);
@@ -701,10 +698,7 @@ namespace RivalCars
             return traffic;
         }
 
-        /// <summary>
-        /// True for a vehicle the rival drives through: one that the game has just put close ahead, for as long as the player
-        /// can't see it, or until it's passed. The game puts another in the place of one that's removed.
-        /// </summary>
+        /// <summary>Vehicles spawned close ahead are driven through while the player can't see them; the game replaces removed ones at once.</summary>
         bool PassesThrough(Vehicle v, Vector3 position, Vector3 velocity)
         {
             Vector3 gap = v.Position - position, way = Flatland.Flat(velocity);
@@ -732,7 +726,6 @@ namespace RivalCars
             return ghosts.Contains(v);
         }
 
-        /// <summary>No contact with the vehicles it drives through, this frame.</summary>
         void SkipGhosts()
         {
             ghosts.RemoveAll(v => !v.Exists());
@@ -743,7 +736,7 @@ namespace RivalCars
             }
         }
 
-        /// <summary>The obstacle's name for the log. FromHandle crashes the game for a number below zero.</summary>
+        /// <summary>For the log. FromHandle crashes the game for a number below 0.</summary>
         public string Limiter()
         {
             string by = Road?.LimitedBy ?? "game";
@@ -754,7 +747,7 @@ namespace RivalCars
 
         static readonly Dictionary<int, Vector3> Sizes = new Dictionary<int, Vector3>();
 
-        static Vector3 Size(Vehicle v)
+        public static Vector3 SizeOf(Vehicle v)
         {
             int model = v.Model.Hash;
             if (!Sizes.TryGetValue(model, out Vector3 size))

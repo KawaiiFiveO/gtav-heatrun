@@ -66,6 +66,19 @@ namespace RivalCars
         public float Accel;
     }
 
+    /// <summary>The road at one place. Offsets are to the right, m.</summary>
+    struct RoadPlace
+    {
+        /// <summary>Own line, racing line, edges for a line, and middle of a two-way road.</summary>
+        public float Line, Racing, Low, High, Middle;
+        /// <summary>Speed at the cornering limit, m/s, and bend, 1/m, positive to the left.</summary>
+        public float Corner, Bend;
+        public bool OncomingFree;
+        /// <summary>Whether laps were recorded here, and their slide, deg.</summary>
+        public bool Recorded;
+        public float Slide;
+    }
+
     /// <summary>
     /// Drives a car along a road's nodes. Searches positions across the road over the next few seconds, with where traffic
     /// will be, for the path that loses least time; asks vehicles to move aside when there's no gap. Speed along the road
@@ -123,6 +136,8 @@ namespace RivalCars
 
         /// <summary>Furthest a style's Lane moves the line to a side, and its TurnIn along the road, m.</summary>
         const float LaneReach = 3.5f, TurnInReach = 25f;
+        /// <summary>Radii between which FastCurves eases in, m.</summary>
+        const float TightCurve = 150f, FastCurve = 400f;
         /// <summary>Distance after a curve over which a style's Throttle eases back to full, m.</summary>
         const float ThrottleRun = 250f;
         /// <summary>Most that cornering and braking vary with Consistency at 0, and the distance over which they do, m.</summary>
@@ -186,6 +201,9 @@ namespace RivalCars
         /// <summary>The recorded road a planned route is on at each point, null for none, and a place on it near there.</summary>
         Course[] courses = Array.Empty<Course>();
         int[] hints = Array.Empty<int>();
+        /// <summary>By point, for Place.</summary>
+        float[] racingLine = Array.Empty<float>(), lowest = Array.Empty<float>(), highest = Array.Empty<float>(), bending = Array.Empty<float>(), corner = Array.Empty<float>(), lapSlide = Array.Empty<float>(), middles = Array.Empty<float>();
+        bool[] oncomingFree = Array.Empty<bool>(), recorded = Array.Empty<bool>();
         float speed = -1f, targetSpeed = float.MaxValue, lastSide, sideAccel;
 
         /// <summary>human can have no roads. seed makes the rival's own mix of lines, drifts, and mistakes.</summary>
@@ -240,61 +258,10 @@ namespace RivalCars
         public void Plan(double now, IReadOnlyList<RoadNode> nodes, Vector3 position, Vector3 velocity, List<Obstacle> traffic,
             Func<Vector3, Vector3, Lanes, float, Room> measure, bool planned = false)
         {
-            car = unpaced.InCurves(Pacing);
-            if (!planned)
-            {
-                Course course = human.Find(position, Flatland.Flat(velocity), out int place);
-                OnCourse = course != null && (course.Closed || (course.Count - place) * course.Step > 300f);
-                if (OnCourse)
-                {
-                    // The recorded road takes the place of the game's nodes, which jump sideways where lanes change.
-                    nodes = Places(course, place);
-                }
-            }
-            if (nodes.Count < 3)
+            if (!Look(now, nodes, position, velocity, measure, planned, out Spot here))
             {
                 return;
             }
-            var centers = new List<Vector3>();
-            foreach (RoadNode node in nodes)
-            {
-                centers.Add(node.Position);
-            }
-            var road = new Line(centers);
-            Spot here = road.Locate(position);
-            if (Road != null)
-            {
-                // The path keeps its place as the road's line changes.
-                float moved = here.Side - Road.Locate(position).Side;
-                for (int i = 0; i < path.Count; i++)
-                {
-                    PathPoint p = path[i];
-                    p.Side += moved;
-                    path[i] = p;
-                }
-                lastSide += moved;
-            }
-            Road = road;
-            if (speed < 0f)
-            {
-                speed = Flatland.Flatten(velocity).Length();
-            }
-            float since = lastPlanned < 0 ? 0f : (float)Math.Max(0, Math.Min(0.5, now - lastPlanned));
-            lastPlanned = now;
-            travelled += speed * since;
-            if (style.Pressure < 0f)
-            {
-                double sooner = speed * since * PressedMistakes * -style.Pressure * Pressed;
-                nextCarHit -= sooner;
-                nextWallHit -= sooner;
-            }
-            Survey(nodes, here.Along, measure);
-            if (planned)
-            {
-                OnCourse = courses[here.Index] != null;
-            }
-            SetLine(here.Along, planned);
-
             PathPoint start = Start(now, here.Side, out int kept);
             for (int i = 1; i <= Steps; i++)
             {
@@ -340,6 +307,92 @@ namespace RivalCars
                 nextWallHit = Until(style.WallHits);
             }
             wallMistake |= travelled > nextWallHit;
+        }
+
+        /// <summary>Reads the road for Place, for a car driven by someone else. False with no road.</summary>
+        public bool Study(double now, IReadOnlyList<RoadNode> nodes, Vector3 position, Vector3 velocity, Func<Vector3, Vector3, Lanes, float, Room> measure, bool planned)
+        {
+            speed = Flatland.Flatten(velocity).Length();
+            return Look(now, nodes, position, velocity, measure, planned, out _);
+        }
+
+        public RoadPlace Place(float along)
+        {
+            int i = Index(along);
+            return new RoadPlace
+            {
+                Line = LineAt(along),
+                Racing = racingLine[i],
+                Low = lowest[i],
+                High = highest[i],
+                Middle = middles[i],
+                Corner = corner[i],
+                Bend = bending[i],
+                OncomingFree = oncomingFree[i],
+                Recorded = recorded[i],
+                Slide = lapSlide[i],
+            };
+        }
+
+        /// <summary>Finds the road, its edges, and the line and speeds along it.</summary>
+        bool Look(double now, IReadOnlyList<RoadNode> nodes, Vector3 position, Vector3 velocity, Func<Vector3, Vector3, Lanes, float, Room> measure, bool planned, out Spot here)
+        {
+            here = default;
+            car = unpaced.InCurves(Pacing);
+            if (!planned)
+            {
+                Course course = human.Find(position, Flatland.Flat(velocity), out int place);
+                OnCourse = course != null && (course.Closed || (course.Count - place) * course.Step > 300f);
+                if (OnCourse)
+                {
+                    // The recorded road takes the place of the game's nodes, which jump sideways where lanes change.
+                    nodes = Places(course, place);
+                }
+            }
+            if (nodes.Count < 3)
+            {
+                return false;
+            }
+            var centers = new List<Vector3>();
+            foreach (RoadNode node in nodes)
+            {
+                centers.Add(node.Position);
+            }
+            var road = new Line(centers);
+            here = road.Locate(position);
+            if (Road != null)
+            {
+                // The path keeps its place as the road's line changes.
+                float moved = here.Side - Road.Locate(position).Side;
+                for (int i = 0; i < path.Count; i++)
+                {
+                    PathPoint p = path[i];
+                    p.Side += moved;
+                    path[i] = p;
+                }
+                lastSide += moved;
+            }
+            Road = road;
+            if (speed < 0f)
+            {
+                speed = Flatland.Flatten(velocity).Length();
+            }
+            float since = lastPlanned < 0 ? 0f : (float)Math.Max(0, Math.Min(0.5, now - lastPlanned));
+            lastPlanned = now;
+            travelled += speed * since;
+            if (style.Pressure < 0f)
+            {
+                double sooner = speed * since * PressedMistakes * -style.Pressure * Pressed;
+                nextCarHit -= sooner;
+                nextWallHit -= sooner;
+            }
+            Survey(nodes, here.Along, measure);
+            if (planned)
+            {
+                OnCourse = courses[here.Index] != null;
+            }
+            SetLine(here.Along, planned);
+            return true;
         }
 
         /// <summary>A recorded road as nodes, from a little behind a place to past the furthest the car can plan.</summary>
@@ -567,6 +620,13 @@ namespace RivalCars
                 line = Ease(Ease(line));
             }
             float[] bends = RacingLine.Bends(Road, line);
+            racingLine = racing;
+            lowest = low;
+            highest = high;
+            bending = bends;
+            corner = new float[n];
+            lapSlide = new float[n];
+            recorded = new bool[n];
             limit = new float[n];
             var curve = new bool[n];
             for (int i = n - 1; i >= 0; i--)
@@ -574,7 +634,7 @@ namespace RivalCars
                 float bend = Math.Abs(bends[i]), vary = Vary(places[i].Found ? places[i].Along : travelled + i * Line.Step - along);
                 // Left curves are positive. Eased in, as a straight has a bit of both.
                 float side = 1f + ((bends[i] > 0f ? style.LeftCurves : style.RightCurves) - 1f) * Math.Min(1f, bend * 1000f);
-                float used = grip * side * vary;
+                float used = grip * side * vary * (1f + (style.FastCurves - 1f) * Fastness(bend));
                 float most = bend < 0.0002f ? 200f : (float)Math.Sqrt(used * 1.1f / bend);
                 if (places[i].Found && places[i].Speed > 0f)
                 {
@@ -585,6 +645,9 @@ namespace RivalCars
                 {
                     most = Math.Min(most, (float)Math.Sqrt(used * (style.RacingLine + (1f - style.RacingLine) * ShareOfGrip(1f / bend)) / bend));
                 }
+                corner[i] = most;
+                recorded[i] = places[i].Found;
+                lapSlide[i] = places[i].Slide;
                 limit[i] = most;
                 curve[i] = most < Pace;
                 if (i + 1 < n)
@@ -665,6 +728,9 @@ namespace RivalCars
             }
         }
 
+        /// <summary>0 for tight to 1 for fast, by bend, 1/m.</summary>
+        public static float Fastness(float bend) => Math.Max(0f, Math.Min(1f, (1f / Math.Max(1e-5f, bend) - TightCurve) / (FastCurve - TightCurve)));
+
         /// <summary>Factor for cornering and braking at a place, the rival's own there.</summary>
         float Vary(double at)
         {
@@ -686,10 +752,8 @@ namespace RivalCars
         {
             int n = line.Length;
             wrongSide = new float[n];
-            if (style.Oncoming <= 0f)
-            {
-                return;
-            }
+            oncomingFree = new bool[n];
+            middles = new float[n];
             // Distance to the nearest place it can't be used, from both ends.
             var room = new float[n];
             for (int pass = 0; pass < 2; pass++)
@@ -701,11 +765,13 @@ namespace RivalCars
                     bool two = places[i].Found ? places[i].TwoWay && !places[i].Course.Street : lanes[i].TwoWay;
                     float left = this.room[i].Left, middle = places[i].Found ? Across(i, places[i].Left) : lanes[i].Middle;
                     bool usable = two && left < middle - Lanes.Width + 0.6f && Math.Abs(Road.Curvature[i]) < 1f / RunRadius;
+                    oncomingFree[i] = usable;
+                    middles[i] = middle;
                     free = usable ? Math.Min(RunEase, free + Line.Step) : 0f;
                     room[i] = pass == 0 ? free : Math.Min(room[i], free);
                 }
             }
-            for (int i = 0; i < n; i++)
+            for (int i = 0; style.Oncoming > 0f && i < n; i++)
             {
                 double at = places[i].Found ? places[i].Along : travelled + i * Line.Step - along;
                 int stretch = (int)Math.Floor(at / RunLength);

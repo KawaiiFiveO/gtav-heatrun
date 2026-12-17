@@ -84,6 +84,7 @@ namespace RivalCars
             var sideways = new[] { new List<float> { 0f }, new List<float> { 0f } };
             double slowest = 0.0;
             int hits = 0, hitsRecorded = 0, stops = 0, joins = 0;
+            float asked = 0f;
             bool hitting = false, on = false, slow = false, off = false;
             var touched = new HashSet<int>();
             for (int frame = 0; frame * Dt < seconds; frame++)
@@ -111,6 +112,10 @@ namespace RivalCars
                     driven.UnionWith(plan.Roads.Take(Math.Max(1, plan.Roads.Count - 12)));
                     shortest = Math.Min(shortest, driver.Road == null ? float.MaxValue : driver.Road.Length - driver.Road.Locate(position).Along);
                 }
+                if (frame % 3 == 0 && watcher != null)
+                {
+                    watcher(now, position, velocity, forward, asked, traffic.Where(c => Flat2D(c.Position - at) < 250f * 250f).Select(c => new Obstacle(c.Id, c.Position, c.Way * c.Speed, c.HalfWidth, c.HalfLength, true)).ToList());
+                }
                 if (frame % 6 == 0)
                 {
                     var seen = traffic.Where(c => Flat2D(c.Position - at) < 380f * 380f).Select(c => new Obstacle(c.Id, c.Position, c.Way * c.Speed, c.HalfWidth, c.HalfLength, true)).ToList();
@@ -131,6 +136,7 @@ namespace RivalCars
                 }
                 sideways[on ? 0 : 1].Add(now > 2f ? Math.Abs(side) : 0f);
                 velocity = m.Velocity;
+                asked = m.Accel <= 0f ? 0f : Math.Min(1f, m.Accel / Math.Max(0.1f, new CarLimits().AccelAt(velocity.Length())));
                 position += velocity * Dt;
                 Spot spot = driver.Road.Locate(position);
                 position.Z = driver.Road.At(spot.Along).Z;

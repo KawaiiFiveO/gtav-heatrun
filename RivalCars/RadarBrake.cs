@@ -2,7 +2,7 @@ using System;
 
 namespace RivalCars
 {
-    /// <summary>A rival's reaction to its detector: brakes for an alert after a moment, and speeds up once it's over. No game calls.</summary>
+    /// <summary>A rival's reaction to its detector: brakes for an alert after a moment until it's over, or runs. No game calls.</summary>
     sealed class RadarBrake
     {
         /// <summary>RadarDetector's Band values.</summary>
@@ -14,23 +14,35 @@ namespace RivalCars
         const float FastSpeed = 200f / 3.6f;
 
         readonly Random random;
+        readonly float share;
         float react = -1f, quiet;
 
-        public RadarBrake(Random random)
+        /// <summary>share is the share of alerts it brakes for.</summary>
+        public RadarBrake(Random random, float share = 1f)
         {
             this.random = random;
+            this.share = share;
         }
 
         public bool Braking { get; private set; }
+        public bool Running { get; private set; }
         /// <summary>The rival's highest speed now, m/s.</summary>
         public float Cap { get; private set; } = float.MaxValue;
 
-        /// <summary>alert is a band and its segments, or null; speeds are m/s. True when it starts or stops braking.</summary>
+        /// <summary>alert is a band and its segments, or null; speeds are m/s. True when Braking changes, or Running starts.</summary>
         public bool Update(float dt, int[] alert, float speed, float slowSpeed)
         {
-            bool before = Braking, heard = alert != null && Counts(alert[0], alert[1], Braking ? float.MaxValue : speed);
+            bool before = Braking, ran = Running, heard = alert != null && Counts(alert[0], alert[1], Braking || Running ? float.MaxValue : speed);
             quiet = heard ? 0f : quiet + dt;
-            if (heard && react < 0f)
+            if (Running)
+            {
+                Running = quiet <= Hold;
+            }
+            else if (heard && react < 0f && random.NextDouble() >= share)
+            {
+                Running = true;
+            }
+            else if (heard && react < 0f)
             {
                 react = ReactLeast + (ReactMost - ReactLeast) * (float)random.NextDouble();
             }
@@ -45,7 +57,7 @@ namespace RivalCars
                 react = -1f;
             }
             Cap = Braking ? slowSpeed : float.MaxValue;
-            return Braking != before;
+            return Braking != before || (Running && !ran);
         }
 
         public static bool Counts(int band, int segments, float speed) =>

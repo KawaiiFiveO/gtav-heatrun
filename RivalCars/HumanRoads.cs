@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using GTA.Math;
 
 namespace RivalCars
@@ -202,6 +203,9 @@ namespace RivalCars
         const float Stretch = 1600f, Change = 500f;
         const double SingleLine = 0.4;
 
+        /// <summary>Seed for the average of the recorded lines.</summary>
+        public const int Average = -1;
+
         readonly int seed;
         readonly float computed;
 
@@ -215,6 +219,11 @@ namespace RivalCars
         /// <summary>Each line's share at a place; they add up to 1.</summary>
         public float[] Shares(Course course, int place)
         {
+            if (seed == Average)
+            {
+                int recorded = Math.Max(1, course.Grips.Count(g => g > 0f));
+                return course.Grips.Select(g => g > 0f || course.Lines == 1 ? 1f / recorded : 0f).ToArray();
+            }
             float along = place * course.Step, length = course.Count * course.Step;
             int stretches = Math.Max(1, (int)(length / Stretch));
             float each = length / stretches;
