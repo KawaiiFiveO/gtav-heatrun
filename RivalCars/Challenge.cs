@@ -6,42 +6,39 @@ namespace RivalCars
 
     enum ChallengeStage { Waiting, MovingIn, Holding, Over }
 
-    /// <summary>The rival and the player, as a challenge sees them. Speeds are m/s.</summary>
+    /// <summary>Speeds are m/s.</summary>
     struct Meeting
     {
-        /// <summary>How far the rival is ahead of the player, and to the right, between the cars' middles, m.</summary>
+        /// <summary>Rival's distance ahead of the player, and to the right, m.</summary>
         public float Lead, Side;
         public float PlayerSpeed, Cruise;
-        /// <summary>The player drives on a highway the same way as the rival.</summary>
+        /// <summary>Player is on a highway, going the same way.</summary>
         public bool Open;
         public bool RoomInFront;
     }
 
-    /// <summary>
-    /// A rival coming up from behind matches the player's speed, in front or behind, signals, and drives off after a few
-    /// seconds, whatever the player does. No game calls.
-    /// </summary>
+    /// <summary>A rival matches the player's speed, in front or behind, then drives off, whatever the player does. No game calls.</summary>
     sealed class Challenge
     {
         const float Kmh = 1f / 3.6f;
-        /// <summary>It starts with the rival up to this far behind the player, m, and this much faster at its cruise speed, m/s.</summary>
+        /// <summary>Farthest behind the player for a start, m, and least speed over theirs, m/s.</summary>
         const float Farthest = 150f, Faster = 20f * Kmh;
-        /// <summary>The player's lowest speed for one to start, and the rival's lowest during it, m/s; and the longest it tries to reach the player, s.</summary>
+        /// <summary>Lowest speed of the player for a start, and of the rival during it, m/s; and longest approach, s.</summary>
         const float Slowest = 60f * Kmh, MoveTime = 20f;
-        /// <summary>Places ahead of and behind the player, m, and how close to one counts as in place, in any lane beside theirs.</summary>
+        /// <summary>Places ahead and behind, m, and how close counts as in place.</summary>
         const float FrontLead = 20f, BehindLead = -16f, Close = 9f, CloseSide = 5f;
-        /// <summary>This close to the player for this long, m and s, is in place too, as traffic can keep it from its place.</summary>
+        /// <summary>Also in place once this close, m, for this long, s: traffic can block its place.</summary>
         const float Near = 40f, NearTime = 4f;
-        /// <summary>Speed toward the place, m/s per m left: faster, and the driver would dodge the player's car.</summary>
+        /// <summary>m/s per m left; the driver dodges the player's car at a faster approach.</summary>
         const float Approach = 0.22f;
-        /// <summary>It passes the player at this much over their speed at least, m/s, and moves over once this far ahead, m.</summary>
+        /// <summary>Least speed over the player's to pass, m/s, and lead before moving over, m.</summary>
         const float PassSpeed = 12f, PassLead = 11f;
 
         readonly Random random;
         readonly float fastest;
         float time, near, hold;
 
-        /// <summary>No challenge starts with the player over fastest, m/s.</summary>
+        /// <summary>fastest is the player's highest speed for a start, m/s.</summary>
         public Challenge(Random random, float fastest)
         {
             this.random = random;
@@ -50,11 +47,9 @@ namespace RivalCars
 
         public ChallengeStage Stage { get; private set; }
         public ChallengeWay Way { get; private set; }
-        /// <summary>Why it's over.</summary>
         public string Result { get; private set; } = "";
-        /// <summary>The rival's highest speed now, m/s.</summary>
+        /// <summary>m/s.</summary>
         public float Cap { get; private set; } = float.MaxValue;
-        /// <summary>The rival keeps to the player's line.</summary>
         public bool LineUp { get; private set; }
 
         public void Update(float dt, Meeting m)

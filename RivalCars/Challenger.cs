@@ -7,14 +7,14 @@ using RadarDetector;
 
 namespace RivalCars
 {
-    /// <summary>Runs a rival's challenge in the game: where the cars are, the room around the player, and the horn or high beams.</summary>
+    /// <summary>Runs a rival's challenge in the game.</summary>
     sealed class Challenger
     {
-        /// <summary>Room in front of the player, from their car's middle, m, and how wide, to each side.</summary>
+        /// <summary>Room needed in front of the player, and to each side, m.</summary>
         const float RoomAhead = 38f, RoomSide = 2.2f;
         /// <summary>Within this, m, the lead is measured along the player's direction.</summary>
         const float Near = 60f;
-        /// <summary>Time from one signal to the next, and how long each lasts, ms.</summary>
+        /// <summary>ms.</summary>
         const int HonkEvery = 600, Honk = 300, FlashEvery = 400, Flash = 200;
         const int Honks = 2, Flashes = 3;
         const int LookMs = 200;
@@ -31,7 +31,6 @@ namespace RivalCars
         int nextLook, signalStart, honked, lastHighway = -OffHighwayMs;
         bool lit, front;
 
-        /// <summary>fastest is the player's highest speed for a challenge, m/s.</summary>
         public Challenger(Rival rival, Random random, float fastest, Action<string> log)
         {
             this.rival = rival;
@@ -39,7 +38,6 @@ namespace RivalCars
             challenge = new Challenge(random, fastest);
         }
 
-        /// <summary>Not over yet.</summary>
         public bool Active => challenge.Stage != ChallengeStage.Over;
 
         /// <summary>For the screen; empty before and after.</summary>
@@ -83,7 +81,7 @@ namespace RivalCars
         {
             Vector3 gap = rival.Car.Position - car.Position, way = Flatland.Flat(car.ForwardVector), right = Flatland.Right(way);
             float distance = gap.Length(), along = Vector3.Dot(gap, way);
-            // Far off on a winding road, the player's direction doesn't tell which of them is ahead.
+            // Far off, the player's direction doesn't tell who's ahead.
             meeting.Lead = distance < Near ? along : Vector3.Dot(gap, rival.Car.ForwardVector) < 0f ? -distance : distance;
             Line road = rival.Road?.Road;
             meeting.Side = road != null ? rival.Road.Side - road.Locate(car.Position).Side : Vector3.Dot(gap, right);
@@ -116,7 +114,6 @@ namespace RivalCars
             }
         }
 
-        /// <summary>Honks in front of the player, and flashes the high beams behind.</summary>
         void Signal(int now)
         {
             int since = now - signalStart;

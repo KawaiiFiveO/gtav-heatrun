@@ -6,15 +6,15 @@ using GTA.Native;
 
 namespace RivalCars
 {
-    /// <summary>Finds walls across a rival's planned path, such as a barrier's end, with rays along it. RoomFinder only measures to the sides.</summary>
+    /// <summary>Finds walls across a rival's path, such as a barrier's end; RoomFinder only measures to the sides.</summary>
     sealed class WallEnds
     {
-        /// <summary>Parts of the path looked at, and the rays' height over the ground, m.</summary>
+        /// <summary>Parts of the path checked, and height of the rays, m.</summary>
         const int Parts = 8;
         const float RayHeight = 0.6f;
-        /// <summary>A surface counts when it faces the car and is upright: by the cosine to the path, and its normal's height.</summary>
+        /// <summary>Least cosine to the path, and highest normal, of a wall.</summary>
         const float Facing = 0.5f, Upright = 0.5f;
-        /// <summary>Hits this close, m, are the same end; one this far away, m, is forgotten.</summary>
+        /// <summary>Hits this close are the same wall; one this far away is forgotten, m.</summary>
         const float Same = 2.5f, Gone = 200f;
         const float HalfWidth = 0.5f, HalfLength = 1f;
 
@@ -29,7 +29,7 @@ namespace RivalCars
 
         public IReadOnlyList<Obstacle> Found => found;
 
-        /// <summary>Looks along the path's points; halfCar is half the car's width, m.</summary>
+        /// <summary>halfCar is half the car's width, m.</summary>
         public void Look(Vector3 position, List<Vector3> path, float halfCar)
         {
             found.RemoveAll(o => o.Position.DistanceTo(position) > Gone);

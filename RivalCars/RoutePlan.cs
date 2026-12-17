@@ -4,7 +4,7 @@ using GTA.Math;
 
 namespace RivalCars
 {
-    /// <summary>Roads that take the place of a route's from a point on, distance along it, m.</summary>
+    /// <summary>Roads in place of the route's from a distance along it, m.</summary>
     sealed class Detour
     {
         public readonly float From;
@@ -17,49 +17,41 @@ namespace RivalCars
         }
     }
 
-    /// <summary>
-    /// A rival's way over the road map: roads chosen past where it can see, so the road ahead never ends. Where a recorded
-    /// road runs along it, the nodes are that road's; at the joins, they ease from one to the other. No game calls.
-    /// </summary>
+    /// <summary>A rival's route over the road map, extended ahead of it. Nodes are a recorded road's where there's one. No game calls.</summary>
     sealed class RoutePlan
     {
-        /// <summary>The route is made longer when less than this is ahead, by Search, m; nodes behind are kept for Behind.</summary>
+        /// <summary>Least route ahead, length added, and length kept behind, m.</summary>
         const float Least = 1400f, Search = 1200f, Behind = 600f;
-        /// <summary>The nodes given, behind and ahead of the car, m.</summary>
+        /// <summary>Nodes given to the driver, m.</summary>
         const float Back = 80f, Ahead = 680f;
-        /// <summary>The car joins a road this close, and has left its route past OffRoute, m.</summary>
+        /// <summary>Distance to join a road, and to have left the route, m.</summary>
         const float Join = 30f, OffRoute = 45f;
 
-        /// <summary>Costs of a way, m: per deg away from straight on at a fork, for a lane change, per m off the highway, and for a road just driven.</summary>
+        /// <summary>Costs, m: per deg of turn at a fork, per lane change, per m off the highway, and for a road just driven.</summary>
         const float TurnCost = 3f, LaneChangeCost = 40f, OffHighwayCost = 0.3f, AgainCost = 400f;
-        /// <summary>A way that costs this much more, m, is picked 2.7 times less often.</summary>
+        /// <summary>Extra cost that makes a way 2.7 times less likely, m.</summary>
         const float Spread = 100f;
-        /// <summary>Roads passed this long ago, m, are no longer just driven; and the road over which a fork's turns are measured, m.</summary>
+        /// <summary>Distance for which a road counts as just driven, and over which turns are measured, m.</summary>
         const float Remembered = 3000f, ForkChord = 60f;
 
-        /// <summary>
-        /// Following a vehicle: it has left the route when another road is closer by Clearly, m. The route can change at any fork
-        /// from Notice ahead, m, and just past one, to a road up to Late to the side, m. A way to its road is up to Around times
-        /// the distance to it, and AroundMore, m.
-        /// </summary>
+        /// <summary>Following: the vehicle's road is closer than the route by Clearly; forks from Notice ahead, or Late to the side, can be taken; longest way is Around times the distance, plus AroundMore, m.</summary>
         const float Clearly = 3f, Notice = 5f, Late = 7f, Around = 1.6f, AroundMore = 250f;
-        /// <summary>A change of route this close ahead, m, bends onto the new road from the car's place and direction, over BendOver, m.</summary>
+        /// <summary>A change of route this close bends onto the new road over BendOver, m.</summary>
         const float BendNear = 80f, BendOver = 120f;
-        /// <summary>Highway before and after a shortcut's streets on which its line can be used, m.</summary>
+        /// <summary>Highway at a shortcut's ends on which its line can be used, m.</summary>
         const float StreetLead = 110f;
-        /// <summary>A shortcut this far past a fork, m, is reached from it; the chance of taking one comes again after OfferAgain, m.</summary>
+        /// <summary>Farthest a shortcut's start is past a fork, and distance before it's offered again, m.</summary>
         const float ToStreets = 250f, OfferAgain = 3000f;
 
-        /// <summary>The route keeps to a recorded road where its own nodes have no place on it, for up to Gap, m, if they're this close to it, m.</summary>
+        /// <summary>Longest stretch of nodes off a recorded road that still counts as on it, and how far off, m.</summary>
         const float Gap = 400f, Wide = 16f;
-        /// <summary>Shorter stretches of a recorded road aren't used, m.</summary>
+        /// <summary>m.</summary>
         const float ShortestRun = 100f;
-        /// <summary>Over which the nodes ease to and from a recorded road, m.</summary>
+        /// <summary>m.</summary>
         const float Blend = 150f;
-        /// <summary>Places on a recorded road per node.</summary>
         const int Every = 4;
         const float LeastStep = 4f, JoinStep = 25f;
-        /// <summary>A node this far off the line between those beside it, m, isn't used where the road before and after is in line with it, by the cosine.</summary>
+        /// <summary>Nodes this far off a straight road are dropped, m; straight is by cosine.</summary>
         const float Spike = 2.5f, StraightOn = 0.85f;
 
         struct Stop
@@ -71,14 +63,13 @@ namespace RivalCars
             public float Along;
         }
 
-        /// <summary>A road on the route, and where it ends along it, m.</summary>
+        /// <summary>End is along the route, m.</summary>
         struct Leg
         {
             public MapRoad Road;
             public float End;
         }
 
-        /// <summary>A stretch of stops on a recorded road.</summary>
         struct Run
         {
             public int First, Last;
@@ -88,19 +79,19 @@ namespace RivalCars
         {
             public MapRoad Road;
             public Way Before;
-            /// <summary>From the route's end to the road's, m.</summary>
+            /// <summary>m.</summary>
             public float Gone, Cost;
         }
 
         readonly RoadMap map;
         readonly Random random;
-        /// <summary>The map's nodes along the route, and those given to the driver.</summary>
+        /// <summary>Map's nodes, and the driver's.</summary>
         readonly List<Stop> stops = new List<Stop>(), path = new List<Stop>();
         readonly List<Leg> legs = new List<Leg>();
-        /// <summary>Shortcuts the route has come by, and where along it, m.</summary>
+        /// <summary>Shortcuts passed, and where, m.</summary>
         readonly Dictionary<int, float> offered = new Dictionary<int, float>();
         float gone;
-        /// <summary>The road already driven when the route changed close by, and where; the rest bends on from it.</summary>
+        /// <summary>Road already driven at a close change of route, and where that was.</summary>
         readonly List<Stop> driven = new List<Stop>();
         float bentAt;
 
@@ -110,24 +101,21 @@ namespace RivalCars
             random = new Random(seed);
         }
 
-        /// <summary>At forks, goes the way most in line with the road, not one at random.</summary>
+        /// <summary>Goes straight on at forks, not at random.</summary>
         public bool Straight { get; set; }
         bool wasStraight;
-        /// <summary>The road around the car; empty with no route.</summary>
         public IReadOnlyList<RoadNode> Nodes { get; private set; } = Array.Empty<RoadNode>();
         public bool Ready => Nodes.Count > 0;
         /// <summary>Distance along the route since it started, m.</summary>
         public float Gone => gone;
-        /// <summary>Route decided ahead of the car, m.</summary>
+        /// <summary>Route ahead, m.</summary>
         public float Length => stops.Count == 0 ? 0f : stops[stops.Count - 1].Along - gone;
-        /// <summary>Numbers of the last roads on the route, up to its end.</summary>
         public IReadOnlyList<int> Roads => legs.ConvertAll(l => l.Road.Index);
-        /// <summary>Chance of taking a shortcut over city streets where the route passes one, 0 to 1; none with Straight.</summary>
+        /// <summary>Chance of taking a shortcut, 0 to 1; none with Straight.</summary>
         public float Shortcuts { get; set; }
-        /// <summary>City streets are on the route, up to ahead m from here.</summary>
+        /// <summary>Within ahead, m.</summary>
         public bool StreetAhead(float ahead) => legs.Exists(l => l.Road.Street && l.End > gone && l.End - l.Road.Length < gone + ahead);
 
-        /// <summary>Times a route was started.</summary>
         public int Starts { get; private set; }
 
         public void Clear()
@@ -140,7 +128,7 @@ namespace RivalCars
             Nodes = Array.Empty<RoadNode>();
         }
 
-        /// <summary>Follows the car; false with no road of the map there.</summary>
+        /// <summary>False with no road of the map there.</summary>
         public bool Update(Vector3 position, Vector3 way)
         {
             if (stops.Count > 0 && !Follow(position))
@@ -164,7 +152,7 @@ namespace RivalCars
             return true;
         }
 
-        /// <summary>The chance of the shortcuts that the planned route passes, for a route planned with Straight.</summary>
+        /// <summary>For a route planned with Straight.</summary>
         void OfferShortcuts()
         {
             int from = legs.FindIndex(l => l.End >= gone + Notice);
@@ -204,10 +192,7 @@ namespace RivalCars
             Nodes = nodes;
         }
 
-        /// <summary>
-        /// The roads that lead from the route to a vehicle's road; null when it's on the route, or there's no way there ahead.
-        /// own is the rival's position.
-        /// </summary>
+        /// <summary>Way from the route to a vehicle's road; null when it's on the route, or with no way. own is the rival's position.</summary>
         public Detour WayTo(Vector3 position, Vector3 direction, Vector3 own)
         {
             if (legs.Count == 0 || !map.Find(position, Flatland.Flat(direction), Join, out MapRoad road, out float along, out float off, null)
@@ -248,12 +233,11 @@ namespace RivalCars
             return null;
         }
 
-        /// <summary>Changes the route to a way from WayTo.</summary>
         public void Take(Detour way)
         {
             foreach (int street in new List<int>(offered.Keys))
             {
-                // Shortcuts past the change of route can come again.
+                // Shortcuts past the change can be offered again.
                 if (offered[street] > way.From + 0.5f)
                 {
                     offered.Remove(street);
@@ -282,7 +266,7 @@ namespace RivalCars
             Show();
         }
 
-        /// <summary>The roads after one road up to another, over the shortest way of at most most m between them; null for none.</summary>
+        /// <summary>Shortest way to a road, itself included; null when over most, m.</summary>
         List<MapRoad> Reach(MapRoad from, MapRoad to, float most)
         {
             var open = new List<Way> { new Way { Road = from } };
@@ -320,7 +304,7 @@ namespace RivalCars
             return null;
         }
 
-        /// <summary>One of the game's nodes on the route, this far ahead, m; null with no route.</summary>
+        /// <summary>A game node on the route, ahead, m.</summary>
         public Vector3? MapPoint(float ahead)
         {
             foreach (Stop stop in stops)
@@ -333,14 +317,14 @@ namespace RivalCars
             return null;
         }
 
-        /// <summary>Moves gone to the car's place; false when it's off the route.</summary>
+        /// <summary>False when the car is off the route.</summary>
         bool Follow(Vector3 position)
         {
             float nearest = OffRoute;
             int best = -1;
             for (int i = 0; i < path.Count; i++)
             {
-                // Only near the last place, as a route can cross itself.
+                // A route can cross itself.
                 if (path[i].Along < gone - 60f || path[i].Along > gone + 300f)
                 {
                     continue;
@@ -367,7 +351,7 @@ namespace RivalCars
             {
                 return false;
             }
-            // Some road behind the car, for the driver's view of the curve it's in.
+            // The driver needs some road behind it.
             MapRoad first = road;
             float before = along;
             var behind = new List<MapRoad>();
@@ -399,7 +383,6 @@ namespace RivalCars
             legs.Add(new Leg { Road = road, End = start + road.Length });
         }
 
-        /// <summary>Finds the ways on from the route's end, up to Search m, and adds one of them.</summary>
         void Extend()
         {
             var open = new List<Way>();
@@ -442,10 +425,7 @@ namespace RivalCars
             chosen.ForEach(Append);
         }
 
-        /// <summary>
-        /// Where the chosen roads, after last, which ends at end, pass a shortcut, takes it by chance in place of the rest.
-        /// Gives how many of the chosen roads are before it; -1 for no shortcut.
-        /// </summary>
+        /// <summary>Takes a shortcut by chance in place of the rest of chosen, which follows last, ending at end. Gives the number of chosen roads kept; -1 for no shortcut.</summary>
         int AddShortcut(MapRoad last, float end, List<MapRoad> chosen)
         {
             for (int i = -1; !Straight && i < chosen.Count; i++)
@@ -473,7 +453,7 @@ namespace RivalCars
             return -1;
         }
 
-        /// <summary>The way from a road's end to a shortcut's first road, itself included, over at most ToStreets m of other roads; null for none.</summary>
+        /// <summary>Way to a shortcut's first road, itself included, within ToStreets; null for none.</summary>
         List<MapRoad> WayToStreets(MapRoad road)
         {
             var open = new List<Way> { new Way { Road = road } };
@@ -501,7 +481,7 @@ namespace RivalCars
             return null;
         }
 
-        /// <summary>The shortcut's road after a road; null for none.</summary>
+        /// <summary>Null for none.</summary>
         MapRoad StreetAfter(MapRoad road)
         {
             int i = Array.FindIndex(road.Next, n => map.Roads[n].Street);
@@ -562,7 +542,7 @@ namespace RivalCars
             return best;
         }
 
-        /// <summary>Makes the driver's nodes from the stops: those of a recorded road where there's one, and the map's eased to it elsewhere.</summary>
+        /// <summary>Makes the driver's nodes from the stops.</summary>
         void Compose()
         {
             MarkStreets();
@@ -585,7 +565,6 @@ namespace RivalCars
             Bend();
         }
 
-        /// <summary>Gives each node the direction of the path there.</summary>
         void Face()
         {
             for (int i = 0; i < path.Count; i++)
@@ -595,7 +574,7 @@ namespace RivalCars
             }
         }
 
-        /// <summary>After a change of route close to the car, joins the road driven to the new one, with no jump in place or direction.</summary>
+        /// <summary>Joins the road driven to a new route with no jump.</summary>
         void Bend()
         {
             if (driven.Count == 0 || gone > bentAt + BendOver + Back)
@@ -625,7 +604,7 @@ namespace RivalCars
             Face();
         }
 
-        /// <summary>Puts the highway just before and after a shortcut's streets on the shortcut's line, as it has the turns there.</summary>
+        /// <summary>Uses a shortcut's line on the highway at its ends, as it has the turns.</summary>
         void MarkStreets()
         {
             for (int i = 1; i < stops.Count; i++)
@@ -665,7 +644,7 @@ namespace RivalCars
 
         float Far(Vector3 point, int stop) => Flatland.Flatten(point - stops[stop].Node.Position).Length();
 
-        /// <summary>The stretches of the route that run along a recorded road, long enough to use. Places outside them are dropped.</summary>
+        /// <summary>Stretches of the route along a recorded road.</summary>
         List<Run> Recorded()
         {
             var runs = new List<Run>();
@@ -685,7 +664,7 @@ namespace RivalCars
                     runs.Add(new Run { First = i, Last = i });
                 }
             }
-            // One cut off by the end of the stops can be longer than it looks.
+            // The last one can go on past the stops.
             for (int r = runs.Count - 1; r >= 0; r--)
             {
                 Run run = runs[r];
@@ -703,7 +682,6 @@ namespace RivalCars
             return runs;
         }
 
-        /// <summary>The recorded road at stop a runs along the route up to stop b.</summary>
         bool Along(int a, int b)
         {
             Course course = stops[a].Node.Course;
@@ -724,7 +702,7 @@ namespace RivalCars
             return true;
         }
 
-        /// <summary>Places on the recorded road from stop a to stop b; less than 0 when b is behind.</summary>
+        /// <summary>Less than 0 when b is behind a.</summary>
         int Places(int a, int b)
         {
             Course course = stops[a].Node.Course;
@@ -740,7 +718,7 @@ namespace RivalCars
         Vector3 WayAt(int i) =>
             Flatland.Flat(stops[Math.Min(stops.Count - 1, i + 2)].Node.Position - stops[Math.Max(0, i - 2)].Node.Position);
 
-        /// <summary>A point's offset to the right of the map's road at stop i, m.</summary>
+        /// <summary>Offset to the right of the map's road at stop i, m.</summary>
         float Beside(int i, Vector3 point)
         {
             Vector3 right = Flatland.Right(WayAt(i)), gap = point - stops[i].Node.Position;
@@ -762,7 +740,6 @@ namespace RivalCars
             path.Add(new Stop { Node = node, Along = along });
         }
 
-        /// <summary>Adds the recorded road's nodes along a run.</summary>
         void Follow(Run run)
         {
             Course course = stops[run.First].Node.Course;
@@ -785,7 +762,7 @@ namespace RivalCars
         static RoadNode Recorded(Course course, int place) =>
             new RoadNode(course.Points[place], course.Ways[place], RoadNode.HighwayFlag).With(Lanes.Between(course.Left[place], course.Right[place], course.TwoWay[place])).On(course, place);
 
-        /// <summary>Adds the map's nodes from one stop up to another, moved to the side near the recorded roads before and after them.</summary>
+        /// <summary>Adds the map's nodes, eased to the recorded roads before and after them.</summary>
         void Ease(int first, int end, bool after, bool before)
         {
             if (first >= end)
@@ -807,7 +784,7 @@ namespace RivalCars
             }
         }
 
-        /// <summary>A node off to the side of a straight road: one that both directions share, or where lanes start or end.</summary>
+        /// <summary>A node to the side of a straight road, as where lanes start or end.</summary>
         bool SticksOut(int i)
         {
             float off = OffLine(i);
@@ -815,7 +792,7 @@ namespace RivalCars
             return off > Spike && off >= OffLine(i - 1) && off > OffLine(i + 1);
         }
 
-        /// <summary>Distance of a node from the line between those beside it, m; 0 where the road isn't straight.</summary>
+        /// <summary>Distance off the line between the nodes beside it, m; 0 in curves.</summary>
         float OffLine(int i)
         {
             if (i < 2 || i > stops.Count - 3)
@@ -829,7 +806,7 @@ namespace RivalCars
 
         Vector3 PlaceAt(int i) => stops[i].Node.Course.Points[stops[i].Node.Place];
 
-        /// <summary>From 1 at 0 to 0 at 1 and past it.</summary>
+        /// <summary>1 at 0, 0 from 1 on.</summary>
         static float Fade(float x)
         {
             x = Math.Max(0f, Math.Min(1f, x));

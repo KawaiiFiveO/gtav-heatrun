@@ -14,7 +14,7 @@ namespace RivalCars
         /// <summary>A rival overtakes when it's faster than the player by this, km/h.</summary>
         const float Faster = 25f;
         const int LargestGroup = 3;
-        /// <summary>A rival reaches no vehicle within ClearTime, s, of spawning: less than Beside, m, to its side, middle to middle, with CarLength, m, between middles.</summary>
+        /// <summary>No vehicle is reached within ClearTime of a spawn, s; Beside and CarLength are between middles, m.</summary>
         const float ClearTime = 2.5f, Beside = 3f, CarLength = 6f;
 
         readonly Random random;
@@ -61,10 +61,10 @@ namespace RivalCars
             return Math.Min(count, room);
         }
 
-        /// <summary>The road looked over for other vehicles ahead of a spawn, m, at a speed, m/s; those driving the other way close faster.</summary>
+        /// <summary>Road checked ahead of a spawn at speed, m; oncoming vehicles close faster.</summary>
         public static float Reach(float speed) => CarLength + (speed + 30f) * ClearTime;
 
-        /// <summary>A vehicle leaves room to spawn at speed, m/s. ahead and side are its place from the rival, along the road and across it, m; its speed is along the rival's way.</summary>
+        /// <summary>A vehicle at ahead and side, m, leaves room to spawn at speed, m/s; vehicleSpeed is along the rival's way.</summary>
         public static bool Clears(float ahead, float side, float vehicleSpeed, float speed) =>
             ahead < 0f || Math.Abs(side) > Beside || ahead - CarLength > (speed - vehicleSpeed) * ClearTime;
 
