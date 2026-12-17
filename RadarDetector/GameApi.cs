@@ -30,6 +30,12 @@ namespace RadarDetector
             set => Function.Call(Hash.SET_MAX_WANTED_LEVEL, value);
         }
 
+        public static void SetWantedLevel(int level)
+        {
+            Function.Call(Hash.SET_PLAYER_WANTED_LEVEL, Game.Player.Handle, level, false);
+            Function.Call(Hash.SET_PLAYER_WANTED_LEVEL_NOW, Game.Player.Handle, false);
+        }
+
         public static void ClearWantedLevel() => Function.Call(Hash.CLEAR_PLAYER_WANTED_LEVEL, Game.Player.Handle);
 
         public static bool IsShooting(Ped ped) => Function.Call<bool>(Hash.IS_PED_SHOOTING, ped.Handle);

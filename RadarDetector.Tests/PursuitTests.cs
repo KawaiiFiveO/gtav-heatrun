@@ -56,12 +56,12 @@ namespace RadarDetector.Tests
         const float Dt = 1f / 60f;
 
         /// <summary>Updates for seconds, or until it acts.</summary>
-        static WantedAction Run(ContinuousDriving c, float seconds, int wanted, float kmh = 220f, bool crime = false, float dropAfter = 60f)
+        static WantedAction Run(ContinuousDriving c, float seconds, int wanted, float kmh = 220f, bool crime = false, float dropAfter = 60f, bool raised = false)
         {
             var action = WantedAction.None;
             for (float t = 0f; t < seconds && action == WantedAction.None; t += Dt)
             {
-                action = c.Update(Dt, wanted, kmh / 3.6f, crime, dropAfter, 200f / 3.6f);
+                action = c.Update(Dt, wanted, raised, kmh / 3.6f, crime, dropAfter, 200f / 3.6f);
             }
             return action;
         }
@@ -144,6 +144,33 @@ namespace RadarDetector.Tests
             ContinuousDriving c = Held();
             Run(c, 1f, 1, crime: true);
             Assert.Equal(WantedAction.None, Run(c, 100f, 1));
+        }
+
+        [Fact]
+        public void ALevelRaisedWithTheHighestIsPutBack()
+        {
+            ContinuousDriving c = Held();
+            Run(c, 30f, 1);
+            Assert.Equal(WantedAction.PutBack, c.Update(Dt, 2, true, 60f, false, 60f, 55f));
+            // The game can take a few frames.
+            Assert.Equal(WantedAction.PutBack, c.Update(Dt, 2, false, 60f, false, 60f, 55f));
+            Assert.True(c.Holding);
+            Assert.Equal(WantedAction.None, Run(c, 28f, 1));
+            Assert.Equal(WantedAction.Drop, Run(c, 4f, 1));
+        }
+
+        [Fact]
+        public void ALevelThatStaysHigherOrComesWithACrimeIsTheGames()
+        {
+            Assert.Equal(WantedAction.Release, Run(Held(), 1f, 2, crime: true, raised: true));
+            ContinuousDriving c = Held();
+            int frames = 0;
+            while (c.Update(Dt, 2, true, 60f, false, 60f, 55f) == WantedAction.PutBack)
+            {
+                frames++;
+            }
+            Assert.InRange(frames, 25, 35);
+            Assert.False(c.Holding);
         }
 
         [Fact]

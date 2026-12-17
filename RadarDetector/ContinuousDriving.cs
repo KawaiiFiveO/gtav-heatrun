@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace RadarDetector
 {
-    enum WantedAction { None, Hold, Release, Drop }
+    enum WantedAction { None, Hold, PutBack, Release, Drop }
 
     /// <summary>
     /// Holds a wanted level of 1 that came from being clocked, and drops it once the player has kept up a high average
@@ -14,10 +14,12 @@ namespace RadarDetector
         const float ReportTime = 20f;
         /// <summary>Length of a stretch, s.</summary>
         const float StretchTime = 1f;
+        /// <summary>A level put back to 1 can stay higher this long, s; after that, something keeps it there.</summary>
+        const float SettleTime = 0.5f;
 
         /// <summary>The latest stretches driven, dropAfter long together, and their totals; s and m.</summary>
         readonly Queue<(float Time, float Distance)> stretches = new Queue<(float, float)>();
-        float totalTime, totalDistance, time, distance, reported;
+        float totalTime, totalDistance, time, distance, reported, higher;
 
         public bool Holding { get; private set; }
 
@@ -26,9 +28,10 @@ namespace RadarDetector
 
         /// <summary>
         /// The level is dropped once the average speed over the last dropAfter, s, is over dropSpeed; 0 s for off. Speeds are
-        /// m/s. Hold: keep the level from rising. Release: let it rise again. Drop: release, and clear it.
+        /// m/s; raised is from Raised, this frame. Hold: keep the level from rising. PutBack: set it to 1 again, as it rose
+        /// together with the highest level. Release: let it rise again. Drop: release, and clear it.
         /// </summary>
-        public WantedAction Update(float dt, int wanted, float speed, bool otherCrime, float dropAfter, float dropSpeed)
+        public WantedAction Update(float dt, int wanted, bool raised, float speed, bool otherCrime, float dropAfter, float dropSpeed)
         {
             if (!Holding)
             {
@@ -39,13 +42,18 @@ namespace RadarDetector
                 }
                 Holding = true;
                 stretches.Clear();
-                totalTime = totalDistance = time = distance = 0f;
+                totalTime = totalDistance = time = distance = higher = 0f;
                 return WantedAction.Hold;
             }
-            if (dropAfter <= 0f || otherCrime || wanted != 1)
+            higher = wanted > 1 && (raised || higher > 0f) ? higher + dt : 0f;
+            if (dropAfter <= 0f || otherCrime || wanted < 1 || wanted > 1 && (higher <= 0f || higher > SettleTime))
             {
                 End();
                 return WantedAction.Release;
+            }
+            if (wanted > 1)
+            {
+                return WantedAction.PutBack;
             }
             if (!Ran(dt, speed, dropAfter, dropSpeed))
             {

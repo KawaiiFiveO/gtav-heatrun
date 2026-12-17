@@ -384,7 +384,8 @@ namespace RadarDetector
         void KeepDriving(int now, float dt, Ped ped, Vehicle car, int wanted)
         {
             int highest = GameApi.MaxWantedLevel;
-            if (continuous.Raised(highest))
+            bool raised = continuous.Raised(highest);
+            if (raised)
             {
                 maxWanted = highest;
                 GameApi.MaxWantedLevel = 1;
@@ -397,12 +398,16 @@ namespace RadarDetector
             bool atWheel = car != null && car.Driver == ped;
             int hitPed = GameApi.SinceHitPed();
             string crime = !atWheel ? "not at the wheel" : GameApi.IsShooting(ped) ? "shooting" : hitPed >= 0 && hitPed < HitPedMs ? "hit someone on foot" : null;
-            switch (continuous.Update(dt, wanted, atWheel ? car.Speed : 0f, crime != null, config.DropWantedAfter, config.DropWantedSpeed / 3.6f))
+            switch (continuous.Update(dt, wanted, raised, atWheel ? car.Speed : 0f, crime != null, config.DropWantedAfter, config.DropWantedSpeed / 3.6f))
             {
                 case WantedAction.Hold:
                     maxWanted = GameApi.MaxWantedLevel;
                     GameApi.MaxWantedLevel = 1;
                     LogEvent(string.Format(CultureInfo.InvariantCulture, "wanted level held at 1, highest was {0}, is {1}", maxWanted, GameApi.MaxWantedLevel));
+                    break;
+                case WantedAction.PutBack:
+                    GameApi.SetWantedLevel(1);
+                    LogEvent(string.Format(CultureInfo.InvariantCulture, "wanted level put back to 1 from {0}, is {1}", wanted, GameApi.WantedLevel()));
                     break;
                 case WantedAction.Release:
                     LogEvent(string.Format(CultureInfo.InvariantCulture, "wanted level released at {0}: {1}, highest {2}", wanted, crime ?? "level changed", GameApi.MaxWantedLevel));
