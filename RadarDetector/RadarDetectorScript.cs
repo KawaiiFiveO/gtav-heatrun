@@ -64,7 +64,7 @@ namespace RadarDetector
         int vehicle, nextPrune, nextLog, audioMessages, priority = -1;
         StreamWriter debugLog;
         readonly string logPath;
-        bool detectorOn, missingReported, hidden, searching;
+        bool detectorOn, missingReported, hidden, searching, starReported;
         int spotsReported, eventsWritten;
         /// <summary>Null until the mod sets it.</summary>
         bool? policeShown;
@@ -360,6 +360,24 @@ namespace RadarDetector
             rivalAlerts.Update(now, car, transmitting, config);
             LogWanted(now, car, wanted);
             KeepDriving(now, dt, ped, car, wanted);
+            DrawHalfStar(now);
+        }
+
+        /// <summary>Continuous driving: half a star while the wanted level is one that will be dropped.</summary>
+        void DrawHalfStar(int now)
+        {
+            if (!config.HalfStar || config.DropWantedAfter <= 0f)
+            {
+                return;
+            }
+            // Loads before it's needed, also in a car with no detector.
+            display.Probe(now);
+            if (!continuous.Holding || GameApi.IsHudHidden() || display.DrawHalfStar(now, GameApi.PoliceSearching(), config) || !display.StarMissing || starReported)
+            {
+                return;
+            }
+            starReported = true;
+            GameApi.Notify("~b~Radar Detector~w~: half star needs radardetector.ytd from this version.");
         }
 
         /// <summary>Continuous driving: a wanted level of 1 from being clocked stays at 1, then is dropped.</summary>

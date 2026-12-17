@@ -2,13 +2,14 @@
 
 usage: build_display_textures.py <out_dir> [--cs <cs_file>] [--screen <screenshot>] [--fonts]
 
-Writes to out_dir body.dds, the display with lights off and the speed readout below it; lit.dds, each light on; and
-preview.png. --screen adds preview_screen.png on a 16:9 screenshot, --cs writes the C# constants, and --fonts adds
+Writes to out_dir body.dds, the display with lights off and the speed readout below it; lit.dds, each light on; star.dds,
+wanted stars, half lit and unlit; and preview.png and preview_star.png. --screen adds preview_screen.png on a 16:9 screenshot, --cs writes the C# constants, and --fonts adds
 preview_fonts.png, one state in each pair of FONT_PAIRS.
 
 Layout is in texels of body. Needs Pillow, NumPy, DIN Next W1G Medium Italic, and Gill Sans Bold Italic.
 """
 import argparse
+import math
 import os
 import struct
 
@@ -48,6 +49,12 @@ LENS_RIM, LENS_SPOT, LENS_GLINT = (0.5, 0.3), (0.6, 0.8), (0.18, 0.25)
 LEDS = ("band_", "strength_", "power")
 
 NAME = "FuzzBuster II"
+
+# Wanted stars, measured from the game's on a 2560x1440 screenshot: a square cell each in star.dds, the star's middle in the
+# cell's. In pixels of a 720-high screen: the cell, the white star's outer radius, and the black outline around it.
+STAR_TEXELS, STAR_CELL, STAR_R, STAR_OUTLINE = 64, 24.0, 8.8, 1.5
+STAR_INNER = 0.382  # inner radius as a share of the outer
+STAR_LIT, STAR_UNLIT = (240, 240, 240, 255), (0, 0, 0, 102)
 
 # Colors, lit; unlit lights are UNLIT times their lit color.
 RED = (255, 38, 28)
@@ -515,6 +522,40 @@ def preview_screen(body_img, lit, rects, screenshot, path):
     shot.convert("RGB").save(path)
 
 
+def stars():
+    """The star with its left half lit, then the unlit one, which has no outline."""
+    n, k = STAR_TEXELS * SS * 2, STAR_TEXELS * SS * 2 / STAR_CELL
+    x, y = (np.mgrid[0:n, 0:n][::-1] + 0.5) / k - STAR_CELL / 2
+    corners = [(r * math.sin(math.pi * i / 5), -r * math.cos(math.pi * i / 5)) for i in range(10) for r in [STAR_R * (STAR_INNER if i % 2 else 1.0)]]
+    inside, distance = np.zeros((n, n), bool), np.full((n, n), np.inf)
+    for (ax, ay), (bx, by) in zip(corners, corners[1:] + corners[:1]):
+        t = np.clip(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2), 0, 1)
+        distance = np.minimum(distance, np.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)))
+        if ay != by:
+            inside ^= ((ay > y) != (by > y)) & (x < ax + (y - ay) / (by - ay) * (bx - ax))
+    whole = inside | (distance < STAR_OUTLINE)
+    half, unlit = np.zeros((n, n, 4)), np.zeros((n, n, 4))
+    half[whole], half[inside], half[inside & (x < 0)] = (0, 0, 0, 255), STAR_UNLIT, STAR_LIT
+    unlit[whole] = STAR_UNLIT
+    big = np.concatenate([half, unlit], axis=1)
+    # Averaged with color weighted by alpha, so edges don't darken.
+    big[..., :3] *= big[..., 3:] / 255
+    small = big.reshape(STAR_TEXELS, SS * 2, 2 * STAR_TEXELS, SS * 2, 4).mean(axis=(1, 3))
+    small[..., :3] /= np.maximum(small[..., 3:] / 255, 1e-6)
+    return Image.fromarray(np.clip(small.round(), 0, 255).astype(np.uint8))
+
+
+def preview_star(sheet, path):
+    """A row of four unlit stars and the half lit one, as in game, on light and dark."""
+    size, step, half, unlit = 48, 38, sheet.crop((0, 0, STAR_TEXELS, STAR_TEXELS)), sheet.crop((STAR_TEXELS, 0, 2 * STAR_TEXELS, STAR_TEXELS))
+    out = Image.new("RGBA", (step * 4 + size + 20, 2 * (size + 20)), (40, 44, 60, 255))
+    out.paste((176, 200, 224, 255), (0, size + 20, out.width, out.height))
+    for row in range(2):
+        for i in range(5):
+            out.alpha_composite((half if i == 4 else unlit).resize((size, size), Image.LANCZOS), (10 + i * step, 10 + row * (size + 20)))
+    out.convert("RGB").resize((out.width * 3, out.height * 3), Image.LANCZOS).save(path)
+
+
 def write_dds(img, path):
     """Writes RGBA as an uncompressed 32-bit DDS, B8G8R8A8, one mip level."""
     w, h = img.size
@@ -538,8 +579,11 @@ def write_cs(path, rects, lit_size):
         "    /// <summary>Textures in radardetector.ytd, and where each part sits, pixels at scale 1 from the display's top left.</summary>",
         "    static class DisplayTextures",
         "    {",
-        '        public const string Dict = "radardetector", Body = "body", Lit = "lit";',
+        '        public const string Dict = "radardetector", Body = "body", Lit = "lit", Star = "star";',
         f"        public const float Width = {DISPLAY_W}f, Height = {DISPLAY_H * k:.3f}f;",
+        "        /// <summary>A cell of star, pixels, and the texture's width, texels: the half lit star's cell, then the unlit one's.</summary>",
+        f"        public const float StarCell = {STAR_CELL:.1f}f;",
+        f"        public const int StarTexels = {2 * STAR_TEXELS};",
         f"        public const float BodyHeight = {BODY_H * k:.3f}f;",
         "",
         "        /// <summary>Display's share of body, from its top; the readout is below it.</summary>",
@@ -583,7 +627,9 @@ def main():
     lit, rects = atlas(light_list)
     write_dds(body_img, os.path.join(args.out_dir, "body.dds"))
     write_dds(lit, os.path.join(args.out_dir, "lit.dds"))
+    write_dds(stars(), os.path.join(args.out_dir, "star.dds"))
     preview(body_img, lit, rects, os.path.join(args.out_dir, "preview.png"))
+    preview_star(stars(), os.path.join(args.out_dir, "preview_star.png"))
     if args.screen:
         preview_screen(body_img, lit, rects, args.screen, os.path.join(args.out_dir, "preview_screen.png"))
     if args.fonts:

@@ -55,6 +55,9 @@ namespace RadarDetector
         public bool ClockTraffic;
         /// <summary>A wanted level of 1 from being clocked is dropped after this long, s, at this average speed, km/h; 0 s for off.</summary>
         public float DropWantedAfter, DropWantedSpeed;
+        /// <summary>While that wanted level is held, half a star shows in place of the game's; and its place, pixels of a 720-high screen in from the safe zone's top right, and size.</summary>
+        public bool HalfStar;
+        public float HalfStarX, HalfStarY, HalfStarScale;
         public ReadoutMode Readout;
         public bool LiveSpeed;
         public SpeedUnit Unit;
@@ -119,6 +122,10 @@ namespace RadarDetector
                 AdversarialTime = Math.Max(1f, ini.GetValue("Traps", "AdversarialTime", 120f)),
                 Readout = Enum.TryParse(ini.GetValue("Display", "ClockedSpeed", "Arcade").Trim(), true, out ReadoutMode readout) ? readout : ReadoutMode.Arcade,
                 LiveSpeed = ini.GetValue("Display", "LiveSpeed", false),
+                HalfStar = ini.GetValue("Display", "HalfStar", true),
+                HalfStarX = ini.GetValue("Display", "HalfStarX", 0f),
+                HalfStarY = ini.GetValue("Display", "HalfStarY", 0f),
+                HalfStarScale = Clamp(ini.GetValue("Display", "HalfStarScale", 1f), 0.25f, 4f),
                 Unit = Enum.TryParse(ini.GetValue("Display", "SpeedUnit", "mph").Trim(), true, out SpeedUnit unit) ? unit : SpeedUnit.Mph,
                 DebugAlwaysDetector = ini.GetValue("Debug", "AlwaysDetector", false),
                 DebugSpotsTransmit = ini.GetValue("Debug", "SpotsTransmit", false),

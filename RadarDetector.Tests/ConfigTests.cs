@@ -67,6 +67,9 @@ namespace RadarDetector.Tests
                     Assert.Equal(empty.LaserInterval, read.LaserInterval);
                     Assert.Equal(empty.ClassChance, read.ClassChance);
                     Assert.Equal(empty.LiveSpeed, read.LiveSpeed);
+                    Assert.True(read.HalfStar && empty.HalfStar);
+                    Assert.Equal(new[] { 0f, 0f, 1f }, new[] { read.HalfStarX, read.HalfStarY, read.HalfStarScale });
+                    Assert.Equal(new[] { 0f, 0f, 1f }, new[] { empty.HalfStarX, empty.HalfStarY, empty.HalfStarScale });
                     Assert.True(read.On);
                     Assert.Equal(empty.On, read.On);
                     Assert.Equal(Keys.Control | Keys.F6, read.PowerKey);
@@ -87,7 +90,7 @@ namespace RadarDetector.Tests
             {
                 using (var dir = new TempDir())
                 {
-                    File.WriteAllText(dir.File("a.ini"), "[Detector]\nOn = false\nMode = realistic\nSensitivity = 200\n[Display]\nScale = 1.5\nAnchor = BottomRight\nLiveSpeed = true\nSpeedUnit = KPH\n[Sound]\nVolume = 3\n[Chance]\nSuper = 150\n[Radar]\nLaserChance = 150\nBackscatterRange = -5\nLaserInterval = 0\nInstantOnInterval = 1\nClockTraffic = false\nDropWantedAfter = 9999\nDropWantedSpeed = 10\n[Keys]\nMute = None\n");
+                    File.WriteAllText(dir.File("a.ini"), "[Detector]\nOn = false\nMode = realistic\nSensitivity = 200\n[Display]\nScale = 1.5\nAnchor = BottomRight\nLiveSpeed = true\nSpeedUnit = KPH\nHalfStar = false\nHalfStarX = 2.5\nHalfStarScale = 9\n[Sound]\nVolume = 3\n[Chance]\nSuper = 150\n[Radar]\nLaserChance = 150\nBackscatterRange = -5\nLaserInterval = 0\nInstantOnInterval = 1\nClockTraffic = false\nDropWantedAfter = 9999\nDropWantedSpeed = 10\n[Keys]\nMute = None\n");
                     Config c = Config.Load(dir.File("a.ini"));
                     Assert.Equal(DetectorMode.Realistic, c.Mode);
                     Assert.False(c.On);
@@ -96,6 +99,9 @@ namespace RadarDetector.Tests
                     Assert.Equal(Anchor.BottomRight, c.Anchor);
                     Assert.True(c.LiveSpeed);
                     Assert.Equal(SpeedUnit.Kph, c.Unit);
+                    Assert.False(c.HalfStar);
+                    Assert.Equal(2.5f, c.HalfStarX);
+                    Assert.Equal(4f, c.HalfStarScale);
                     Assert.Equal(1f, c.Volume);
                     Assert.Equal(1f, c.ChanceFor(7));
                     Assert.Equal(1f, c.LaserChance);

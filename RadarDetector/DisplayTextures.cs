@@ -5,8 +5,11 @@ namespace RadarDetector
     /// <summary>Textures in radardetector.ytd, and where each part sits, pixels at scale 1 from the display's top left.</summary>
     static class DisplayTextures
     {
-        public const string Dict = "radardetector", Body = "body", Lit = "lit";
+        public const string Dict = "radardetector", Body = "body", Lit = "lit", Star = "star";
         public const float Width = 200.0f, Height = 80.078f;
+        /// <summary>A cell of star, pixels, and the texture's width, texels: the half lit star's cell, then the unlit one's.</summary>
+        public const float StarCell = 24.0f;
+        public const int StarTexels = 128;
         public const float BodyHeight = 100.000f;
 
         /// <summary>Display's share of body, from its top; the readout is below it.</summary>

@@ -19,7 +19,13 @@ namespace RadarDetector
 
         enum State { Unknown, Installed, Missing }
 
+        /// <summary>Wanted stars, like the game's: in a row, the first at the right; and the time each way of a blink, ms.</summary>
+        const int Stars = 5, BlinkMs = 400;
+        /// <summary>From the safe zone's top right to the middle of the first star, and from one star to the next, pixels, as the game has them.</summary>
+        const float StarX = 9.2f, StarY = 10.45f, StarStep = 19f;
+
         readonly List<string> lit = new List<string>();
+        bool? hasStar;
         State state;
         bool requested;
         int requestTime;
@@ -124,6 +130,42 @@ namespace RadarDetector
             }
             Function.Call(Hash.SET_SCRIPT_GFX_DRAW_ORDER, DrawOrderDefault);
         }
+
+        /// <summary>
+        /// In place of the game's wanted stars for this frame: half a star, blinking while police search, as the game's do.
+        /// False, with the game's left as they are, while the texture isn't loaded, or with a radardetector.ytd from before it.
+        /// </summary>
+        public bool DrawHalfStar(int now, bool searching, Config config)
+        {
+            const int WantedStars = 1;
+            if (state != State.Installed || !Function.Call<bool>(Hash.HAS_STREAMED_TEXTURE_DICT_LOADED, T.Dict))
+            {
+                return false;
+            }
+            // A texture that's not in the dictionary has another size.
+            hasStar = hasStar ?? (int)Function.Call<GTA.Math.Vector3>(Hash.GET_TEXTURE_RESOLUTION, T.Dict, T.Star).X == T.StarTexels;
+            if (hasStar == false)
+            {
+                return false;
+            }
+            Function.Call(Hash.HIDE_HUD_COMPONENT_THIS_FRAME, WantedStars);
+            width = ScreenHeight * Screen.AspectRatio;
+            float k = config.HalfStarScale, margin = (1f - GameApi.SafeZone()) / 2f, cell = T.StarCell * k;
+            float right = width - margin * width - config.HalfStarX, top = margin * ScreenHeight + config.HalfStarY;
+            Function.Call(Hash.SET_SCRIPT_GFX_DRAW_ORDER, DrawOrderBeforeHud);
+            for (int i = 0; i < Stars; i++)
+            {
+                bool half = i == 0 && StarLit(now, searching);
+                Sprite(T.Star, right - (StarX + i * StarStep) * k, top + StarY * k, cell, cell, half ? 0f : 0.5f, 0f, half ? 0.5f : 1f, 1f);
+            }
+            Function.Call(Hash.SET_SCRIPT_GFX_DRAW_ORDER, DrawOrderDefault);
+            return true;
+        }
+
+        public static bool StarLit(int now, bool searching) => !searching || now / BlinkMs % 2 == 0;
+
+        /// <summary>The installed radardetector.ytd has no star texture.</summary>
+        public bool StarMissing => Missing || hasStar == false;
 
         /// <summary>The readout's case from body, below the display, and value's digits, right-aligned, when lit.</summary>
         void DrawReadout(int value, bool lit, PointF origin, float k)

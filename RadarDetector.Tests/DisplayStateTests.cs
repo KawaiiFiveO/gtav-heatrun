@@ -11,6 +11,14 @@ namespace RadarDetector.Tests
             => DisplayState.Compose(bogeys, allBogeys, allBogeysTime, time, front);
 
         [Fact]
+        public void HalfStarBlinksOnlyWhilePoliceSearch()
+        {
+            Assert.True(DisplayDraw.StarLit(100, false) && DisplayDraw.StarLit(500, false));
+            Assert.True(DisplayDraw.StarLit(100, true));
+            Assert.False(DisplayDraw.StarLit(500, true));
+        }
+
+        [Fact]
         public void ShowsTheModeLetterWithNoBogeys()
         {
             DisplayFrame radar = Compose(None);
