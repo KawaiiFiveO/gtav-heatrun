@@ -48,6 +48,18 @@ Features:
 - Instant-on radar
 - Over 100 hand-placed speed trap locations
 
+### Rival Cars
+
+Adds rival cars: NPC drivers that race through traffic in supercars/sports cars.
+
+Features:
+
+- Rivals will spawn and challenge you to race them, No Hesi-style
+- Rivals use both vanilla and add-on vehicles, and choose cars that are about as fast as yours
+- Proficient racing AI, based on human input (it cheats a bit too)
+- Radar Detector integration: radar cops will chase speeding rival cars
+- Learns your style - share your Rival Profile with others and race them (inspired by Drivatar)
+
 ## Licenses
 
 RadarDetector - 0BSD
