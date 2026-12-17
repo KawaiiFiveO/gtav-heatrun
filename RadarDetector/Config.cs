@@ -110,7 +110,7 @@ namespace RadarDetector
                 VisualSpeed = Math.Max(0f, ini.GetValue("Radar", "VisualSpeed", 200f)),
                 VisualRange = Math.Max(0f, ini.GetValue("Radar", "VisualRange", 100f)),
                 ClockTraffic = ini.GetValue("Radar", "ClockTraffic", true),
-                DropWantedAfter = Clamp(ini.GetValue("Radar", "DropWantedAfter", 0f), 0f, 600f),
+                DropWantedAfter = Clamp(ini.GetValue("Radar", "DropWantedAfter", 30f), 0f, 600f),
                 DropWantedSpeed = Clamp(ini.GetValue("Radar", "DropWantedSpeed", 200f), 50f, 400f),
                 Placement = Enum.TryParse(ini.GetValue("Traps", "Placement", "Shifts").Trim(), true, out Placement placement) ? placement : Placement.Shifts,
                 ShiftTraps = new[]

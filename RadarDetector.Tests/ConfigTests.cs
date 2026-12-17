@@ -60,8 +60,8 @@ namespace RadarDetector.Tests
                     Assert.Equal(4f, read.InstantOnInterval);
                     Assert.Equal(empty.InstantOnInterval, read.InstantOnInterval);
                     Assert.True(read.ClockTraffic && empty.ClockTraffic);
-                    Assert.Equal(0f, read.DropWantedAfter);
-                    Assert.Equal(0f, empty.DropWantedAfter);
+                    Assert.Equal(30f, read.DropWantedAfter);
+                    Assert.Equal(30f, empty.DropWantedAfter);
                     Assert.Equal(200f, read.DropWantedSpeed);
                     Assert.Equal(200f, empty.DropWantedSpeed);
                     Assert.Equal(empty.LaserInterval, read.LaserInterval);
