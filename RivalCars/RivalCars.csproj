@@ -43,14 +43,14 @@
     <Compile Include="../RadarDetector/FrameWatch.cs" Link="FrameWatch.cs" />
   </ItemGroup>
 
-  <!-- dotnet build -t:Deploy : copies the DLL into scripts/, and the recorded roads into scripts/RivalCars/. The INI is
+  <!-- dotnet build -t:Deploy : copies the DLL into scripts/, and the recorded roads and road map into scripts/RivalCars/. The INI is
        copied if none exists; an installed INI gets the keys and sections it lacks. The names are copied if none are
        installed. Profiles are written by the mod. -->
   <Import Project="../RadarDetector/MergeIni.targets" />
   <Target Name="Deploy" DependsOnTargets="Build">
     <Error Condition="'$(Edition)' == 'Enhanced' and '$(EnhancedGameDir)' == ''" Text="EnhancedGameDir is not set in GameDir.props." />
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(DeployDir)\scripts" />
-    <Copy SourceFiles="roads.csv" DestinationFolder="$(DeployDir)\scripts\RivalCars" />
+    <Copy SourceFiles="roads.csv;shortcuts.csv;roadmap.csv" DestinationFolder="$(DeployDir)\scripts\RivalCars" />
     <Copy SourceFiles="names.txt" DestinationFolder="$(DeployDir)\scripts\RivalCars" Condition="!Exists('$(DeployDir)\scripts\RivalCars\names.txt')" />
     <MergeIni Shipped="RivalCars.ini" Installed="$(DeployDir)\scripts\RivalCars.ini" />
     <Copy SourceFiles="RivalCars.ini" DestinationFolder="$(DeployDir)\scripts" Condition="!Exists('$(DeployDir)\scripts\RivalCars.ini')" />

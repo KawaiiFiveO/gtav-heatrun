@@ -14,20 +14,34 @@ namespace RivalCars
         public readonly Vector3 Direction;
         public readonly int Flags;
         public readonly Lanes Lanes;
+        /// <summary>The recorded road here, and the place on it; null for none.</summary>
+        public readonly Course Course;
+        public readonly int Place;
 
-        public RoadNode(Vector3 position, Vector3 direction, int flags) : this(position, direction, flags, Lanes.OneWay(1))
+        public RoadNode(Vector3 position, Vector3 direction, int flags) : this(position, direction, flags, Lanes.OneWay(1), null, 0)
         {
         }
 
-        RoadNode(Vector3 position, Vector3 direction, int flags, Lanes lanes)
+        RoadNode(Vector3 position, Vector3 direction, int flags, Lanes lanes, Course course, int place)
         {
+            Course = course;
+            Place = place;
             Position = position;
             Direction = direction;
             Flags = flags;
             Lanes = lanes;
         }
 
-        public RoadNode With(Lanes lanes) => new RoadNode(Position, Direction, Flags, lanes);
+        public RoadNode With(Lanes lanes) => new RoadNode(Position, Direction, Flags, lanes, Course, Place);
+
+        public RoadNode On(Course course, int place) => new RoadNode(Position, Direction, Flags, Lanes, course, place);
+
+        public RoadNode At(Vector3 position, Vector3 direction) => new RoadNode(position, direction, Flags, Lanes, Course, Place);
+
+        public RoadNode Facing(Vector3 direction) => new RoadNode(Position, direction, Flags, Lanes, Course, Place);
+
+        /// <summary>The same road seen from a node this far to the right, m.</summary>
+        public RoadNode Moved(float right, Vector3 way) => new RoadNode(Position + Flatland.Right(way) * right, Direction, Flags, Lanes.Moved(-right), Course, Place);
 
         /// <summary>The point offset m to the right of the node.</summary>
         public Vector3 Beside(float offset) => Position + new Vector3(Direction.Y, -Direction.X, 0f) * offset;
@@ -107,6 +121,10 @@ namespace RivalCars
             heading = found ? HeadingVector(head.GetResult<float>()) : Vector3.Zero;
             return found;
         }
+
+        /// <summary>The game has a node within reach, m, on the ground plane.</summary>
+        public static bool NodeAt(Vector3 at, float reach) =>
+            Nth(at, 1, out Vector3 position, out _) && Flatland.Flatten(position - at).Length() < reach;
 
         /// <summary>The nearest highway node whose traffic runs along direction.</summary>
         public static bool Nearest(Vector3 at, Vector3 direction, out RoadNode node)

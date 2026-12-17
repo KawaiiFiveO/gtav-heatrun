@@ -38,8 +38,8 @@ namespace RivalCars
                 return;
             }
             text.Add(I($"{rival.Label}: {rival.Car.DisplayName}, {rival.Setup}, {rival.Car.Position.DistanceTo(player.Position):0} m away"));
-            text.Add(I($"{rival.Kmh:0} km/h, target {rival.Target:0}{(rival.Weather < 0.995f ? I($" in rain, {(1f - rival.Weather) * 100f:0}% slower") : "")}{(rival.Held ? ", HELD BY THE GAME" : "")}"));
-            text.Add(I($"{rival.Hits} hits, {rival.Crashes} crashes, {rival.Holds} holds, {rival.Resets} resets, route {rival.Route.Length:0} m"));
+            text.Add(I($"{rival.Kmh:0} km/h, target {rival.Target:0}{(rival.Weather < 0.995f ? I($" in rain, {(1f - rival.Weather) * 100f:0}% slower in curves") : "")}{(rival.Held ? ", HELD BY THE GAME" : "")}"));
+            text.Add(I($"{rival.Hits} hits, {rival.Crashes} crashes, {rival.Holds} holds, {rival.Resets} resets, route {rival.RouteLength:0} m{(rival.OnMap ? " on the map" : "")}"));
             if (!string.IsNullOrEmpty(rival.Challenger?.State))
             {
                 text.Add(rival.Challenger.State);

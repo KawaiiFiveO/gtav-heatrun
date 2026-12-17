@@ -17,7 +17,7 @@ namespace RivalCars
     {
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         const string DriveHeader = "time,rival,test,setup,model,speed,target,weather,limit,brake,throttle,player_distance,player_ahead,flags,street,side_offset,"
-            + "lanes,side,error,blocked,nudging,pushing,room_left,room_right,following,off_line,sliding,tilt,wheels_down,limited_by,route_length,nodes_loaded,"
+            + "lanes,side,error,blocked,nudging,pushing,room_left,room_right,following,off_line,sliding,tilt,wheels_down,limited_by,route_length,on_map,nodes_loaded,"
             + "collision_loaded,collision_waiting,held,hit,body,cop_speed,cop_distance,x,y,z";
         const string RunsHeader = "rival,test,setup,model,planned_s,time_s,average,max,at_speed_share,highway_share,hits,crashes,holds,resets,off_highway,route_ends,"
             + "ended,brake_from,brake_s,brake_m,score";
@@ -69,7 +69,7 @@ namespace RivalCars
             GTA.Math.Vector3 at = car.Position, gap = at - player.Position;
             drive.WriteLine(I($"{Game.GameTime / 1000.0:0.00},{rival.Id},{test},{rival.Setup},{car.DisplayName},{rival.Kmh:0.0},{rival.Target:0},{rival.Weather:0.00},{rival.LimitKmh:0},")
                 + I($"{car.BrakePower:0.00},{car.ThrottlePower:0.00},{gap.Length():0},{GTA.Math.Vector3.Dot(gap, player.ForwardVector):0},")
-                + I($"0x{rival.Flags:X},{GameApi.StreetName(at)},{rival.Route.SideOffset(at):0.0},{RoadState(rival)},{rival.Route.Length:0},{rival.NodesLoaded},")
+                + I($"0x{rival.Flags:X},{GameApi.StreetName(at)},{(rival.OnMap ? 0f : rival.Route.SideOffset(at)):0.0},{RoadState(rival)},{rival.RouteLength:0},{rival.OnMap},{rival.NodesLoaded},")
                 + I($"{Fleet.CollisionLoaded(car)},{rival.WaitingForCollision},{rival.Held},{rival.HitNow},{car.BodyHealth:0},{police},{at.X:0.0},{at.Y:0.0},{at.Z:0.0}"));
         }
 
@@ -81,7 +81,7 @@ namespace RivalCars
             {
                 return ",,,,,,,,,,,,,game";
             }
-            Lanes lanes = r.Route.Nodes.Count > 0 ? r.Route.Nodes[Math.Min(r.Route.Ahead, r.Route.Nodes.Count - 1)].Lanes : Lanes.OneWay(1);
+            Lanes lanes = road.LanesAt(r.Car.Position);
             Room room = road.RoomAt(r.Car.Position);
             return I($"{lanes.Count}{(lanes.TwoWay ? I($" two-way {lanes.Median:0.0}") : "")},{road.Side:0.0},{road.Error:0.0},{road.Blocked},{road.Nudges.Count},")
                 + I($"{r.Pushing},{room.Left:0.0},{room.Right:0.0},{road.Following},{road.OffLine(road.Road.Locate(r.Car.Position).Along):0.0},{road.Sliding:0},{r.Tilt:0.0},{r.Car.IsOnAllWheels},{r.Limiter()}");

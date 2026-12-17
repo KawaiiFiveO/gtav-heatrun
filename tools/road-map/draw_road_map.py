@@ -9,19 +9,19 @@ STREETS = {
     0x12057A99: ("Del Perro Fwy", "#e08a00"), 0xC8690C80: ("Del Perro Fwy", "#e08a00"), 0x4DFC3A0B: ("La Puerta Fwy", "#17a2a2"),
     0xF5DE6511: ("Palomino Fwy", "#8c564b"), 0x2E49B265: ("Elysian Fields Fwy", "#c2519c"),
 }
-OTHER, JOIN, LEFT_OUT = "#555555", "#e00000", "#c8c8c8"
+OTHER, JOIN, SHORTCUT, LEFT_OUT = "#555555", "#e00000", "#00a000", "#c8c8c8"
 VIEWS = {"map": (-3700, -3700, 4300, 7300, 0.4), "los-santos": (-2300, -3500, 2900, 900, 0.8)}  # west, south, east, north, px per m
 SMOOTH = 2
 
 
-def draw(roads, links, found, following, folder):
+def draw(roads, links, streets, found, following, folder):
     folder.mkdir(parents=True, exist_ok=True)
     for name, view in VIEWS.items():
-        picture(roads, links, found, following, view).save(folder / f"{name}.png")
+        picture(roads, links, streets, found, following, view).save(folder / f"{name}.png")
         print(f"drew {folder / name}.png")
 
 
-def picture(roads, links, found, following, view):
+def picture(roads, links, streets, found, following, view):
     west, south, east, north, scale = view
     scale *= SMOOTH
     image = Image.new("RGB", (int((east - west) * scale), int((north - south) * scale)), "white")
@@ -46,13 +46,13 @@ def picture(roads, links, found, following, view):
         if roads.is_highway(link):
             line(link, STREETS.get(roads.nodes[link[1]].street, ("", OTHER))[1], 2 * SMOOTH)
         else:
-            line(link, JOIN, 2 * SMOOTH)
+            line(link, SHORTCUT if link in streets else JOIN, (4 if link in streets else 2) * SMOOTH)
     r = 2.5 * SMOOTH
     for road, ahead in zip(found, following):
         if len(ahead) > 1:
             x, y = at(road[-1][1])
             d.ellipse((x - r, y - r, x + r, y + r), fill="white", outline="black", width=SMOOTH)
-    key = list(dict.fromkeys(STREETS.values())) + [("Highway with no known name", OTHER), ("Join over other roads", JOIN), ("Highway left out", LEFT_OUT)]
+    key = list(dict.fromkeys(STREETS.values())) + [("Highway with no known name", OTHER), ("Join over other roads", JOIN), ("Shortcut", SHORTCUT), ("Highway left out", LEFT_OUT)]
     for i, (label, color) in enumerate(key):
         y = (14 + 20 * i) * SMOOTH
         d.line((14 * SMOOTH, y, 44 * SMOOTH, y), fill=color, width=4 * SMOOTH)

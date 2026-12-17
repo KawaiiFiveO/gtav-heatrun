@@ -15,7 +15,7 @@ namespace RivalCars
     {
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         const float ToKmh = Rival.ToKmh;
-        const int LoadMs = 10000, RoadMs = 500, WatchMs = 1500;
+        const int LoadMs = 10000, LoadGapMs = 250, RoadMs = 500, WatchMs = 1500;
         /// <summary>Spawned to the right of the node, m.</summary>
         const float LaneOffset = 3f;
         /// <summary>Distance between rivals of a group, and free of other vehicles around each, m.</summary>
@@ -36,6 +36,8 @@ namespace RivalCars
         /// <summary>Places for the cars once they've loaded, taken one a frame; null before.</summary>
         List<RoadNode> spots;
         bool forced, onHighway;
+        /// <summary>Cars whose models are loaded, and when the next one's is requested.</summary>
+        int loaded, nextLoad;
         int loadStart, nextRoad, spawned, tried, watchUntil;
         /// <summary>Longest frames while loading, and from the first car on, ms; and the game's time to create cars.</summary>
         float slowestLoading, slowestAfter;
@@ -89,7 +91,7 @@ namespace RivalCars
         static bool Driving(Ped player)
         {
             Vehicle car = player.CurrentVehicle;
-            return car != null && car.Driver == player && (car.Model.IsCar || car.Model.IsBike) && GameApi.WantedLevel() == 0 && !Function.Call<bool>(Hash.GET_MISSION_FLAG)
+            return car != null && car.Driver == player && (car.Model.IsCar || car.Model.IsBike) && !Function.Call<bool>(Hash.GET_MISSION_FLAG)
                 && !Function.Call<bool>(Hash.IS_CUTSCENE_PLAYING) && !Function.Call<bool>(Hash.IS_PLAYER_SWITCH_IN_PROGRESS);
         }
 
@@ -97,11 +99,12 @@ namespace RivalCars
         {
             for (int i = 0; i < count; i++)
             {
-                PoolCar car = fleet.PickCar();
+                RivalName name = fleet.PickName(cars.Select(c => c.Name));
+                Style style = fleet.PickProfile(name);
+                PoolCar car = fleet.PickCar(style.Pace);
                 if (car != null)
                 {
-                    RivalName name = fleet.PickName(cars.Select(c => c.Name));
-                    cars.Add((car, name, fleet.PickProfile(name)));
+                    cars.Add((car, name, style));
                 }
             }
             if (cars.Count == 0)
@@ -111,7 +114,8 @@ namespace RivalCars
             }
             float speed = ((Entity)player.CurrentVehicle ?? player).Speed * ToKmh;
             kind = plan.Kind(forced ? 0f : fleet.Config.OncomingChance, speed, cars.Min(Cruise));
-            loadStart = now;
+            loadStart = nextLoad = now;
+            loaded = 0;
             slowestLoading = slowestAfter = 0f;
             watchUntil = 0;
             creating.Reset();
@@ -142,12 +146,21 @@ namespace RivalCars
         void Load(int now, Ped player)
         {
             GameApi.RequestNodes(player.Position, NodeArea);
-            // Every model is requested in the same frame.
-            if (cars.Count(c => GameApi.Load(new Model(c.Car.Hash))) < cars.Count)
+            // One model at a time: three add-on cars at once stopped the game for 0.6 s.
+            while (loaded < cars.Count && now >= nextLoad)
+            {
+                if (!GameApi.Load(new Model(cars[loaded].Car.Hash)))
+                {
+                    break;
+                }
+                loaded++;
+                nextLoad = now + LoadGapMs;
+            }
+            if (loaded < cars.Count)
             {
                 if (now - loadStart > LoadMs)
                 {
-                    End("not loaded: " + string.Join(", ", cars.Select(c => c.Car.Name)), false);
+                    End("not loaded: " + string.Join(", ", cars.Skip(loaded).Select(c => c.Car.Name)), false);
                 }
                 return;
             }
@@ -195,7 +208,7 @@ namespace RivalCars
             {
                 return found;
             }
-            float walked = 0f, last = -Gap;
+            float walked = 0f, last = -Gap, speed = cars.Max(c => StartSpeed(c, at, out _));
             while (found.Count < cars.Count && walked < most + found.Count * Gap && Roads.Next(node, back, out RoadNode next))
             {
                 walked += next.Position.DistanceTo(node.Position);
@@ -205,7 +218,7 @@ namespace RivalCars
                     continue;
                 }
                 RoadNode spot = node;
-                if ((kind != SpawnKind.Oncoming || Opposite(node, out spot)) && Free(spot, at))
+                if ((kind != SpawnKind.Oncoming || Opposite(node, out spot)) && Free(spot, at) && ClearAhead(spot, speed))
                 {
                     found.Add(spot);
                     last = walked;
@@ -233,6 +246,36 @@ namespace RivalCars
                 && (forced || position.DistanceTo(at.Position) > Unnoticed || !PlayerView.Sees(position));
         }
 
+        /// <summary>No vehicle on the road ahead that a rival spawned at speed, m/s, would be on too soon to brake or steer around.</summary>
+        static bool ClearAhead(RoadNode spot, float speed)
+        {
+            float reach = SpawnPlan.Reach(speed);
+            var points = new List<Vector3> { spot.Beside(LaneOffset) };
+            RoadNode node = spot;
+            while (points[0].DistanceTo(points[points.Count - 1]) < reach && points.Count < 12 && Roads.Next(node, false, out node))
+            {
+                points.Add(node.Beside(LaneOffset));
+            }
+            if (points.Count < 2)
+            {
+                return true;
+            }
+            var road = new Line(points);
+            return World.GetNearbyVehicles(points[0], reach).All(v =>
+            {
+                Spot place = road.Locate(v.Position);
+                return !v.Exists() || Math.Abs(v.Position.Z - road.At(place.Along).Z) > 4f
+                    || SpawnPlan.Clears(place.Along, place.Side, Vector3.Dot(v.Velocity, road.TangentAt(place.Along)), speed);
+            });
+        }
+
+        /// <summary>m/s; one ahead of the player starts slower.</summary>
+        float StartSpeed((PoolCar Car, RivalName Name, Style Style) choice, Entity at, out HeadStart headStart)
+        {
+            headStart = kind == SpawnKind.Ahead ? new HeadStart(fleet.Config.AheadSpeed, at.Speed) : null;
+            return Math.Min(Cruise(choice) / ToKmh, headStart?.Cap ?? float.MaxValue);
+        }
+
         bool Spawn((PoolCar Car, RivalName Name, Style Style) choice, RoadNode spot, Entity at)
         {
             creating.Start();
@@ -252,13 +295,7 @@ namespace RivalCars
             bool detector = fleet.Random.NextDouble() < fleet.Config.DetectorChance;
             rival.Brake = detector ? new RadarBrake(fleet.Random) : null;
             fleet.Radar.Add(car.Handle, detector);
-            float speed = Cruise(choice) / ToKmh;
-            if (kind == SpawnKind.Ahead)
-            {
-                rival.HeadStart = new HeadStart(fleet.Config.AheadSpeed, at.Speed);
-                speed = Math.Min(speed, rival.HeadStart.Cap);
-            }
-            rival.Start(speed);
+            rival.Start(StartSpeed(choice, at, out rival.HeadStart));
             // One challenger in a group.
             if (kind == SpawnKind.Overtaking && choice.Car == cars[0].Car && choice.Name == cars[0].Name && fleet.Random.NextDouble() < fleet.Config.ChallengeChance)
             {

@@ -18,6 +18,8 @@
     <Compile Include="../../RivalCars/Style.cs" Link="Style.cs" />
     <Compile Include="../../RivalCars/NameList.cs" Link="NameList.cs" />
     <Compile Include="../../RivalCars/Route.cs" Link="Route.cs" />
+    <Compile Include="../../RivalCars/RoadMap.cs" Link="RoadMap.cs" />
+    <Compile Include="../../RivalCars/RoutePlan.cs" Link="RoutePlan.cs" />
     <Compile Include="../../RadarDetector/GameApi.cs" Link="GameApi.cs" />
     <Reference Include="ScriptHookVDotNet3">
       <HintPath>$(GameDir)\ScriptHookVDotNet3.dll</HintPath>

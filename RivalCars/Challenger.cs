@@ -10,8 +10,8 @@ namespace RivalCars
     /// <summary>Runs a rival's challenge in the game: where the cars are, the room around the player, and the horn or high beams.</summary>
     sealed class Challenger
     {
-        /// <summary>Room in front of and behind the player, from their car's middle, m, and how wide, to each side.</summary>
-        const float RoomAhead = 38f, RoomBehind = 26f, RoomSide = 2.2f;
+        /// <summary>Room in front of the player, from their car's middle, m, and how wide, to each side.</summary>
+        const float RoomAhead = 38f, RoomSide = 2.2f;
         /// <summary>Within this, m, the lead is measured along the player's direction.</summary>
         const float Near = 60f;
         /// <summary>Time from one signal to the next, and how long each lasts, ms.</summary>
@@ -29,7 +29,7 @@ namespace RivalCars
         ChallengeStage last;
         Meeting meeting;
         int nextLook, signalStart, honked, lastHighway = -OffHighwayMs;
-        bool lit;
+        bool lit, front;
 
         /// <summary>fastest is the player's highest speed for a challenge, m/s.</summary>
         public Challenger(Rival rival, Random random, float fastest, Action<string> log)
@@ -38,6 +38,9 @@ namespace RivalCars
             this.log = log;
             challenge = new Challenge(random, fastest);
         }
+
+        /// <summary>Not over yet.</summary>
+        public bool Active => challenge.Stage != ChallengeStage.Over;
 
         /// <summary>For the screen; empty before and after.</summary>
         public string State => challenge.Stage == ChallengeStage.MovingIn || challenge.Stage == ChallengeStage.Holding
@@ -63,6 +66,7 @@ namespace RivalCars
             {
                 last = challenge.Stage;
                 signalStart = now;
+                front = meeting.Lead > 0f;
                 if (last == ChallengeStage.Holding)
                 {
                     GameApi.Notify(rival.Name.Length > 0 ? "A new challenger: " + rival.Name + "!" : "A new challenger!");
@@ -95,13 +99,12 @@ namespace RivalCars
             {
                 lastHighway = now;
             }
-            meeting.Open = now - lastHighway < OffHighwayMs && GameApi.WantedLevel() == 0
-                && Vector3.Dot(way, Flatland.Flat(rival.Car.ForwardVector)) > 0.5f;
+            meeting.Open = now - lastHighway < OffHighwayMs && Vector3.Dot(way, Flatland.Flat(rival.Car.ForwardVector)) > 0.5f;
             if (challenge.Stage != ChallengeStage.Waiting)
             {
                 return;
             }
-            meeting.RoomInFront = meeting.RoomBehind = true;
+            meeting.RoomInFront = true;
             foreach (Vehicle v in World.GetNearbyVehicles(car.Position, RoomAhead))
             {
                 if (v == car || v == rival.Car || !v.Exists())
@@ -109,12 +112,7 @@ namespace RivalCars
                     continue;
                 }
                 Vector3 to = v.Position - car.Position;
-                float ahead = Vector3.Dot(to, way);
-                if (Math.Abs(Vector3.Dot(to, right)) < RoomSide)
-                {
-                    meeting.RoomInFront &= ahead < 0f;
-                    meeting.RoomBehind &= ahead > 0f || ahead < -RoomBehind;
-                }
+                meeting.RoomInFront &= Math.Abs(Vector3.Dot(to, right)) >= RoomSide || Vector3.Dot(to, way) < 0f;
             }
         }
 
@@ -122,7 +120,7 @@ namespace RivalCars
         void Signal(int now)
         {
             int since = now - signalStart;
-            bool holding = challenge.Stage == ChallengeStage.Holding, front = challenge.Way == ChallengeWay.InFront;
+            bool holding = challenge.Stage == ChallengeStage.Holding;
             if (holding && front && honked < Honks && since >= honked * HonkEvery)
             {
                 honked++;

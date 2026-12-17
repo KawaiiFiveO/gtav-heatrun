@@ -27,11 +27,11 @@ namespace RivalCars
         public List<PoolCar> Cars { get; } = new List<PoolCar>();
 
         /// <summary>
-        /// A car for a rival, from those the settings allow. To match, one close to the player's top speed, and another model
-        /// than the player's where there is one; playerTop of 0 is no car to match. Otherwise any, with AddOnShare of them
-        /// add-ons. Null with no cars.
+        /// A car for a rival, from those the settings allow. To match, one that's close to the player's top speed when driven at
+        /// the style's pace, a share of its own top speed, and another model than the player's where there is one; playerTop of 0
+        /// is no car to match. Otherwise any, with AddOnShare of them add-ons. Null with no cars.
         /// </summary>
-        public PoolCar Pick(Random random, Config config, int playerHash, float playerTop)
+        public PoolCar Pick(Random random, Config config, int playerHash, float playerTop, float pace)
         {
             List<PoolCar> addOns = Cars.Where(c => !c.Excluded && (c.Listed || (!c.OnlyListed && c.AddOn && config.AddOnCars))).ToList(),
                 game = Cars.Where(c => !c.Excluded && !c.Listed && !c.OnlyListed && !c.AddOn && config.GameCars).ToList();
@@ -41,7 +41,7 @@ namespace RivalCars
             }
             if (config.CarChoice == CarChoice.Match && playerTop > 0f)
             {
-                return Any(random, Matching(game.Concat(addOns).ToList(), playerHash, playerTop));
+                return Any(random, Matching(game.Concat(addOns).ToList(), playerHash, playerTop / pace));
             }
             return addOns.Count > 0 && (game.Count == 0 || random.NextDouble() < config.AddOnShare) ? Any(random, addOns) : Any(random, game);
         }

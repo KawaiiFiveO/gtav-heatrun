@@ -6,7 +6,7 @@ using GTA.Math;
 
 namespace RivalCars
 {
-    /// <summary>Drives RoadDriver on made-up roads with walls and traffic, and prints speed, hits, and stops. Arguments: v for each hit, quick for fewer runs, blind for a driver that sees no traffic; loop <roads file> for laps of the recorded loop; cars <roads file> <name:top km/h:accel:brake:grip>... for lap times.</summary>
+    /// <summary>Drives RoadDriver on made-up roads with walls and traffic, and prints speed, hits, and stops. Arguments: v for each hit, quick for fewer runs, blind for a driver that sees no traffic; loop <roads file> for laps of the recorded loop; cars <roads file> <name:top km/h:accel:brake:grip>... for lap times; map <folder of roads.csv and roadmap.csv> <vehicles per km> <runs> <minutes> for drives over the road map, and unplanned to take the nearest recorded road, not the route's; follow <folder> [<gap, m>...] for rivals after a leader; shortcuts <folder> for drives over each shortcut, with cross traffic and people.</summary>
     static partial class Program
     {
         sealed class Car
@@ -260,6 +260,28 @@ namespace RivalCars
             if (args.Contains("cars"))
             {
                 Cars(args[1], args.Skip(2));
+                return;
+            }
+            if (args.Contains("follow") || args.Contains("shortcuts"))
+            {
+                int at = Math.Max(Array.IndexOf(args, "follow"), Array.IndexOf(args, "shortcuts"));
+                human = HumanRoads.Load(System.IO.Path.Combine(args[at + 1], "roads.csv"), System.IO.Path.Combine(args[at + 1], "shortcuts.csv"));
+                RoadMap map = RoadMap.Load(System.IO.Path.Combine(args[at + 1], "roadmap.csv"), human);
+                if (args[at] == "follow")
+                {
+                    Follow(map, args.Skip(at + 2).Where(a => a != "v").Select(a => float.Parse(a, CultureInfo.InvariantCulture)).ToArray());
+                }
+                else
+                {
+                    Shortcuts(map);
+                }
+                return;
+            }
+            if (args.Contains("map"))
+            {
+                int at = Array.IndexOf(args, "map");
+                planned = !args.Contains("unplanned");
+                Map(args[at + 1], float.Parse(args[at + 2], CultureInfo.InvariantCulture), int.Parse(args[at + 3], CultureInfo.InvariantCulture), float.Parse(args[at + 4], CultureInfo.InvariantCulture));
                 return;
             }
             if (args.Contains("loop"))

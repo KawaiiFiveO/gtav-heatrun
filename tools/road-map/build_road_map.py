@@ -1,16 +1,19 @@
 """Builds the road map that rivals plan routes on from the game's road nodes: freeways, and the ramps that join them.
 
-usage: build_road_map.py <ynd folder> <recorded roads> <road map file> [<picture folder>]
+usage: build_road_map.py <ynd folder> <recorded roads> <road map file> [--shortcuts <recordings> <edges> <shortcuts file>]
+                         [--pictures <folder>]
 
 The .ynd files are from update.rpf/x64/levels/gta5/paths.rpf, exported with OpenIV. Recorded roads are RivalCars/roads.csv;
 ramps along them are kept. Every road in the map leads to another, and every road can be reached from every other.
-Pictures need Pillow.
+Recordings with shortcuts are drives that leave the map's roads for city streets and come back; their streets are added,
+and the lines driven are written to the shortcuts file. Edges are the road edges recorded with them. Pictures need Pillow.
 
 Road map file, a block per road, each in one direction of travel:
-    road,<number>,<length, m>,<highway, 0 or 1>,<street name hashes>
+    road,<number>,<nodes>,<highway, 0 or 1>,<lane change, 0 or 1>,<shortcut, 0 or 1>,<street name hashes>
     next,<numbers of the roads that start at its end>
-    <x>,<y>,<z>,<lanes>,<oncoming lanes>    a line per node, with the lanes of the link before it
+    <x>,<y>,<z>,<lanes>,<oncoming lanes>,<median, m>    a line per node, with the lanes of the link before it
 """
+import argparse
 import heapq
 import math
 import re
@@ -40,7 +43,7 @@ APART = 600           # of the lane changes between the same two roads this clos
 SPARE = 240           # most road that can go with a lane change left out, m
 
 Node = namedtuple("Node", "p street highway")
-Link = namedtuple("Link", "lanes oncoming shortcut")
+Link = namedtuple("Link", "lanes oncoming shortcut median")
 
 
 def read_nodes(folder):
@@ -62,8 +65,8 @@ def read_nodes(folder):
                 continue
             nodes[area, number] = Node((x / 4, y / 4, z / 32), street, bool(flags & HIGHWAY))
             for j in range(first, first + (count >> 3)):
-                to_area, to_number, _, _, lanes, _ = struct.unpack_from("<HHBBBB", data, link_at + 8 * j)
-                link = Link(lanes >> 5, lanes >> 2 & 7, bool(lanes & SHORTCUT))
+                to_area, to_number, _, median, lanes, _ = struct.unpack_from("<HHBBBB", data, link_at + 8 * j)
+                link = Link(lanes >> 5, lanes >> 2 & 7, bool(lanes & SHORTCUT), median >> 4 if median >> 4 < 15 else 0)
                 if link.lanes and not (link.shortcut and link.oncoming):
                     links[(area, number), (to_area, to_number)] = link
     return nodes, {k: v for k, v in links.items() if k[0] in nodes and k[1] in nodes}
@@ -195,6 +198,19 @@ def lead_in(roads, start, highways):
     return back
 
 
+def lead_out(roads, way, highways):
+    """Cost of the turns onto the highway at the end of a join, m."""
+    way, gone, cost = list(way), 0.0, 0.0
+    while gone < 2 * CHORD:
+        ahead = [n for n in roads.next(way[-1]) if n in highways]
+        if not ahead:
+            break
+        way.append(min(ahead, key=lambda n: roads.angle(way[-1], n[1])))
+        gone += roads.length(way[-1])
+        cost += roads.length(way[-1]) * bend_cost(roads, way[-30:])
+    return cost
+
+
 def find_joins(roads, highways):
     """Ways over other roads from a highway to the next, cheapest first: cost, its part for bends, and links from the highway's last to the next's first."""
     joins = []
@@ -213,7 +229,8 @@ def find_joins(roads, highways):
                 at = before[at]
                 way.insert(0, at)
             if link in highways and link != start:
-                joins.append((cost, bends, way))
+                out = lead_out(roads, lead[:-1] + way, highways)
+                joins.append((cost + out, bends + out, way))
                 found += 1
                 continue
             for n in roads.next(link, CORNER):
@@ -396,34 +413,45 @@ def split(after):
     return found, [sorted(place[n] for n in after[road[-1]]) for road in found]
 
 
-def write(roads, found, following, path):
+def write(roads, found, following, streets, path):
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         for i, road in enumerate(found):
-            streets = Counter(roads.nodes[b].street for _, b in road if roads.nodes[b].street)
+            names = Counter(roads.nodes[b].street for _, b in road if roads.nodes[b].street)
             highway = sum(map(roads.is_highway, road)) * 2 >= len(road)
-            names = ",".join(f"{s:08x}" for s, _ in streets.most_common())
-            f.write(f"road,{i},{sum(map(roads.length, road)):.0f},{int(highway)}{',' if names else ''}{names}\n")
+            names = ",".join(f"{s:08x}" for s, _ in names.most_common())
+            f.write(f"road,{i},{len(road) + 1},{int(highway)},{int(all(roads.links[link].shortcut for link in road))},{int(road[0] in streets)}{',' if names else ''}{names}\n")
             f.write("next," + ",".join(map(str, following[i])) + "\n")
             for node, link in [(road[0][0], road[0])] + [(link[1], link) for link in road]:
                 x, y, z = roads.nodes[node].p
-                f.write(f"{x:.2f},{y:.2f},{z:.2f},{roads.links[link].lanes},{roads.links[link].oncoming}\n")
+                f.write(f"{x:.2f},{y:.2f},{z:.2f},{roads.links[link].lanes},{roads.links[link].oncoming},{roads.links[link].median}\n")
 
 
 def main():
-    if len(sys.argv) not in (4, 5):
-        sys.exit(__doc__)
-    roads = Roads(*read_nodes(sys.argv[1]))
-    moves = choose(roads, read_recorded(sys.argv[2]))
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("ynd")
+    parser.add_argument("recorded")
+    parser.add_argument("out")
+    parser.add_argument("--shortcuts", nargs=3, metavar=("RECORDINGS", "EDGES", "FILE"))
+    parser.add_argument("--pictures")
+    args = parser.parse_args()
+    roads = Roads(*read_nodes(args.ynd))
+    moves, streets = choose(roads, read_recorded(args.recorded)), set()
+    if args.shortcuts:
+        import shortcuts
+        ways = shortcuts.find(roads, moves, args.shortcuts[0])
+        streets = {link for way, *_ in ways for link in way[1:-1]}
+        moves = network(with_ways(moves, [way for way, *_ in ways]))
+        shortcuts.write(ways, *args.shortcuts[1:])
     links = set(moves)
     found, following = split(moves)
-    write(roads, found, following, sys.argv[3])
+    write(roads, found, following, streets, args.out)
     highways = {link for link in roads.links if roads.is_highway(link) and not roads.links[link].shortcut}
     km = lambda some: sum(map(roads.length, some)) / 1000
     print(f"{len(found)} roads with {sum(len(n) > 1 for n in following)} forks, {km(links):.1f} km with each direction of travel counted; "
           f"{km(links & highways):.1f} of {km(highways):.1f} km of highway, lane changes aside")
-    if len(sys.argv) == 5:
+    if args.pictures:
         import draw_road_map
-        draw_road_map.draw(roads, links, found, following, Path(sys.argv[4]))
+        draw_road_map.draw(roads, links, streets, found, following, Path(args.pictures))
 
 
 if __name__ == "__main__":

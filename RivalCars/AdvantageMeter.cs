@@ -16,9 +16,9 @@ namespace RivalCars
         const int KeepMs = 2000;
         /// <summary>Under this speed, m/s, the car's nose tells its direction.</summary>
         const float Moving = 8f;
-        /// <summary>From the name to the distance, share of the screen's width at size 1.</summary>
+        /// <summary>From the car to the name, and to the distance, share of the screen's width at size 1.</summary>
         const float Gap = 0.01f;
-        static readonly Color Leads = Color.FromArgb(150, 205, 255), Trails = Color.FromArgb(255, 150, 150);
+        static readonly Color Cars = Color.FromArgb(190, 190, 190), Leads = Color.FromArgb(150, 205, 255), Trails = Color.FromArgb(255, 150, 150);
 
         sealed class Entry
         {
@@ -67,10 +67,12 @@ namespace RivalCars
             float y = config.AdvantageY;
             foreach (Entry e in entries)
             {
-                string name = Advantage.Label(e.Rival.CarName, e.Rival.Name.Length > 0 ? e.Rival.Name : "Rival");
                 float x = config.AdvantageX, size = config.AdvantageSize;
-                PlayerView.DrawText(name, x, y, size, Color.White, false);
-                x += PlayerView.WidthOf(name, size) + Gap * size;
+                foreach ((string text, Color color) in new[] { ("[" + e.Rival.CarName + "]", Cars), (e.Rival.Name.Length > 0 ? e.Rival.Name : "Rival", Color.White) })
+                {
+                    PlayerView.DrawText(text, x, y, size, color, false);
+                    x += PlayerView.WidthOf(text, size) + Gap * size;
+                }
                 y += PlayerView.DrawText(Advantage.Text(e.Lead), x, y, size, Advantage.Ahead(e.Lead) ? Leads : Trails, false);
             }
         }

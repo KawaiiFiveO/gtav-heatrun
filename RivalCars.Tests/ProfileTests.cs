@@ -204,13 +204,12 @@ namespace RivalCars.Tests
         }
 
         [Fact]
-        public void LabelHasTheCarsBestName()
+        public void CarNameIsTheBestThereIs()
         {
-            Assert.Equal("[F50] Franklin", Advantage.Label(Advantage.CarName("F50", "ff50"), "Franklin"));
+            Assert.Equal("F50", Advantage.CarName("F50", "ff50"));
             Assert.Equal("ff50", Advantage.CarName("NULL", "ff50"));
             Assert.Equal("ff50", Advantage.CarName("", "ff50"));
             Assert.Equal("ff50", Advantage.CarName(null, "ff50"));
-            Assert.Equal("Franklin", Advantage.Label("", "Franklin"));
         }
 
         [Theory]

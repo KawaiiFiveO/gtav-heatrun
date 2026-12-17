@@ -47,10 +47,12 @@ namespace RivalCars
             return done;
         }
 
-        /// <summary>Plans on a made-up road, for the library code used there.</summary>
+        /// <summary>Plans on made-up roads, for the library code used there.</summary>
         public static void Drive()
         {
             var way = new Vector3(0f, 1f, 0f);
+            Vector3[] points = Enumerable.Range(0, 100).Select(i => way * (i * 30f)).ToArray();
+            new RoutePlan(RoadMap.Of(new HumanRoads(), (points, new[] { 1, 0 }), (points, new[] { 0, 1 })), 1).Update(way * 90f, way);
             List<RoadNode> nodes = Enumerable.Range(0, 30).Select(i => new RoadNode(way * (i * 30f), way, RoadNode.HighwayFlag).With(Lanes.OneWay(2))).ToList();
             var driver = new RoadDriver(1f, 2.4f, new CarLimits(), new Style(), new HumanRoads(), 1);
             var traffic = new List<Obstacle> { new Obstacle(1, way * 180f, way * 20f, 1f, 2.4f, true) };

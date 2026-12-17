@@ -121,7 +121,7 @@ namespace RivalCars
             int heads = 0;
             bool hitting = false;
             var touched = new HashSet<int>();
-            var gaps = new List<float>();
+            List<float> gaps = new List<float>(), sideways = new List<float>();
             var lines = new Dictionary<string, float>();
             for (int frame = 0; gone < length && time < 1200f; frame++)
             {
@@ -179,6 +179,7 @@ namespace RivalCars
                     lines[on] = lines.TryGetValue(on, out float t) ? t + 0.1f : 0.1f;
                 }
                 Motion m = driver.Step(time, dt, position, velocity, forward, hitting);
+                sideways.Add(time > 2f ? Math.Abs(Vector3.Dot(m.Velocity - velocity, Flatland.Right(forward))) / dt : 0f);
                 velocity = m.Velocity;
                 position += velocity * dt;
                 int was = place;
@@ -223,9 +224,10 @@ namespace RivalCars
                 hitting = hit;
             }
             gaps.Sort();
+            sideways.Sort();
             string used = string.Join(", ", lines.OrderByDescending(l => l.Value).Select(l => $"{l.Key} {l.Value / time * 100f:0}%"));
             Console.WriteLine($"  {style.Name,-9} speed {scale * 100f:0}% traffic {density,2:0}/km seed {seed}: {(int)time / 60}:{time % 60f:00.0}, average {length / time * 3.6f:0}, top {top * 3.6f:0} km/h, from its line median {gaps[gaps.Count / 2]:0.0} m, 90% {gaps[gaps.Count * 9 / 10]:0.0} m, hits {hits} ({heads} head-on), oncoming side {wrongWay / Math.Max(1f, twoWay) * 100f:0}% of two-way road, stops {stops}, "
-                + $"off the paved road {outside / time * 100f:0.0}%, sliding {slid:0.0} s up to {most:0} deg; {used}");
+                + $"off the paved road {outside / time * 100f:0.0}%, sliding {slid:0.0} s up to {most:0} deg, sideways 99% {sideways[sideways.Count * 99 / 100]:0}, most {sideways[sideways.Count - 1]:0} m/s²; {used}");
         }
 
         static float Flat2D(Vector3 v) => v.X * v.X + v.Y * v.Y;

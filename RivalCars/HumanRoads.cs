@@ -10,6 +10,8 @@ namespace RivalCars
     sealed class Course
     {
         public bool Closed;
+        /// <summary>A shortcut over city streets, with some of the highway before and after.</summary>
+        public bool Street;
         /// <summary>Distance between places, m.</summary>
         public float Step;
         public string[] Names;
@@ -32,6 +34,7 @@ namespace RivalCars
     struct LinePlace
     {
         public bool Found, TwoWay;
+        public Course Course;
         /// <summary>Distance along the course, m.</summary>
         public float Along;
         /// <summary>Where the line is, and the road's edges, in the world.</summary>
@@ -53,14 +56,29 @@ namespace RivalCars
         readonly Dictionary<(int, int), List<(int Course, int Place)>> cells = new Dictionary<(int, int), List<(int, int)>>();
 
         public IReadOnlyList<Course> Courses => courses;
+        /// <summary>Shortcuts, which only a route on the road map leads to; Find leaves them out.</summary>
+        public IReadOnlyList<Course> Streets { get; private set; } = Array.Empty<Course>();
 
-        /// <summary>Empty when there's no file.</summary>
-        public static HumanRoads Load(string path)
+        /// <summary>Roads from export_roads.py, and shortcuts from build_road_map.py; none when there's no file.</summary>
+        public static HumanRoads Load(string path, string shortcuts = null)
         {
             var roads = new HumanRoads();
+            foreach (Course course in ReadAll(path))
+            {
+                roads.Add(course);
+            }
+            List<Course> streets = ReadAll(shortcuts);
+            streets.ForEach(c => c.Street = true);
+            roads.Streets = streets;
+            return roads;
+        }
+
+        static List<Course> ReadAll(string path)
+        {
+            var read = new List<Course>();
             if (!File.Exists(path))
             {
-                return roads;
+                return read;
             }
             using (var reader = new StreamReader(path))
             {
@@ -71,10 +89,10 @@ namespace RivalCars
                     {
                         throw new InvalidDataException("not a course: " + line);
                     }
-                    roads.Add(Read(reader, head));
+                    read.Add(Read(reader, head));
                 }
             }
-            return roads;
+            return read;
         }
 
         static float Number(string s) => float.Parse(s, CultureInfo.InvariantCulture);
@@ -266,6 +284,7 @@ namespace RivalCars
             return new LinePlace
             {
                 Found = true,
+                Course = course,
                 Along = place * course.Step,
                 TwoWay = course.TwoWay[place],
                 Point = course.Points[place] + right * side,

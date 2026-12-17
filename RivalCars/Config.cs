@@ -30,6 +30,8 @@ namespace RivalCars
         public float SlowSpeed;
         /// <summary>A rival this far from the player is removed, m.</summary>
         public float Range;
+        /// <summary>Chances of taking the player's road at a fork, and a shortcut, 0 to 1.</summary>
+        public float FollowChance, ShortcutChance;
 
         /// <summary>Rivals are on the map.</summary>
         public bool Blips;
@@ -73,6 +75,8 @@ namespace RivalCars
                 AheadSpeed = Clamp(ini.GetValue("Rivals", "AheadSpeed", 70f), 40f, 95f) / 100f,
                 DetectorChance = Share(ini, "Rivals", "DetectorChance", 50f),
                 SlowSpeed = Clamp(ini.GetValue("Rivals", "SlowSpeed", 130f), 60f, 250f),
+                FollowChance = Share(ini, "Rivals", "FollowChance", 85f),
+                ShortcutChance = Share(ini, "Rivals", "ShortcutChance", 25f),
                 Range = Clamp(ini.GetValue("Rivals", "Range", 500f), 500f, 1500f),
                 Blips = ini.GetValue("Rivals", "Blips", true),
                 NameTags = Clamp(ini.GetValue("Rivals", "NameTags", 60f), 0f, 500f),
@@ -81,7 +85,7 @@ namespace RivalCars
                 Profile = profile.Equals("Random", StringComparison.OrdinalIgnoreCase) ? "" : profile,
                 CarChoice = ini.GetValue("Rivals", "CarChoice", CarChoice.Match),
                 Advantage = ini.GetValue("Advantage", "Show", true),
-                AdvantageX = Share(ini, "Advantage", "X", 4f),
+                AdvantageX = Share(ini, "Advantage", "X", 2f),
                 AdvantageY = Share(ini, "Advantage", "Y", 16f),
                 AdvantageSize = Clamp(ini.GetValue("Advantage", "Size", 0.5f), 0.2f, 2f),
                 GameCars = ini.GetValue("Cars", "GameCars", true),
@@ -96,7 +100,7 @@ namespace RivalCars
             };
         }
 
-        /// <summary>Speed factor at a rain level, 0 to 1.</summary>
+        /// <summary>Speed factor in curves at a rain level, 0 to 1.</summary>
         public float InRain(float rain) => 1f - RainSlowdown * Clamp(rain, 0f, 1f);
 
         /// <summary>A percentage as a share.</summary>

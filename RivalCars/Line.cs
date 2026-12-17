@@ -36,6 +36,9 @@ namespace RivalCars
             return new Lanes(count, (left + right - (count - 1) * Width) / 2f, twoWay, 0f, left);
         }
 
+        /// <summary>The same lanes, this far to the right, m.</summary>
+        public Lanes Moved(float right) => new Lanes(Count, First + right, TwoWay, Median, Center + right);
+
         /// <summary>The left edge of the driver's side of a two-way road.</summary>
         public float Middle => Center + Median / 2f;
 

@@ -13,8 +13,8 @@ using RadarDetector;
 namespace RivalCars
 {
     /// <summary>
-    /// Runs the rivals, and the test features. Reads RivalCars.ini, and from scripts/RivalCars/, roads.csv, the recorded
-    /// lines; names.txt, rivals' names; and profiles/, driving styles.
+    /// Runs the rivals, and the test features. Reads RivalCars.ini, and from scripts/RivalCars/, roads.csv and shortcuts.csv,
+    /// the recorded lines; roadmap.csv, the freeways; names.txt, rivals' names; and profiles/, driving styles.
     /// </summary>
     /// <remarks>
     /// Keys, with TestKeys:

@@ -45,6 +45,7 @@ namespace RivalCars
         public Style[] Styles { get; private set; } = Style.Presets;
         public List<RivalName> Names { get; private set; } = new List<RivalName>();
         public HumanRoads Human { get; private set; } = new HumanRoads();
+        public RoadMap Map { get; private set; } = new RoadMap();
         public CarPool Pool { get; } = new CarPool();
         /// <summary>Installed add-on cars in rivals' classes, slowest estimate first.</summary>
         public List<Model> AddOns { get; } = new List<Model>();
@@ -56,7 +57,7 @@ namespace RivalCars
 
         /// <summary>A driver for a car, not one of Rivals.</summary>
         public Rival Drive(Vehicle car, Ped driver, Style style, RivalName name = null) =>
-            new Rival(++lastId, name?.Name ?? "", car, driver, style, Human, Config.Speed, name?.Seed ?? Random.Next(), Rival.LimitsOf(car.Model), log);
+            new Rival(++lastId, name?.Name ?? "", car, driver, style, Human, Map, Config.Speed, name?.Seed ?? Random.Next(), Rival.LimitsOf(car.Model), log);
 
         /// <summary>Adds a rival; name is null for none.</summary>
         public Rival Add(Vehicle car, Ped driver, Style style, RivalName name = null)
@@ -93,23 +94,41 @@ namespace RivalCars
             {
                 rival.Weather = weather;
                 rival.SlowSpeed = Config.SlowSpeed;
+                rival.FollowChance = Config.FollowChance;
+                rival.Planned.Shortcuts = Config.ShortcutChance;
                 rival.Challenger?.Update(now, dt);
                 rival.Update(now, dt);
             }
         }
 
+        /// <summary>What a file that's missing, locked, cut off, or not in its format can give.</summary>
+        static bool Unreadable(Exception e) =>
+            e is IOException || e is UnauthorizedAccessException || e is InvalidDataException || e is FormatException || e is OverflowException
+            || e is IndexOutOfRangeException || e is ArgumentOutOfRangeException || e is NullReferenceException;
+
         public void LoadRoads()
         {
             try
             {
-                Human = HumanRoads.Load(Path.Combine(dir, "roads.csv"));
-                log(I($"roads: {Human.Courses.Count} recorded") + string.Concat(Human.Courses.Select(c => I($", {c.Count * c.Step / 1000f:0.0} km with {c.Lines} lines"))));
+                Human = HumanRoads.Load(Path.Combine(dir, "roads.csv"), Path.Combine(dir, "shortcuts.csv"));
+                log(I($"roads: {Human.Courses.Count} recorded, {Human.Streets.Count} shortcuts") + string.Concat(Human.Courses.Select(c => I($", {c.Count * c.Step / 1000f:0.0} km with {c.Lines} lines"))));
             }
-            catch (Exception e) when (e is IOException || e is FormatException || e is IndexOutOfRangeException || e is NullReferenceException)
+            catch (Exception e) when (Unreadable(e))
             {
                 Human = new HumanRoads();
                 log("roads: not read, " + e.Message);
-                GameApi.Notify("~b~Rival Cars~w~: roads.csv not read.");
+                GameApi.Notify("~b~Rival Cars~w~: roads.csv or shortcuts.csv not read.");
+            }
+            try
+            {
+                Map = RoadMap.Load(Path.Combine(dir, "roadmap.csv"), Human);
+                log(I($"road map: {Map.Roads.Count} roads, {Map.Roads.Sum(r => r.Length) / 1000f:0.0} km"));
+            }
+            catch (Exception e) when (Unreadable(e))
+            {
+                Map = new RoadMap();
+                log("road map: not read, " + e.Message);
+                GameApi.Notify("~b~Rival Cars~w~: roadmap.csv not read.");
             }
         }
 
@@ -151,15 +170,15 @@ namespace RivalCars
             MarkCars();
         }
 
-        /// <summary>Null with no cars to use.</summary>
-        public PoolCar PickCar()
+        /// <summary>For a rival that drives at pace, a share of its car's top speed; null with no cars to use.</summary>
+        public PoolCar PickCar(float pace)
         {
             Vehicle own = Game.Player.Character.CurrentVehicle;
             float top = own == null ? 0f : Rival.LimitsOf(own.Model).Top * ToKmh;
-            PoolCar car = Pool.Pick(Random, Config, own?.Model.Hash ?? 0, top);
+            PoolCar car = Pool.Pick(Random, Config, own?.Model.Hash ?? 0, top, pace);
             if (car != null)
             {
-                log(I($"picked {car.Name}, {car.Top:0} km/h, {(Config.CarChoice == CarChoice.Match && top > 0f ? I($"to match {own.DisplayName}, {top:0} km/h") : "at random")}"));
+                log(I($"picked {car.Name}, {car.Top:0} km/h, driven up to {car.Top * pace:0}, {(Config.CarChoice == CarChoice.Match && top > 0f ? I($"to match {own.DisplayName}, {top:0} km/h") : "at random")}"));
             }
             return car;
         }

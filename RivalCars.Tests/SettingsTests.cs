@@ -79,7 +79,7 @@ namespace RivalCars.Tests
                     Assert.Equal(Keys.None, c.Power);
                     Assert.Equal(60f, c.NameTags);
                     Assert.True(c.Advantage);
-                    Assert.Equal(new[] { 0.04f, 0.16f, 0.5f }, new[] { c.AdvantageX, c.AdvantageY, c.AdvantageSize });
+                    Assert.Equal(new[] { 0.02f, 0.16f, 0.5f }, new[] { c.AdvantageX, c.AdvantageY, c.AdvantageSize });
                     Assert.Equal(3, c.MaxRivals);
                     Assert.Equal(180f, c.Interval);
                     Assert.Equal(0.1f, c.OncomingChance, 4);
@@ -90,6 +90,8 @@ namespace RivalCars.Tests
                     Assert.Equal(200f, c.ChallengeMaxSpeed);
                     Assert.Equal(0.7f, c.AheadSpeed, 4);
                     Assert.Equal(500f, c.Range);
+                    Assert.Equal(0.85f, c.FollowChance, 4);
+                    Assert.Equal(0.25f, c.ShortcutChance, 4);
                     Assert.Equal(0.5f, c.AddOnShare);
                     Assert.Empty(c.Models);
                     Assert.Empty(c.Exclude);
@@ -201,10 +203,10 @@ namespace RivalCars.Tests
         static PoolCar Car(int hash, float top, bool addOn = false) => new PoolCar { Hash = hash, Top = top, AddOn = addOn };
 
         /// <summary>Every car picked in 500 tries, in order.</summary>
-        static int[] Picked(CarPool pool, Config config, int playerHash = 0, float playerTop = 0f)
+        static int[] Picked(CarPool pool, Config config, int playerHash = 0, float playerTop = 0f, float pace = 1f)
         {
             var random = new Random(4);
-            return Enumerable.Range(0, 500).Select(_ => pool.Pick(random, config, playerHash, playerTop)?.Hash ?? 0).Distinct().OrderBy(h => h).ToArray();
+            return Enumerable.Range(0, 500).Select(_ => pool.Pick(random, config, playerHash, playerTop, pace)?.Hash ?? 0).Distinct().OrderBy(h => h).ToArray();
         }
 
         [Fact]
@@ -213,6 +215,15 @@ namespace RivalCars.Tests
             CarPool pool = Pool(Car(1, 325f, true), Car(2, 329f, true), Car(3, 305f, true), Car(4, 319f, true), Car(5, 205f), Car(6, 210f), Car(7, 215f));
             Assert.Equal(new[] { 2, 3, 4 }, Picked(pool, Match, 1, 325f));
             Assert.Equal(new[] { 5, 6, 7 }, Picked(pool, Match, 99, 212f));
+        }
+
+        /// <summary>A careful style gets a faster car, and drives it about as fast as the player's can go.</summary>
+        [Fact]
+        public void MatchesTheSpeedAStyleDrivesAt()
+        {
+            CarPool pool = Pool(Car(1, 331f), Car(2, 327f), Car(3, 325f), Car(4, 300f), Car(5, 285f), Car(6, 280f), Car(7, 275f));
+            Assert.Equal(new[] { 1, 2, 3, 4 }, Picked(pool, Match, 99, 285f, 0.88f));
+            Assert.Equal(new[] { 5, 6, 7 }, Picked(pool, Match, 99, 270f, 1.03f).Intersect(new[] { 1, 2, 3, 5, 6, 7 }));
         }
 
         [Fact]
@@ -227,9 +238,9 @@ namespace RivalCars.Tests
         {
             CarPool pool = Pool(Car(1, 300f, true), Car(2, 200f), Car(3, 200f), Car(4, 200f));
             var random = new Random(4);
-            int addOns = Enumerable.Range(0, 2000).Count(_ => pool.Pick(random, Random, 0, 0f).AddOn);
+            int addOns = Enumerable.Range(0, 2000).Count(_ => pool.Pick(random, Random, 0, 0f, 1f).AddOn);
             Assert.InRange(addOns, 900, 1100);
-            Assert.Null(Pool().Pick(random, Match, 0, 300f));
+            Assert.Null(Pool().Pick(random, Match, 0, 300f, 1f));
         }
 
         [Fact]
@@ -436,6 +447,20 @@ namespace RivalCars.Tests
             Assert.Equal(SpawnKind.Overtaking, plan.Kind(0f, 120f, 280f));
             Assert.Equal(SpawnKind.Ahead, plan.Kind(0f, 270f, 280f));
             Assert.Equal(SpawnKind.Oncoming, plan.Kind(1f, 120f, 280f));
+        }
+
+        [Theory]
+        [InlineData(40f, 0f, 20f, false)]
+        [InlineData(150f, 0f, 20f, false)]
+        [InlineData(170f, 0f, 20f, true)]
+        [InlineData(40f, 5f, 20f, true)]
+        [InlineData(-20f, 0f, 20f, true)]
+        [InlineData(25f, 0f, 80f, true)]
+        [InlineData(250f, 0f, -25f, false)]
+        public void SpawnsWithTimeToAvoidAVehicleAhead(float ahead, float side, float speed, bool clears)
+        {
+            Assert.Equal(clears, SpawnPlan.Clears(ahead, side, speed, 80f));
+            Assert.True(SpawnPlan.Reach(80f) > 250f);
         }
 
         [Fact]

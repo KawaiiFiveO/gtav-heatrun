@@ -40,9 +40,6 @@ namespace RivalCars
             return mine.Along - road.Locate(rival).Along;
         }
 
-        /// <summary>Car and driver: [F50] Franklin.</summary>
-        public static string Label(string car, string name) => car.Length > 0 ? "[" + car + "] " + name : name;
-
         /// <summary>The car's name in the game's language; its model's display name when the game has none, as for some add-on cars.</summary>
         public static string CarName(string localized, string display) =>
             string.IsNullOrWhiteSpace(localized) || localized == "NULL" ? display ?? "" : localized.Trim();

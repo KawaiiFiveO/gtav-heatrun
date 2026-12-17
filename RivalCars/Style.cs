@@ -40,6 +40,10 @@ namespace RivalCars
         /// </summary>
         public CarLimits Scaled(float scale) =>
             new CarLimits { Top = Top * scale, Accel = Accel * scale * scale, Brake = Brake * scale * scale, Grip = Grip * scale * scale };
+
+        /// <summary>With less grip: curves at scale times the speed, and braking in step with it. Top speed and acceleration stay.</summary>
+        public CarLimits InCurves(float scale) =>
+            new CarLimits { Top = Top, Accel = Accel, Brake = Brake * scale * scale, Grip = Grip * scale * scale };
     }
 
     /// <summary>A driving profile: style only, relative to the car. Read from and written to an INI file that players can share.</summary>
@@ -116,15 +120,15 @@ namespace RivalCars
             new Key("Wander", "How far it strays from a perfect line where no laps were recorded; 1 is human.", 0f, 2f, 0.25f, true, s => s.Wander, (s, v) => s.Wander = v),
             new Key("CarHits", "Vehicles clipped per 10 km.", 0f, 20f, 0.25f, true, s => s.CarHits, (s, v) => s.CarHits = v),
             new Key("WallHits", "Walls brushed per 10 km.", 0f, 20f, 0.25f, true, s => s.WallHits, (s, v) => s.WallHits = v),
-            new Key("Lane", "Side of the road it likes, -1 for left to 1 for right; 0 is its line as it is.", -1f, 1f, 0.2f, false, s => s.Lane, (s, v) => s.Lane = v),
+            new Key("Lane", "Side of the road it likes, -1 for left to 1 for right.", -1f, 1f, 0.2f, false, s => s.Lane, (s, v) => s.Lane = v),
             new Key("LeftCurves", "Share of Cornering used in left curves.", 0.5f, 1.3f, 0.04f, false, s => s.LeftCurves, (s, v) => s.LeftCurves = v),
             new Key("RightCurves", "Share of Cornering used in right curves.", 0.5f, 1.3f, 0.04f, false, s => s.RightCurves, (s, v) => s.RightCurves = v),
             new Key("Throttle", "Share of the car's acceleration used out of curves.", 0.2f, 1f, 0.08f, false, s => s.Throttle, (s, v) => s.Throttle = v),
             new Key("TurnIn", "How early it turns into curves, -1 for late to 1 for early.", -1f, 1f, 0.2f, false, s => s.TurnIn, (s, v) => s.TurnIn = v),
-            new Key("Consistency", "1 drives every curve equally hard; lower varies from curve to curve, down to 0.", 0f, 1f, 0.15f, false, s => s.Consistency, (s, v) => s.Consistency = v),
-            new Key("Pressure", "With you close behind: up to 1 drives harder, down to -1 slower and with more mistakes.", -1f, 1f, 0.2f, false, s => s.Pressure, (s, v) => s.Pressure = v),
-            new Key("RacingLine", "Share of the road driven on the computed racing line alone, 0 to 1; 0 mixes it with recorded laps.", 0f, 1f, 0f, false, s => s.RacingLine, (s, v) => s.RacingLine = v),
-            new Key("Random", "1: any rival can get this profile. 0: only names set to it in names.txt, or every rival with Profile in the INI.", 0f, 1f, 0f, false, s => s.Random, (s, v) => s.Random = v),
+            new Key("Consistency", "How evenly it drives from curve to curve, 0 to 1.", 0f, 1f, 0.15f, false, s => s.Consistency, (s, v) => s.Consistency = v),
+            new Key("Pressure", "With you close behind: 1 drives harder; -1 slower, with more mistakes.", -1f, 1f, 0.2f, false, s => s.Pressure, (s, v) => s.Pressure = v),
+            new Key("RacingLine", "Share of the road on the computed racing line alone, 0 to 1.", 0f, 1f, 0f, false, s => s.RacingLine, (s, v) => s.RacingLine = v),
+            new Key("Random", "1 for any rival, 0 only for names set to it in names.txt.", 0f, 1f, 0f, false, s => s.Random, (s, v) => s.Random = v),
         };
 
         /// <summary>For players in supercars: the four basic ones, variants of them, with a dash in their names, and one for a name set to it.</summary>

@@ -4,9 +4,10 @@ using GTA.Math;
 
 namespace RivalCars
 {
-    /// <summary>A vehicle to avoid.</summary>
+    /// <summary>A vehicle, or a fixed thing on the road, to avoid.</summary>
     readonly struct Obstacle
     {
+        /// <summary>A vehicle's handle; below zero for fixed things.</summary>
         public readonly int Id;
         public readonly Vector3 Position, Velocity;
         public readonly float HalfWidth, HalfLength;
@@ -90,6 +91,8 @@ namespace RivalCars
         /// <summary>Space counted as contact beside a vehicle, and ahead and behind it, m.</summary>
         const float SideSpace = 0.35f, EndSpace = 1.5f;
         const float WallSpace = 0.35f;
+        /// <summary>A vehicle going over the road at this speed at least, m/s, is seen this far to the side, m.</summary>
+        const float LeastCrossing = 3f, CrossingReach = 80f;
         /// <summary>Never slows to less than this for what's ahead, m/s: wrong road data can't stop it, and it pushes past a jam.</summary>
         const float Crawl = 9f;
         /// <summary>Nudged vehicles: how fast and far they move, m/s and m, and how far ahead, m.</summary>
@@ -105,6 +108,8 @@ namespace RivalCars
         const int BiasBehind = 60, BiasAhead = 170;
         /// <summary>Wandering off a computed line, m.</summary>
         const float WanderReach = 1.5f;
+        /// <summary>Over which the line eases from a recorded road to one with no laps, m.</summary>
+        const float JoinEase = 120f;
         /// <summary>Slides smaller than this aren't drifts, deg; a drift is let go of while dodging faster than this, m/s.</summary>
         const float LeastSlide = 12f, DriftDodge = 2f;
         const float MaxSlide = 32f, MinDriftSpeed = 18f;
@@ -128,6 +133,8 @@ namespace RivalCars
         /// <summary>Looks: the nose's turn into a dodge, as a multiple of the path's, and lean, rad per m/s².</summary>
         const float NoseTurn = 1.6f, LeanPerAccel = 0.006f, MaxLean = 0.07f;
         const float Wheelbase = 2.7f;
+        /// <summary>Most the car's sideways speed changes, m/s²; above any curve's or dodge's.</summary>
+        const float MaxSideAccel = 70f;
 
         struct PathPoint
         {
@@ -144,6 +151,8 @@ namespace RivalCars
         {
             public Obstacle What;
             public float Along, Side, Speed, SideSpeed;
+            /// <summary>Going over the road, not along it.</summary>
+            public bool Crossing;
         }
 
         readonly float halfWidth, halfLength;
@@ -174,6 +183,9 @@ namespace RivalCars
         float[] usedLeft = Array.Empty<float>(), usedRight = Array.Empty<float>();
         Room[] room = Array.Empty<Room>();
         Lanes[] lanes = Array.Empty<Lanes>();
+        /// <summary>The recorded road a planned route is on at each point, null for none, and a place on it near there.</summary>
+        Course[] courses = Array.Empty<Course>();
+        int[] hints = Array.Empty<int>();
         float speed = -1f, targetSpeed = float.MaxValue, lastSide, sideAccel;
 
         /// <summary>human can have no roads. seed makes the rival's own mix of lines, drifts, and mistakes.</summary>
@@ -192,7 +204,7 @@ namespace RivalCars
             this.style = style;
         }
 
-        /// <summary>Factor for all of its speeds, such as in rain; its line and where it brakes stay the same.</summary>
+        /// <summary>Factor for its speeds in curves, such as in rain; it brakes sooner for them.</summary>
         public float Pacing = 1f;
         /// <summary>Highest speed set from outside, m/s, such as while braking for radar.</summary>
         public float Cap = float.MaxValue;
@@ -202,7 +214,7 @@ namespace RivalCars
         public Vector3? InLineWith { get; set; }
         public Line Road { get; private set; }
         public IReadOnlyList<Nudge> Nudges => nudges;
-        /// <summary>What sets the speed: pace, curve, or a vehicle, with its handle.</summary>
+        /// <summary>What sets the speed: pace, curve, a wall, or a vehicle, with its handle.</summary>
         public string LimitedBy { get; private set; } = "";
         public float Limit { get; private set; }
         /// <summary>Offset from the planned path, m.</summary>
@@ -222,18 +234,22 @@ namespace RivalCars
 
         /// <summary>
         /// Plans the path; call about 10 times a second. measure gives the room at a point of the road, from its position,
-        /// direction, lanes, and distance ahead.
+        /// direction, lanes, and distance ahead. With planned, the nodes are a RoutePlan's, and say where recorded roads are;
+        /// otherwise, the nearest one is used.
         /// </summary>
         public void Plan(double now, IReadOnlyList<RoadNode> nodes, Vector3 position, Vector3 velocity, List<Obstacle> traffic,
-            Func<Vector3, Vector3, Lanes, float, Room> measure)
+            Func<Vector3, Vector3, Lanes, float, Room> measure, bool planned = false)
         {
-            car = unpaced.Scaled(Pacing);
-            Course course = human.Find(position, Flatland.Flat(velocity), out int place);
-            OnCourse = course != null && (course.Closed || (course.Count - place) * course.Step > 300f);
-            if (OnCourse)
+            car = unpaced.InCurves(Pacing);
+            if (!planned)
             {
-                // The recorded road takes the place of the game's nodes, which jump sideways where lanes change.
-                nodes = Places(course, place);
+                Course course = human.Find(position, Flatland.Flat(velocity), out int place);
+                OnCourse = course != null && (course.Closed || (course.Count - place) * course.Step > 300f);
+                if (OnCourse)
+                {
+                    // The recorded road takes the place of the game's nodes, which jump sideways where lanes change.
+                    nodes = Places(course, place);
+                }
             }
             if (nodes.Count < 3)
             {
@@ -273,7 +289,11 @@ namespace RivalCars
                 nextWallHit -= sooner;
             }
             Survey(nodes, here.Along, measure);
-            SetLine(here.Along);
+            if (planned)
+            {
+                OnCourse = courses[here.Index] != null;
+            }
+            SetLine(here.Along, planned);
 
             PathPoint start = Start(now, here.Side, out int kept);
             for (int i = 1; i <= Steps; i++)
@@ -362,12 +382,14 @@ namespace RivalCars
             return start;
         }
 
-        /// <summary>Lanes and room at each point of the road's line.</summary>
+        /// <summary>Lanes, recorded road, and room at each point of the road's line.</summary>
         void Survey(IReadOnlyList<RoadNode> nodes, float along, Func<Vector3, Vector3, Lanes, float, Room> measure)
         {
             int n = Road.Points.Length;
             lanes = new Lanes[n];
             room = new Room[n];
+            courses = new Course[n];
+            hints = new int[n];
             int at = 0;
             for (int node = 0; node < nodes.Count; node++)
             {
@@ -376,6 +398,8 @@ namespace RivalCars
                 for (; at <= to; at++)
                 {
                     lanes[at] = nodes[node].Lanes;
+                    courses[at] = node > 0 && nodes[node - 1].Course == nodes[node].Course ? nodes[node].Course : null;
+                    hints[at] = nodes[node].Place;
                 }
             }
             float reach = speed * (Steps + 2) * StepTime + 60f;
@@ -405,7 +429,7 @@ namespace RivalCars
                 }
                 if (!judged.TryGetValue(s.What.Id, out bool wrong))
                 {
-                    if (gap > 70f || gap < 5f || s.Speed < -2f)
+                    if (gap > 70f || gap < 5f || s.Speed < -2f || s.What.Id < 0)
                     {
                         continue;
                     }
@@ -432,7 +456,7 @@ namespace RivalCars
         /// The line it'd take with no traffic: its mix of recorded ones, or on other roads, the racing line as a person would
         /// drive it. Sets the speed at each point that still allows slowing for every curve after it, and slides.
         /// </summary>
-        void SetLine(float along)
+        void SetLine(float along, bool planned)
         {
             int n = Road.Points.Length;
             float edge = halfWidth + LineMargin, hard = 1f + PressedCurves * style.Pressure * Pressed;
@@ -445,12 +469,18 @@ namespace RivalCars
             for (int i = 0; human.Courses.Count > 0 && i < n; i++)
             {
                 Vector3 way = Road.Tangents[i];
+                if (planned && courses[i] != course)
+                {
+                    course = courses[i];
+                    place = hints[i] - 1;
+                }
                 if (course != null)
                 {
                     // Carries on along the course; places on it are as far apart as the road's points, but not in step.
                     place = course.Wrap(place + 1);
                     int near = place;
-                    for (int d = -2; d <= 2; d++)
+                    // A node's place is up to 4 ahead of the road's point.
+                    for (int d = planned ? -5 : -2; d <= 2; d++)
                     {
                         int other = course.Wrap(place + d);
                         near = Flat2(course.Points[other] - Road.Points[i]) < Flat2(course.Points[near] - Road.Points[i]) ? other : near;
@@ -461,7 +491,7 @@ namespace RivalCars
                         course = null;
                     }
                 }
-                if (course == null && i % 4 == 0)
+                if (!planned && course == null && i % 4 == 0)
                 {
                     course = human.Find(Road.Points[i], way, out place);
                 }
@@ -514,6 +544,7 @@ namespace RivalCars
                 // A recorded line can use a bit more than the lane data's side, but not a wall.
                 line[i] = Math.Max(room[i].Left + halfWidth, Math.Min(room[i].Right - halfWidth, line[i]));
             }
+            EaseJoins(places, low, high);
             KeepHabits(low, high);
             TakeWrongSide(places, along);
             for (int i = 0; style.RacingLine > 0f && i < n; i++)
@@ -563,6 +594,32 @@ namespace RivalCars
             }
             SetThrottle(curve, along);
             SetSlides(places, bends);
+        }
+
+        /// <summary>
+        /// Where a recorded road starts or ends, the line on the other side of it starts from the recorded one, and eases to
+        /// its own. Between two recorded roads, the one that's not a shortcut's does.
+        /// </summary>
+        void EaseJoins(LinePlace[] places, float[] low, float[] high)
+        {
+            int n = line.Length, over = (int)(JoinEase / Line.Step);
+            for (int i = 1; i < n; i++)
+            {
+                Course before = places[i - 1].Course, after = places[i].Course;
+                if (before == after)
+                {
+                    continue;
+                }
+                bool back = before == null || (after != null && after.Street);
+                int step = back ? -1 : 1, first = back ? i - 1 : i;
+                float jump = line[first - step] - line[first];
+                for (int k = 0; k < over && first + k * step >= 0 && first + k * step < n && places[first + k * step].Course == (back ? before : after); k++)
+                {
+                    int j = first + k * step;
+                    float part = 1f - k / (float)over;
+                    line[j] = Math.Max(low[j], Math.Min(high[j], line[j] + jump * part * part * (3f - 2f * part)));
+                }
+            }
         }
 
         /// <summary>Moves the line to the side the style likes, within what the laps used, and along the road for an early or late turn-in.</summary>
@@ -641,7 +698,7 @@ namespace RivalCars
                 for (int k = 0; k < n; k++)
                 {
                     int i = pass == 0 ? k : n - 1 - k;
-                    bool two = places[i].Found ? places[i].TwoWay : lanes[i].TwoWay;
+                    bool two = places[i].Found ? places[i].TwoWay && !places[i].Course.Street : lanes[i].TwoWay;
                     float left = this.room[i].Left, middle = places[i].Found ? Across(i, places[i].Left) : lanes[i].Middle;
                     bool usable = two && left < middle - Lanes.Width + 0.6f && Math.Abs(Road.Curvature[i]) < 1f / RunRadius;
                     free = usable ? Math.Min(RunEase, free + Line.Step) : 0f;
@@ -844,19 +901,23 @@ namespace RivalCars
             foreach (Obstacle o in traffic)
             {
                 Spot at = Road.Locate(o.Position);
-                if (at.Along < along - 60f || Math.Abs(at.Side) > 25f || at.Index == 0 || at.Index == Road.Points.Length - 1
+                Vector3 t = Road.TangentAt(at.Along), r = Flatland.Right(t);
+                float ahead = o.Velocity.X * t.X + o.Velocity.Y * t.Y, across = o.Velocity.X * r.X + o.Velocity.Y * r.Y;
+                // On its way over the road, as at a junction, rather than along it.
+                bool crossing = Math.Abs(across) > LeastCrossing && Math.Abs(across) > Math.Abs(ahead);
+                if (at.Along < along - 60f || Math.Abs(at.Side) > (crossing && at.Side * across < 0f ? CrossingReach : 25f) || at.Index == 0 || at.Index == Road.Points.Length - 1
                     || Math.Abs(o.Position.Z - Road.Points[at.Index].Z) > 5f)
                 {
                     continue;
                 }
-                Vector3 t = Road.TangentAt(at.Along), r = Flatland.Right(t);
                 seen.Add(new Seen
                 {
-                    What = o,
+                    What = crossing ? new Obstacle(o.Id, o.Position, o.Velocity, o.HalfLength, o.HalfWidth, false) : o,
+                    Crossing = crossing,
                     Along = at.Along,
                     Side = at.Side,
-                    Speed = o.Velocity.X * t.X + o.Velocity.Y * t.Y,
-                    SideSpeed = o.Velocity.X * r.X + o.Velocity.Y * r.Y,
+                    Speed = ahead,
+                    SideSpeed = across,
                 });
             }
             return seen;
@@ -865,7 +926,7 @@ namespace RivalCars
         /// <summary>Where a vehicle will be across the road after time s, nudged to way.</summary>
         float SideOf(Seen s, float time, int way, float along)
         {
-            float side = s.Side + s.SideSpeed * Math.Min(1f, time);
+            float side = s.Side + s.SideSpeed * (s.Crossing ? time : Math.Min(1f, time));
             if (way == 0 || !Moves(s, along))
             {
                 return side;
@@ -954,6 +1015,8 @@ namespace RivalCars
             foreach (Seen s in seen)
             {
                 float length = halfLength + s.What.HalfLength + EndSpace, wide = halfWidth + s.What.HalfWidth + SideSpace;
+                // All of the way it goes across during a step.
+                wide += s.Crossing ? Math.Abs(s.SideSpeed) * StepTime / 2f : 0f;
                 float hit = s.Speed < -2f ? OncomingHit : s.Speed < 2f ? StoppedHit : SameWayHit;
                 for (int i = 0; i < Steps; i++)
                 {
@@ -1123,7 +1186,8 @@ namespace RivalCars
                 if (gap > 0f && gap < nearest && Math.Abs(s.Side - Side) < 3f)
                 {
                     nearest = gap;
-                    LimitedBy = FormattableString.Invariant($"vehicle {s.What.Id} {gap:0} m ahead at {s.Speed * 3.6f:0} km/h side {s.Side - Side:0.0}");
+                    LimitedBy = s.What.Id < 0 ? FormattableString.Invariant($"wall {gap:0} m ahead side {s.Side - Side:0.0}")
+                        : FormattableString.Invariant($"vehicle {s.What.Id} {gap:0} m ahead at {s.Speed * 3.6f:0} km/h side {s.Side - Side:0.0}");
                 }
             }
         }
@@ -1180,6 +1244,8 @@ namespace RivalCars
             float most = Math.Min(10f, 1f + speed * 0.5f);
             float move = Math.Max(-most, Math.Min(most, rate - 4f * Error));
             float moving = velocity.X * right.X + velocity.Y * right.Y;
+            // The road's direction can change from one frame to the next, as when the route changes.
+            move = Math.Max(moving - MaxSideAccel * dt, Math.Min(moving + MaxSideAccel * dt, move));
             sideAccel += (Math.Max(-20f, Math.Min(20f, (move - moving) / dt)) - sideAccel) * Math.Min(1f, 6f * dt);
             lastSide = side;
 
@@ -1217,6 +1283,9 @@ namespace RivalCars
 
         /// <summary>Debug: the room beside a position.</summary>
         public Room RoomAt(Vector3 position) => room[Index(Road.Locate(position).Along)];
+
+        /// <summary>Debug: the lanes at a position.</summary>
+        public Lanes LanesAt(Vector3 position) => lanes[Index(Road.Locate(position).Along)];
 
         /// <summary>Debug: the planned path's points on the road.</summary>
         public List<Vector3> Trail(float along)
