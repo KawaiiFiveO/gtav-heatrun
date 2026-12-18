@@ -20,7 +20,7 @@ Radar detector mod for Grand Theft Auto V.
 
 ### From prebuilt package
 
-Install the requirements, then download the latest Release and follow the instructions in `readme.txt`.
+Install the requirements, then download the latest [Release](https://github.com/KawaiiFiveO/gtav-radardetector/releases) and follow the instructions in `readme.txt`.
 
 ### Build from source
 
