@@ -42,8 +42,9 @@ Read FuzzBuster II manual.pdf for an explanation of the display and features.
 Important Settings
 ------------------
 
-The default operating mode is Arcade. Change this to Realistic if you do not want all police cars
-to be detected when you are Wanted.
+The default operating mode is Arcade. Change this to Realistic if you do not want all police cars to
+be detected when you are Wanted, instead of them appearing on the minimap. Police still appear on
+the minimap in Realistic - you can disable this too.
 
 By default, different types of cars you steal have different chances to spawn with a detector inside.
 Your personal vehicle always has a detector. To equip all cars with a detector ("bring it with you
