@@ -42,11 +42,12 @@ A mod that adds radar detectors and radar cops/speed traps to GTA V.
 
 Features:
 
-- Two-antenna detector with directional arrows
+- Two-antenna detector with directional arrows and bogey counter
 - Realistic radar model with cosine error, range reduction based on weather, and more
 - Laser (LIDAR) units with backscatter
-- Instant-on radar
-- Over 100 hand-placed speed trap locations
+- Some police units have two antennas, or use instant-on or moving radar
+- Arcade mode hides police from the minimap, showing them on the detector instead
+- Over 100 hand-placed speed trap locations that police rotate between, in shifts
 
 ### Rival Cars
 
@@ -57,7 +58,7 @@ Features:
 - Rivals will spawn and challenge you to race them, No Hesi-style
 - Rivals use both vanilla and add-on vehicles, and choose cars that are about as fast as yours
 - Proficient racing AI, based on human input (it cheats a bit too)
-- Radar Detector integration: radar cops will chase speeding rival cars
+- Radar Detector integration: radar cops will chase speeding rival cars, rivals will slow for radar
 - Learns your style - share your Rival Profile with others and race them (inspired by Drivatar)
 
 ## Licenses

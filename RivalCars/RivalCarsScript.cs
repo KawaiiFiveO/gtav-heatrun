@@ -225,7 +225,7 @@ namespace RivalCars
             frameWatch.Mark("drawing");
         }
 
-        /// <summary>Read again before each rival, so changes don't need a reload.</summary>
+        /// <summary>Read again before each rival and on turning on, so changes don't need a reload.</summary>
         void ReadSettings()
         {
             fleet.LoadSettings();
@@ -236,7 +236,7 @@ namespace RivalCars
 
         // Rivals
 
-        /// <summary>Turns rivals on or off, with a notification, and saves it to the INI.</summary>
+        /// <summary>Turns rivals on or off, with a notification, and saves it to the INI, which is read again on turning on.</summary>
         void TogglePower()
         {
             on = !on;
@@ -255,6 +255,10 @@ namespace RivalCars
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {
                 Notify("On not saved to the INI.");
+            }
+            if (on)
+            {
+                ReadSettings();
             }
             Notify(on ? "on." : "off.");
         }
