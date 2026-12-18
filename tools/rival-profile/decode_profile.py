@@ -26,7 +26,7 @@ FIELDS = [
     ("TurnIn", 4, 15, -1, 1, False, "turns into curves, -1 late to 1 early"),
     ("Consistency", 4, 16, 0, 1, False, "evenness from curve to curve"),
     ("Pressure", 4, 15, -1, 1, False, "with a rival close behind, -1 slower to 1 harder"),
-    ("FastCurves", 4, 15, 0.65, 1.35, False, "share of Cornering used in fast curves"),
+    ("FastCurves", 4, 15, 0.5, 1.5, False, "share of Cornering used in fast curves"),
     ("Balance", 4, 15, -0.42, 0.42, False, "LeftCurves minus RightCurves"),
     ("Wander", 3, 7, 0, 2, False, "strays from a perfect line; 1 is human"),
     ("RacingLine", 3, 8, 0, 1, False, "share of the road on the racing line"),

@@ -25,7 +25,7 @@ namespace RivalCars.Tests
             {
                 Pace = Next(0.7f, 1.1f), Cornering = Next(0.5f, 1.43f), Braking = Next(0.3f, 1.2f), Clearance = Next(0.1f, 2.35f), Radar = Next(0f, 1f), Oncoming = Next(0f, 1f),
                 Drift = Next(0f, 1f), CarHits = Next(0f, 20f), WallHits = Next(0f, 20f), Lane = Next(-1f, 1f), Throttle = Next(0.2f, 1f), TurnIn = Next(-1f, 1f), Consistency = Next(0f, 1f),
-                Pressure = Next(-1f, 1f), FastCurves = Next(0.65f, 1.35f), LeftCurves = 1f + balance / 2f, RightCurves = 1f - balance / 2f, Wander = Next(0f, 2f), RacingLine = Next(0f, 1f),
+                Pressure = Next(-1f, 1f), FastCurves = Next(0.5f, 1.5f), LeftCurves = 1f + balance / 2f, RightCurves = 1f - balance / 2f, Wander = Next(0f, 2f), RacingLine = Next(0f, 1f),
             };
         }
 
@@ -43,7 +43,7 @@ namespace RivalCars.Tests
                 Assert.Equal(code, ProfileCode.Of(ProfileCode.Rounded(read)));
                 Assert.Equal(new[] { 0f, 1f }, new[] { read.Random, read.Detector });
                 Assert.True(Math.Abs(read.Pace - style.Pace) < 0.0066f && Math.Abs(read.Cornering - style.Cornering) < 0.016f && Math.Abs(read.Braking - style.Braking) < 0.031f);
-                Assert.True(Math.Abs(read.Lane - style.Lane) < 0.072f && Math.Abs(read.CarHits - style.CarHits) < 1.4f && Math.Abs(read.FastCurves - style.FastCurves) < 0.026f);
+                Assert.True(Math.Abs(read.Lane - style.Lane) < 0.072f && Math.Abs(read.CarHits - style.CarHits) < 1.4f && Math.Abs(read.FastCurves - style.FastCurves) < 0.036f);
                 Assert.True(Math.Abs(read.LeftCurves - style.LeftCurves) < 0.016f && Math.Abs(read.RightCurves - style.RightCurves) < 0.016f && Math.Abs(read.Wander - style.Wander) < 0.17f);
             }
         }

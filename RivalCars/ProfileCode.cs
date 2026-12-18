@@ -64,7 +64,7 @@ namespace RivalCars
             new Field(4, 15, -1f, 1f, s => s.TurnIn, (s, v) => s.TurnIn = v),
             new Field(4, 16, 0f, 1f, s => s.Consistency, (s, v) => s.Consistency = v),
             new Field(4, 15, -1f, 1f, s => s.Pressure, (s, v) => s.Pressure = v),
-            new Field(4, 15, 0.65f, 1.35f, s => s.FastCurves, (s, v) => s.FastCurves = v),
+            new Field(4, 15, 0.5f, 1.5f, s => s.FastCurves, (s, v) => s.FastCurves = v),
             new Field(4, 15, -0.42f, 0.42f, s => s.LeftCurves - s.RightCurves, (s, v) =>
             {
                 s.LeftCurves = 1f + v / 2f;
