@@ -27,8 +27,10 @@ namespace RivalCars
         const float Clear = 0.7f, ClearCurve = 1.2f, Settled = 1.5f;
         const float Slowest = 20f;
         const float FullThrottle = 0.92f;
-        /// <summary>Least distance between curve samples; each is at the slowest point within Around, m.</summary>
-        const float CurveGap = 80f, Around = 60f;
+        /// <summary>No lift for FlatOut s makes a curve a lower bound; logs of shares of grip are kept from LeastShare to MostShare.</summary>
+        const float FlatOut = 2.5f, LeastShare = -1.2f, MostShare = 0.9f;
+        /// <summary>Spread of a player's curves before any are seen, log, and its weight in curves.</summary>
+        const double StartNoise = 0.3, NoiseWeight = 5.0;
         /// <summary>Shifts of the line tried for TurnIn: count each way, and m apart.</summary>
         const int Shifts = 5;
         const float Shift = 5f, TurnInReach = 25f;
@@ -43,8 +45,13 @@ namespace RivalCars
         readonly Dictionary<string, double> sums = new Dictionary<string, double>();
 
         // Not saved.
-        float afterCurve = 1e6f, sinceLift = 1e6f, sinceCurveSample, drift, driftLength, driftBend, driftLap, slowOff;
+        float afterCurve = 1e6f, sinceLift = 1e6f, drift, driftLength, driftBend, driftLap, slowOff;
         bool slowOffKnown, driftTraffic;
+        /// <summary>The curve being driven: its slowest sample, and the lift before it.</summary>
+        bool inCurve, slowestFirst, slowestLast;
+        DriveSample slowest;
+        RoadPlace tightest;
+        float slowestLift;
 
         public float Distance => (float)Sum("distance");
 
@@ -82,7 +89,7 @@ namespace RivalCars
         {
             afterCurve = sinceLift = 1e6f;
             driftLength = drift = 0f;
-            slowOffKnown = false;
+            slowOffKnown = inCurve = false;
         }
 
         public void Hit(bool vehicle) => Add(vehicle ? "car hits" : "wall hits", 1.0);
@@ -107,12 +114,12 @@ namespace RivalCars
             float moved = s.Speed * s.Dt;
             afterCurve = here.Corner < car.Top ? 0f : afterCurve + moved;
             sinceLift = s.Throttle < FullThrottle ? 0f : sinceLift + s.Dt;
-            sinceCurveSample += moved;
+            float most = Pace() * car.Top, ahead = float.MaxValue;
+            FollowCurve(s, here, most);
             if (s.Speed < Slowest)
             {
                 return;
             }
-            float most = Pace() * car.Top, ahead = float.MaxValue;
             for (float d = 0f; d < s.Speed * 4f; d += 20f)
             {
                 ahead = Math.Min(ahead, road(s.Along + d).Corner);
@@ -125,10 +132,6 @@ namespace RivalCars
             if (clear && !straight && s.Accel < -0.25f * car.Brake)
             {
                 Count("braking", -s.Accel / car.Brake, s.Dt);
-            }
-            if (s.ClearFor > ClearCurve)
-            {
-                LearnCurve(s, here, road, most);
             }
             LearnDrift(s, here, moved);
             if (here.OncomingFree && s.ClearFor > Clear)
@@ -163,37 +166,97 @@ namespace RivalCars
             }
         }
 
-        /// <summary>Curves driven flat out are left out: the car could have gone faster.</summary>
-        void LearnCurve(DriveSample s, RoadPlace here, Func<float, RoadPlace> road, float most)
+        /// <summary>A curve is where the road limits the player's pace; it's learned from once it ends.</summary>
+        void FollowCurve(DriveSample s, RoadPlace here, float most)
         {
-            if (here.Corner > 0.95f * most || sinceCurveSample < CurveGap || Math.Abs(s.Accel) > 3.5f)
+            if (here.Corner < most)
+            {
+                slowestLast = !inCurve || s.Speed < slowest.Speed;
+                if (slowestLast)
+                {
+                    slowestFirst = !inCurve;
+                    slowest = s;
+                    slowestLift = sinceLift;
+                }
+                if (!inCurve || here.Corner < tightest.Corner)
+                {
+                    tightest = here;
+                }
+                inCurve = true;
+                return;
+            }
+            if (inCurve)
+            {
+                LearnCurve(most);
+            }
+            inCurve = false;
+        }
+
+        /// <summary>Slowest point against the tightest. Flat out, or slowest at either end, is a lower bound: it counts as the share expected above it.</summary>
+        void LearnCurve(float most)
+        {
+            // At either end, the speed was still falling past it or rising from it.
+            bool bound = slowestLift > FlatOut || slowestFirst || slowestLast;
+            if (tightest.Corner > 0.95f * most || (!bound && slowest.ClearFor <= ClearCurve))
             {
                 return;
             }
-            for (float d = -Around; d <= Around; d += 10f)
+            double y = Math.Log(Math.Max(1e-3, slowest.Speed * slowest.Speed / (tightest.Corner * tightest.Corner)));
+            if (!bound && y < LeastShare)
             {
-                if (road(s.Along + d).Corner < here.Corner * 0.995f)
+                return;
+            }
+            y = Math.Max(LeastShare, Math.Min(MostShare, y));
+            var x = new[] { 1.0, tightest.Bend > 0f ? 0.5 : -0.5, RoadDriver.Fastness(Math.Abs(tightest.Bend)), slowest.Pressed ? 0.1 : 0.0 };
+            if (bound)
+            {
+                double[] found = Curves("curve", out _);
+                Curves("even", out double left);
+                double mean = Enumerable.Range(0, Terms).Sum(i => found[i] * x[i]);
+                double spread = Math.Sqrt((left + StartNoise * StartNoise * NoiseWeight) / (Sum("even 00") + NoiseWeight));
+                double at = (y - mean) / spread;
+                // Bounds below the estimate tell little.
+                if (at < 0.0)
                 {
                     return;
                 }
+                double above = Above(at);
+                y = mean + spread * above;
+                Add("curve bounds", 1.0);
             }
-            sinceCurveSample = 0f;
-            float share = s.Speed * s.Speed / (here.Corner * here.Corner);
-            if (share < 0.3f || (share < 1f && sinceLift > 2.5f))
+            AddCurve("curve", x, y);
+            if (!bound)
             {
-                return;
+                AddCurve("even", x, y);
             }
-            var x = new[] { 1.0, here.Bend > 0f ? 0.5 : -0.5, RoadDriver.Fastness(Math.Abs(here.Bend)), s.Pressed ? 0.1 : 0.0 };
-            double y = Math.Log(share);
+        }
+
+        /// <summary>"curve" for all curves; "even" for those that aren't bounds, which give the spread.</summary>
+        void AddCurve(string kind, double[] x, double y)
+        {
             for (int i = 0; i < Terms; i++)
             {
-                Add("curve y" + i.ToString(CultureInfo.InvariantCulture), x[i] * y);
+                Add(kind + " y" + i.ToString(CultureInfo.InvariantCulture), x[i] * y);
                 for (int j = i; j < Terms; j++)
                 {
-                    Add("curve " + i.ToString(CultureInfo.InvariantCulture) + j.ToString(CultureInfo.InvariantCulture), x[i] * x[j]);
+                    Add(kind + " " + i.ToString(CultureInfo.InvariantCulture) + j.ToString(CultureInfo.InvariantCulture), x[i] * x[j]);
                 }
             }
-            Add("curve yy", y * y);
+            Add(kind + " yy", y * y);
+        }
+
+        /// <summary>Mean of a standard normal above at: the inverse Mills ratio.</summary>
+        internal static double Above(double at)
+        {
+            if (at > 6.0)
+            {
+                return at + 1.0 / at;
+            }
+            double z = Math.Abs(at) / Math.Sqrt(2.0), t = 1.0 / (1.0 + 0.3275911 * z);
+            // Abramowitz and Stegun 7.1.26, for erfc.
+            double erfc = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * Math.Exp(-z * z);
+            double tail = at >= 0.0 ? erfc / 2.0 : 1.0 - erfc / 2.0;
+            return Math.Exp(-at * at / 2.0) / Math.Sqrt(2.0 * Math.PI) / tail;
         }
 
         void LearnDrift(DriveSample s, RoadPlace here, float moved)
@@ -253,7 +316,8 @@ namespace RivalCars
         public Style Style()
         {
             var defaults = new Style();
-            double[] curve = Curves(out double noise);
+            double[] curve = Curves("curve", out _);
+            double noise = Noise();
             float off = Mean("off", 0.0, 5.0), space = Mean("space", LeastSpace + (defaults.Clearance - 0.2f) / PerSpace, 20.0), km = Math.Max(5f, Distance / 1000f);
             return new Style
             {
@@ -301,8 +365,8 @@ namespace RivalCars
             return (float)(sum / time);
         }
 
-        /// <summary>Solves the regression; results are logs.</summary>
-        double[] Curves(out double noise)
+        /// <summary>Solves the regression; results are logs, and left is the sum of squares it leaves.</summary>
+        double[] Curves(string kind, out double left)
         {
             // Weight of the defaults, in curves.
             double[] start = { 1.0, 2.0, 3.0, 0.3 };
@@ -311,9 +375,9 @@ namespace RivalCars
             {
                 for (int j = 0; j < Terms; j++)
                 {
-                    a[i, j] = Sum("curve " + Math.Min(i, j).ToString(CultureInfo.InvariantCulture) + Math.Max(i, j).ToString(CultureInfo.InvariantCulture)) + (i == j ? start[i] : 0.0);
+                    a[i, j] = Sum(kind + " " + Math.Min(i, j).ToString(CultureInfo.InvariantCulture) + Math.Max(i, j).ToString(CultureInfo.InvariantCulture)) + (i == j ? start[i] : 0.0);
                 }
-                a[i, Terms] = Sum("curve y" + i.ToString(CultureInfo.InvariantCulture));
+                a[i, Terms] = Sum(kind + " y" + i.ToString(CultureInfo.InvariantCulture));
             }
             for (int i = 0; i < Terms; i++)
             {
@@ -327,8 +391,7 @@ namespace RivalCars
                 }
             }
             double[] found = Enumerable.Range(0, Terms).Select(i => a[i, Terms] / a[i, i]).ToArray();
-            double left = Sum("curve yy") - Enumerable.Range(0, Terms).Sum(i => found[i] * Sum("curve y" + i.ToString(CultureInfo.InvariantCulture)));
-            noise = Math.Sqrt(Math.Max(0.0, left) / (Sum("curve 00") + 5.0));
+            left = Math.Max(0.0, Sum(kind + " yy") - Enumerable.Range(0, Terms).Sum(i => found[i] * Sum(kind + " y" + i.ToString(CultureInfo.InvariantCulture))));
             return found;
         }
 
@@ -353,8 +416,8 @@ namespace RivalCars
 
         double Noise()
         {
-            Curves(out double noise);
-            return noise;
+            Curves("even", out double left);
+            return Math.Sqrt(left / (Sum("even 00") + 5.0));
         }
 
         public void Save(string path)
@@ -382,8 +445,8 @@ namespace RivalCars
 
         /// <summary>For the log.</summary>
         public string Evidence() => string.Format(CultureInfo.InvariantCulture,
-            "{0:0.0} km, held {1:0} s, {2:0} curves, braking {3:0} s, out of curves {4:0} s, line {5:0} s, {6:0} passes, oncoming free {7:0} s, {8:0} alerts", Distance / 1000f,
-            Sum("holding w"), Sum("curve 00"), Sum("braking w"), Sum("throttle w"), Sum("off w"), Sum("space w"), Sum("oncoming w"), Sum("radar w"))
+            "{0:0.0} km, held {1:0} s, {2:0} curves, {9:0} of them lower bounds, braking {3:0} s, out of curves {4:0} s, line {5:0} s, {6:0} passes, oncoming free {7:0} s, {8:0} alerts", Distance / 1000f,
+            Sum("holding w"), Sum("curve 00"), Sum("braking w"), Sum("throttle w"), Sum("off w"), Sum("space w"), Sum("oncoming w"), Sum("radar w"), Sum("curve bounds"))
             + string.Format(CultureInfo.InvariantCulture, "; raw: noise {0:0.000}, wander {1:0.000} m, space {2:0.00} m, oncoming {3:0.000}", Noise(),
                 Math.Sqrt(Sum("wander") / Math.Max(1.0, Sum("wander w"))), Sum("space") / Math.Max(1.0, Sum("space w")), Sum("oncoming") / Math.Max(1.0, Sum("oncoming w")));
     }

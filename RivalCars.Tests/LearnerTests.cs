@@ -88,6 +88,38 @@ namespace RivalCars.Tests
             Assert.True(soft < 0.6f && hard > soft + 0.15f, $"{soft:0.00} and {hard:0.00}");
         }
 
+        /// <summary>Drives straights at 70 m/s and curves at a share of their cornering speed at the middle, with throttle at that share in them and before.</summary>
+        static Learner Curves(int count, float share, float throttle)
+        {
+            var learner = new Learner();
+            var car = new CarLimits { Top = 80f };
+            RoadPlace Road(float along) => along % 1000f > 400f && along % 1000f < 600f ? new RoadPlace { Corner = 40f, Bend = 1f / 160f } : new RoadPlace { Corner = 100f };
+            for (float along = 0f; along < count * 1000f;)
+            {
+                bool slow = along % 1000f > 300f && along % 1000f < 600f;
+                float speed = Road(along).Corner < 50f ? 40f * (float)Math.Sqrt(share) * (1f + Math.Abs(along % 1000f - 500f) / 1000f) : 70f;
+                learner.Add(new DriveSample { Dt = 0.05f, Speed = speed, Along = along, Throttle = slow ? throttle : 1f, ClearFor = 10f }, car, Road);
+                along += speed * 0.05f;
+            }
+            return learner;
+        }
+
+        [Fact]
+        public void LearnsCurvesDrivenFlatOutAsLowerBounds()
+        {
+            float lifted = Curves(20, 0.64f, 0.5f).Style().Cornering, flat = Curves(20, 1.44f, 1f).Style().Cornering, slowFlat = Curves(20, 0.36f, 1f).Style().Cornering;
+            Assert.True(lifted < 0.75f, $"lifted: {lifted:0.00}");
+            Assert.True(flat > 1.15f, $"flat out: {flat:0.00}");
+            Assert.True(Math.Abs(slowFlat - 1f) < 0.05f, $"flat out, slow: {slowFlat:0.00}");
+        }
+
+        [Theory]
+        [InlineData(-1.0, 0.2876)]
+        [InlineData(0.0, 0.7979)]
+        [InlineData(1.0, 1.5251)]
+        [InlineData(3.0, 3.2831)]
+        public void FindsTheMeanAboveABound(double at, double mean) => Assert.Equal(mean, Learner.Above(at), 3);
+
         [Fact]
         public void SettlesWithDistance()
         {
