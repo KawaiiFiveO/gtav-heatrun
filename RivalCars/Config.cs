@@ -72,7 +72,7 @@ namespace RivalCars
                 On = ini.GetValue("Rivals", "On", true),
                 Power = KeyName.TryParse(ini.GetValue("Rivals", "Power", ""), out Keys power) ? power : Keys.None,
                 MaxRivals = Math.Max(1, Math.Min(6, ini.GetValue("Rivals", "MaxRivals", 3))),
-                Interval = Clamp(ini.GetValue("Rivals", "Interval", 90f), 10f, 3600f),
+                Interval = Clamp(ini.GetValue("Rivals", "Interval", 60f), 10f, 3600f),
                 OncomingChance = Share(ini, "Rivals", "OncomingChance", 10f),
                 GroupChance = Share(ini, "Rivals", "GroupChance", 15f),
                 ChallengeChance = Share(ini, "Rivals", "ChallengeChance", 75f),
