@@ -72,7 +72,7 @@ namespace RivalCars
             new Room(l.TwoWay ? l.Middle - l.Count * Lanes.Width - 1f : l.First - Lanes.Width / 2f - 1f, l.Last + Lanes.Width / 2f + 1f);
 
         /// <summary>Learns from the game's player.csv.</summary>
-        static void LearnDrive(string folder, string recording, string cars)
+        static void LearnDrive(string folder, string recording, string cars, string game, string output)
         {
             human = HumanRoads.Load(Path.Combine(folder, "roads.csv"), Path.Combine(folder, "shortcuts.csv"));
             RoadMap map = RoadMap.Load(Path.Combine(folder, "roadmap.csv"), human);
@@ -105,6 +105,25 @@ namespace RivalCars
                 }
             }
             Show("all", learner);
+            if (output != null)
+            {
+                Lock(learner, game, output);
+            }
+        }
+
+        /// <summary>Writes the game's learning.txt with curves from the recording, and its profile, locked.</summary>
+        static void Lock(Learner learner, string game, string output)
+        {
+            bool Curve(string line) => line.StartsWith("curve ", StringComparison.Ordinal) || line.StartsWith("even ", StringComparison.Ordinal);
+            string path = Path.Combine(output, "learning.txt");
+            Directory.CreateDirectory(Path.Combine(output, "profiles"));
+            learner.Save(path);
+            var curves = File.ReadAllLines(path).Where(Curve);
+            var kept = File.ReadAllLines(game).Where(l => !Curve(l));
+            File.WriteAllText(path, string.Join("\n", kept.Concat(curves).OrderBy(l => l.Split('=')[0].Trim(), StringComparer.Ordinal)) + "\n", new System.Text.UTF8Encoding(false));
+            Learner locked = Learner.Load(path);
+            ProfileCode.Rounded(locked.Style()).Save(Path.Combine(output, "profiles", "player.ini"));
+            Show("locked", locked);
         }
 
         /// <summary>Learns from each recording, then from all together.</summary>
