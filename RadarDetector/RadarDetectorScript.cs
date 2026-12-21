@@ -153,10 +153,10 @@ namespace RadarDetector
 
             int wanted = GameApi.WantedLevel();
             wantedTime = wanted > 0 ? wantedTime + dt : 0f;
-            bool allBogeys = config.Mode == DetectorMode.Arcade && wanted > 0;
+            bool allBogeys = config.DebugAlwaysAllBogeys || (config.Mode == DetectorMode.Arcade && wanted > 0);
             bool wasSearching = searching;
             searching = wanted > 0 && GameApi.PoliceSearching();
-            bool spotted = allBogeys && wasSearching && !searching;
+            bool spotted = allBogeys && wanted > 0 && wasSearching && !searching;
             allBogeysTime = allBogeys ? allBogeysTime + dt : 0f;
             SetPoliceShown(!(powered && wanted > 0 && (allBogeys || config.HidePoliceRealistic)));
             Prune(now);

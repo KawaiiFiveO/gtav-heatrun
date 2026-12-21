@@ -64,7 +64,7 @@ namespace RadarDetector
         public bool OwnCars;
         /// <summary>By class number, 0 to 1.</summary>
         public readonly float[] ClassChance = new float[ClassCount];
-        public bool DebugAlwaysDetector, DebugSpotsTransmit, DebugOverlay, DebugLog, DebugTrapBlips, DebugMarkSpots;
+        public bool DebugAlwaysDetector, DebugAlwaysAllBogeys, DebugSpotsTransmit, DebugOverlay, DebugLog, DebugTrapBlips, DebugMarkSpots;
 
         public static Config Load(string path)
         {
@@ -128,6 +128,7 @@ namespace RadarDetector
                 HalfStarScale = Clamp(ini.GetValue("Display", "HalfStarScale", 1f), 0.25f, 4f),
                 Unit = Enum.TryParse(ini.GetValue("Display", "SpeedUnit", "mph").Trim(), true, out SpeedUnit unit) ? unit : SpeedUnit.Mph,
                 DebugAlwaysDetector = ini.GetValue("Debug", "AlwaysDetector", false),
+                DebugAlwaysAllBogeys = ini.GetValue("Debug", "AlwaysAllBogeys", false),
                 DebugSpotsTransmit = ini.GetValue("Debug", "SpotsTransmit", false),
                 DebugOverlay = ini.GetValue("Debug", "Overlay", false),
                 DebugLog = ini.GetValue("Debug", "Log", false),

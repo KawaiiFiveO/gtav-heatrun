@@ -50,6 +50,7 @@ namespace RadarDetector.Tests
                     Assert.Equal(empty.LaserQuietVolume, read.LaserQuietVolume);
                     Assert.Equal(0f, read.MutedVolume);
                     Assert.False(read.DebugAlwaysDetector);
+                    Assert.False(read.DebugAlwaysAllBogeys || empty.DebugAlwaysAllBogeys);
                     Assert.Equal(0f, read.SensitivityDb, 4);
                     Assert.Equal(empty.TrapRange, read.TrapRange);
                     Assert.Equal(empty.TwoAntennaChance, read.TwoAntennaChance);
@@ -90,7 +91,7 @@ namespace RadarDetector.Tests
             {
                 using (var dir = new TempDir())
                 {
-                    File.WriteAllText(dir.File("a.ini"), "[Detector]\nOn = false\nMode = realistic\nSensitivity = 200\n[Display]\nScale = 1.5\nAnchor = BottomRight\nLiveSpeed = true\nSpeedUnit = KPH\nHalfStar = false\nHalfStarX = 2.5\nHalfStarScale = 9\n[Sound]\nVolume = 3\n[Chance]\nSuper = 150\n[Radar]\nLaserChance = 150\nBackscatterRange = -5\nLaserInterval = 0\nInstantOnInterval = 1\nClockTraffic = false\nDropWantedAfter = 9999\nDropWantedSpeed = 10\n[Keys]\nMute = None\n");
+                    File.WriteAllText(dir.File("a.ini"), "[Detector]\nOn = false\nMode = realistic\nSensitivity = 200\n[Display]\nScale = 1.5\nAnchor = BottomRight\nLiveSpeed = true\nSpeedUnit = KPH\nHalfStar = false\nHalfStarX = 2.5\nHalfStarScale = 9\n[Sound]\nVolume = 3\n[Chance]\nSuper = 150\n[Radar]\nLaserChance = 150\nBackscatterRange = -5\nLaserInterval = 0\nInstantOnInterval = 1\nClockTraffic = false\nDropWantedAfter = 9999\nDropWantedSpeed = 10\n[Keys]\nMute = None\n[Debug]\nAlwaysAllBogeys = true\n");
                     Config c = Config.Load(dir.File("a.ini"));
                     Assert.Equal(DetectorMode.Realistic, c.Mode);
                     Assert.False(c.On);
@@ -112,6 +113,7 @@ namespace RadarDetector.Tests
                     Assert.Equal(600f, c.DropWantedAfter);
                     Assert.Equal(50f, c.DropWantedSpeed);
                     Assert.Equal(Keys.None, c.MuteKey);
+                    Assert.True(c.DebugAlwaysAllBogeys);
                 }
             });
         }
