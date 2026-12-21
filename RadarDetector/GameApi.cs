@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using GTA;
 using GTA.Math;
 using GTA.Native;
@@ -107,6 +108,24 @@ namespace RadarDetector
             return found;
         }
 
+        /// <summary>The nearest road nodes, up to count, nearest first, and traffic's heading at each.</summary>
+        public static List<(Vector3 Position, float Heading)> NearestNodes(Vector3 pos, int count)
+        {
+            var nodes = new List<(Vector3, float)>();
+            for (int n = 1; n <= count; n++)
+            {
+                var node = new OutputArgument();
+                var heading = new OutputArgument();
+                var lanes = new OutputArgument();
+                if (!Function.Call<bool>(Hash.GET_NTH_CLOSEST_VEHICLE_NODE_WITH_HEADING, pos.X, pos.Y, pos.Z, n, node, heading, lanes, 1, 3f, 0f))
+                {
+                    break;
+                }
+                nodes.Add((node.GetResult<Vector3>(), heading.GetResult<float>()));
+            }
+            return nodes;
+        }
+
         /// <summary>
         /// Requests the road nodes within half m of center, which the game loads only around the player; true once
         /// they're loaded. Call each frame until then.
@@ -120,6 +139,10 @@ namespace RadarDetector
 
         /// <summary>The nearest road link's lanes each way and median width; false with none.</summary>
         public static bool ClosestRoad(Vector3 pos, out int lanesForward, out int lanesBack, out float median)
+            => ClosestRoad(pos, out lanesForward, out lanesBack, out median, out _);
+
+        /// <summary>Also the link's direction, from one end to the other; zero with none.</summary>
+        public static bool ClosestRoad(Vector3 pos, out int lanesForward, out int lanesBack, out float median, out Vector3 link)
         {
             var from = new OutputArgument();
             var to = new OutputArgument();
@@ -130,6 +153,7 @@ namespace RadarDetector
             lanesForward = found ? forward.GetResult<int>() : 0;
             lanesBack = found ? back.GetResult<int>() : 0;
             median = found ? width.GetResult<float>() : 0f;
+            link = found ? to.GetResult<Vector3>() - from.GetResult<Vector3>() : Vector3.Zero;
             return found;
         }
 

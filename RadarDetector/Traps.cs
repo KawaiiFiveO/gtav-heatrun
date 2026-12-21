@@ -25,7 +25,9 @@ namespace RadarDetector
         const int MaxAims = 4;
         /// <summary>Farther road nodes are a wrong match, m; nodes requested around a spot, m each way, and the wait for them, ms.</summary>
         const float MaxNodeDistance = 50f, NodeArea = 100f;
-        const int NodeWaitMs = 3000, HighwayFlag = 64;
+        const int NodeWaitMs = 3000;
+        /// <summary>Road nodes checked to tell if a spot is on a median.</summary>
+        const int MedianNodes = 20;
         /// <summary>A beam within this of the road, deg, is aimed along it.</summary>
         const float MaxAim = 45f;
         /// <summary>Spots north of this, m, are in Blaine County, with sheriff's cars.</summary>
@@ -357,8 +359,8 @@ namespace RadarDetector
         /// <summary>
         /// Sets a trap's beams once its road nodes are loaded, or after NodeWaitMs: on the antenna facing oncoming traffic,
         /// from the nearest road node within MaxNodeDistance, else the front antenna; a receding unit's faces the other way.
-        /// On a road with no divider, a two-antenna unit uses both, clocking approaching traffic both ways. With a node,
-        /// each beam is aimed along the road within MaxAim.
+        /// On a two-way road or a median, a two-antenna unit uses both, clocking approaching traffic both ways. With a
+        /// node, each beam is aimed along the road within MaxAim.
         /// </summary>
         void ResolveBeams(Trap t, int now)
         {
@@ -380,10 +382,11 @@ namespace RadarDetector
                 Vector3 oncoming = -Signal.HeadingVector(traffic);
                 antenna = Vector3.Dot(facing, oncoming) >= 0f ? facing : -facing;
             }
-            GameApi.ClosestRoad(spot.Position, out int lanesForward, out int lanesBack, out float median);
+            GameApi.ClosestRoad(spot.Position, out int lanesForward, out int lanesBack, out float median, out Vector3 link);
             int flags = GameApi.NodeFlags(spot.Position);
-            bool undivided = lanesForward > 0 && lanesBack > 0 && flags >= 0 && (flags & HighwayFlag) == 0;
-            bool both = undivided && t.TwoAntennas;
+            bool twoWay = found && Roads.TwoWay(lanesForward, lanesBack, link, Signal.HeadingVector(traffic));
+            bool onMedian = !twoWay && Roads.OnMedian(spot.Position, GameApi.NearestNodes(spot.Position, MedianNodes));
+            bool both = (twoWay || onMedian) && t.TwoAntennas;
             bool receding = !both && t.Receding;
             Vector3[] beams = both ? new[] { facing, -facing } : new[] { receding ? -antenna : antenna };
             float turn = 0f;
@@ -399,9 +402,9 @@ namespace RadarDetector
             }
             t.Source.Beams = beams;
             t.Source.Mode = receding ? RadarMode.Receding : RadarMode.Approaching;
-            SpotReport.Add(string.Format(CultureInfo.InvariantCulture, "{0},{1:0.0},{2:0.0},{3:0.0},{4},{5:0.0},{6:0.0},{7},{8},{9:0.0},{10},{11},{12},{13},{14:0.0},{15},{16},{17},{18}",
+            SpotReport.Add(string.Format(CultureInfo.InvariantCulture, "{0},{1:0.0},{2:0.0},{3:0.0},{4},{5:0.0},{6:0.0},{7},{8},{9:0.0},{10},{11},{12},{13},{14},{15:0.0},{16},{17},{18},{19}",
                 t.Index, spot.Position.X, spot.Position.Y, spot.Heading, found, traffic, node == Vector3.Zero ? -1f : node.DistanceTo(spot.Position),
-                lanesForward, lanesBack, median, flags, undivided, both, both ? "both" : Vector3.Dot(antenna, facing) > 0f ? "front" : "rear",
+                lanesForward, lanesBack, median, flags, twoWay, onMedian, both, both ? "both" : Vector3.Dot(antenna, facing) > 0f ? "front" : "rear",
                 turn, t.Source.Mode, t.InstantOn, now - t.ResolveStart, t.Source.Band));
         }
 

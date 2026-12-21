@@ -92,7 +92,7 @@ namespace RadarDetector
                 LaserQuietAfter = Math.Max(0f, ini.GetValue("Sound", "LaserQuietAfter", 2f)),
                 LaserQuietVolume = Clamp(ini.GetValue("Sound", "LaserQuietVolume", 0.2f), 0f, 1f),
                 TrapRange = Math.Max(1f, ini.GetValue("Radar", "TrapRange", 1500f)),
-                TwoAntennaChance = Clamp(ini.GetValue("Radar", "TwoAntennaChance", 30f), 0f, 100f) / 100f,
+                TwoAntennaChance = Clamp(ini.GetValue("Radar", "TwoAntennaChance", 20f), 0f, 100f) / 100f,
                 PoliceRange = Math.Max(1f, ini.GetValue("Radar", "PoliceRange", 300f)),
                 HelicopterRange = Math.Max(1f, ini.GetValue("Radar", "HelicopterRange", 400f)),
                 TrapClockRange = Math.Max(1f, ini.GetValue("Radar", "TrapClockRange", 400f)),
