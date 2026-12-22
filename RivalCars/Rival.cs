@@ -91,6 +91,12 @@ namespace RivalCars
         /// <summary>Set by its challenge: highest speed, m/s, and the point it keeps in line with.</summary>
         public float ChallengeCap = float.MaxValue;
         public Vector3? InLineWith;
+        /// <summary>A police car of HeatRun's: with no road, someone else drives it.</summary>
+        public bool Police;
+        /// <summary>Police, with no road to follow here.</summary>
+        public bool NoRoad { get; private set; }
+        /// <summary>A vehicle driven into, not around; null for none.</summary>
+        public Vehicle RamTarget;
         /// <summary>Null when it doesn't challenge the player.</summary>
         public Challenger Challenger;
         /// <summary>Null when it didn't spawn ahead of the player, or once they've caught up.</summary>
@@ -386,6 +392,12 @@ namespace RivalCars
                 Road.Pacing = Weather;
                 return;
             }
+            if (Police)
+            {
+                NoRoad = true;
+                Road = null;
+                return;
+            }
             if (!wandering)
             {
                 if (Road != null)
@@ -605,6 +617,16 @@ namespace RivalCars
                 Near(World.GetNearbyPeds(position, CrashNear), e => "person"));
         }
 
+        /// <summary>Hit by the player: the game's physics takes over for a time, s, as after a crash.</summary>
+        public void Knock(float seconds)
+        {
+            if (Road != null)
+            {
+                crashed = Math.Max(crashed, seconds);
+                wanted = Vector3.Zero;
+            }
+        }
+
         void EndHold(int now, Vector3 position, Vector3 velocity)
         {
             if (heldSince < 0)
@@ -681,6 +703,10 @@ namespace RivalCars
                     continue;
                 }
                 near.Add(v);
+                if (v == RamTarget)
+                {
+                    continue;
+                }
                 Vector3 size = SizeOf(v);
                 traffic.Add(new Obstacle(v.Handle, v.Position, v.Velocity, size.X / 2f, size.Y / 2f, v != player && !GameApi.IsMissionEntity(v)));
             }

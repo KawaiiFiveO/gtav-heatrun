@@ -77,7 +77,7 @@ namespace RivalCars
             chase = new ChaseTest(fleet, log.Event);
             laps = new LapRecorder(dir, log.Event);
             meter = new CarMeter(dir, log.Event);
-            heat = new HeatRunner(Path.Combine(BaseDirectory, "HeatRun.ini"), dir, fleet.Random);
+            heat = new HeatRunner(Path.Combine(BaseDirectory, "HeatRun.ini"), dir, fleet);
             Tick += OnTick;
             KeyDown += OnKeyDown;
             Aborted += OnAborted;
@@ -174,6 +174,20 @@ namespace RivalCars
         }
 
         void OnTick(object sender, EventArgs e)
+        {
+            try
+            {
+                Run();
+            }
+            catch
+            {
+                // The script can stop here, with a run's changes to the game still on.
+                heat.Stop("script error");
+                throw;
+            }
+        }
+
+        void Run()
         {
             now = Game.GameTime;
             string slow = frameWatch.Begin();

@@ -29,6 +29,15 @@ namespace RivalCars.Heat
             }
         }
 
+        /// <summary>Written with Log off, too.</summary>
+        public void Error(string during, Exception e)
+        {
+            bool on = On;
+            On = true;
+            Event("error, " + during + ": " + e);
+            On = on;
+        }
+
         /// <summary>run is the first columns, up to the player's speed.</summary>
         public void Cop(string run, Cop cop, Entity player)
         {
@@ -38,7 +47,7 @@ namespace RivalCars.Heat
             }
             cars = cars ?? Open("heat.csv", Header);
             GTA.Math.Vector3 p = cop.Body.Position;
-            cars.WriteLine(I($"{Game.GameTime / 1000.0:0.00},{run},{cop.Id},{cop.Car.DisplayName},{cop.Task},{p.DistanceTo(player.Position):0.0},{cop.Car.Speed * 3.6f:0},")
+            cars.WriteLine(I($"{Game.GameTime / 1000.0:0.00},{run},{cop.Id},{cop.Car.DisplayName},{cop.Doing},{p.DistanceTo(player.Position):0.0},{cop.Car.Speed * 3.6f:0},")
                 + I($"{(cop.Sees ? 1 : 0)},{cop.Car.BodyHealth:0},{cop.Car.EngineHealth:0},{(cop.Condition.Disabled ? 1 : 0)},{cop.Stuck:0.0},{p.X:0.0},{p.Y:0.0},{p.Z:0.0}"));
         }
 

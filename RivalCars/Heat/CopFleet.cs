@@ -35,15 +35,20 @@ namespace RivalCars.Heat
 
         readonly List<Cop> cops = new List<Cop>();
         readonly PlayerTrail trail = new PlayerTrail();
+        readonly Fleet fleet;
         readonly Random random;
         readonly Action<string> log;
         int nextId = 1, nextTry, nextSpawn, loadStart;
         string carName;
         Vector3 lastSeen;
+        int nextMap;
+        bool playerOnMap;
 
-        public CopFleet(Random random, Action<string> log)
+        /// <summary>fleet has the roads and profiles.</summary>
+        public CopFleet(Fleet fleet, Action<string> log)
         {
-            this.random = random;
+            this.fleet = fleet;
+            random = fleet.Random;
             this.log = log;
         }
 
@@ -74,8 +79,18 @@ namespace RivalCars.Heat
             {
                 cop.UpdateFuse(now);
             }
-            int takedowns = 0;
-            foreach (Cop cop in Active.ToList())
+            if (now >= nextMap)
+            {
+                nextMap = now + LookMs;
+                playerOnMap = ride != null && CopDriver.OnMap(fleet, ride);
+                foreach (Cop cop in Active)
+                {
+                    cop.OnMap = CopDriver.OnMap(fleet, cop.Car);
+                }
+            }
+            float weather = fleet.Config.InRain(Function.Call<float>(Hash.GET_RAIN_LEVEL));
+            int takedowns = 0, slot = 0;
+            foreach (Cop cop in Active.OrderBy(c => c.Car.Position.DistanceToSquared(target.Position)).ToList())
             {
                 takedowns += CheckCondition(cop, now, dt, player, target, config) ? 1 : 0;
                 if (!cop.Condition.Disabled)
@@ -83,7 +98,35 @@ namespace RivalCars.Heat
                     cop.Update(dt);
                     cop.SetDamage(now, target, NearRange);
                     Look(cop, now, target, config.Sight[heat]);
-                    Direct(cop, now, player, ride != null, state);
+                    if (state == Pursuit.Chase && ride != null && cop.TakesRoad(now, dt, ride, playerOnMap))
+                    {
+                        bool attacker = cop.Attacking || cops.Count(c => c.Attacking) < config.Attackers[heat];
+                        bool started = cop.Task != CopTask.Road;
+                        cop.DriveRoad(now, dt, ride, fleet, config, heat, attacker, slot++, weather, log);
+                        if (started)
+                        {
+                            cop.SetSiren(true, true);
+                        }
+                    }
+                    else
+                    {
+                        cop.LeaveRoad();
+                        if (state == Pursuit.Chase && ride != null)
+                        {
+                            CopTask before = cop.Task;
+                            bool attacker = cop.Attacking || cops.Count(c => c.Attacking) < config.Attackers[heat];
+                            cop.ChaseSlow(now, dt, player, ride, config, heat, attacker, random);
+                            if (before == CopTask.None || before == CopTask.Patrol || before == CopTask.Search)
+                            {
+                                cop.SetSiren(true, true);
+                            }
+                        }
+                        else
+                        {
+                            cop.StopAttack();
+                            Direct(cop, now, player, state);
+                        }
+                    }
                     cop.ShowBlip(config.CopBlips, state != Pursuit.Patrol, now);
                 }
             }
@@ -147,6 +190,7 @@ namespace RivalCars.Heat
             if (HitBy(cop.Car, target) || HitBy(cop.Car, player) || HitBy(cop.Officer, player))
             {
                 cop.Condition.Contact();
+                cop.Hit();
                 Function.Call(Hash.CLEAR_ENTITY_LAST_DAMAGE_ENTITY, cop.Car.Handle);
                 Function.Call(Hash.CLEAR_ENTITY_LAST_DAMAGE_ENTITY, cop.Officer.Handle);
             }
@@ -180,16 +224,14 @@ namespace RivalCars.Heat
                 && Function.Call<bool>(Hash.HAS_ENTITY_CLEAR_LOS_TO_ENTITY, cop.Body.Handle, target.Handle, MapAndObjects);
         }
 
-        void Direct(Cop cop, int now, Ped player, bool driving, Pursuit state)
+        /// <summary>Orders with no chase, and for a player on foot.</summary>
+        void Direct(Cop cop, int now, Ped player, Pursuit state)
         {
             CopTask before = cop.Task;
             switch (state)
             {
                 case Pursuit.Patrol:
                     cop.Order(CopTask.Patrol, player, Vector3.Zero, now);
-                    break;
-                case Pursuit.Chase when driving:
-                    cop.Order(CopTask.Chase, player, Vector3.Zero, now);
                     break;
                 case Pursuit.Chase:
                     bool close = cop.Body.Position.DistanceTo(player.Position) < FightRange;

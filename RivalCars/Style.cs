@@ -211,6 +211,16 @@ namespace RivalCars
             return own;
         }
 
+        public Style Copy()
+        {
+            var copy = new Style { Name = Name };
+            foreach (Key key in Keys)
+            {
+                key.Set(copy, key.Get(this));
+            }
+            return copy;
+        }
+
         public static Style Load(string path)
         {
             var style = new Style { Name = Path.GetFileNameWithoutExtension(path) };

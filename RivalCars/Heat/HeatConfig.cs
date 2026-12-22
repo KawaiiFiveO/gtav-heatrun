@@ -11,6 +11,8 @@ namespace RivalCars.Heat
         /// <summary>HeatRun's keys work.</summary>
         public bool On;
         public Keys Start;
+        /// <summary>The run car is put back on its wheels after this long on its roof or side, s; 0 for never.</summary>
+        public float FlipAfter;
 
         /// <summary>Gains of the Heat meter, %: 1st to 3rd place in a race, and the other events.</summary>
         public float[] HeatRaces;
@@ -40,8 +42,19 @@ namespace RivalCars.Heat
 
         /// <summary>At Heat 0, police start a chase over these, on streets and highways, km/h.</summary>
         public float SpeedLimit, HighwayLimit;
+        /// <summary>Police cars that can attack at once, and time between a car's attacks, s.</summary>
+        public int[] Attackers;
+        public float[] AttackEvery;
+        /// <summary>Speed over the player's while catching up, km/h per 100 m behind.</summary>
+        public float CatchUp;
+        /// <summary>Police attack from this close, m.</summary>
+        public float RamRange;
+        /// <summary>Names of rivals' profiles police drive with.</summary>
+        public string[] CopProfiles;
         /// <summary>km/h.</summary>
         public float TrapSpeed;
+        /// <summary>A cooldown starts after this long out of sight, s.</summary>
+        public float LostAfter;
         /// <summary>A police car this far behind, out of view, is moved closer, m.</summary>
         public float LeaveBehind;
         /// <summary>Share of the damage left for a police car that drives into a slow player.</summary>
@@ -60,6 +73,10 @@ namespace RivalCars.Heat
         public float BustSpeed, BustRange, BustTime;
         /// <summary>Damage factor of the run car.</summary>
         public float PlayerDamage;
+        /// <summary>The run car's damage doesn't change how it drives.</summary>
+        public bool CosmeticDamage;
+        /// <summary>With that, dents deeper than this are smoothed out, m.</summary>
+        public float MostDent;
 
         /// <summary>Top left corner of the HUD, 0 to 1 across and down the screen.</summary>
         public float HudX, HudY, HudSize;
@@ -74,13 +91,14 @@ namespace RivalCars.Heat
             {
                 On = ini.GetValue("HeatRun", "On", true),
                 Start = KeyName.TryParse(ini.GetValue("HeatRun", "Start", "F8"), out Keys start) ? start : Keys.None,
+                FlipAfter = Clamp(ini.GetValue("HeatRun", "FlipAfter", 1.5f), 0f, 60f),
                 HeatRaces = new[] { Percent(ini, "Heat", "HeatRace1", 60f), Percent(ini, "Heat", "HeatRace2", 40f), Percent(ini, "Heat", "HeatRace3", 25f) },
                 HeatTakedown = Percent(ini, "Heat", "HeatTakedown", 25f),
                 HeatTrap = Percent(ini, "Heat", "HeatTrap", 15f),
                 HeatTrapPer10 = Percent(ini, "Heat", "HeatTrapPer10", 2f),
                 HeatEscape = Percent(ini, "Heat", "HeatEscape", 40f),
                 HeatEscapeTakedown = Percent(ini, "Heat", "HeatEscapeTakedown", 5f),
-                HeatChase = Percent(ini, "Heat", "HeatChase", 1f),
+                HeatChase = Percent(ini, "Heat", "HeatChase", 0.5f),
                 HeatBonus = Clamp(ini.GetValue("Heat", "HeatBonus", 50f), 0f, 500f) / 100f,
                 Races = new[] { Points(ini, "Race1", 1000), Points(ini, "Race2", 500), Points(ini, "Race3", 250) },
                 Takedown = Points(ini, "Takedown", 200),
@@ -99,6 +117,12 @@ namespace RivalCars.Heat
                 CopPower = Levels(ini, "CopPower", 0f, 200f, 10, 20, 30, 40, 50, 60).Select(p => p / 100f).ToArray(),
                 Sight = Levels(ini, "Sight", 20f, 500f, 150, 175, 200, 225, 250, 300),
                 Cooldown = Levels(ini, "Cooldown", 1f, 300f, 8, 10, 13, 16, 20, 25),
+                Attackers = Levels(ini, "Attackers", 0f, 12f, 1, 1, 1, 2, 2, 3).Select(n => (int)n).ToArray(),
+                AttackEvery = Levels(ini, "AttackEvery", 0.5f, 60f, 8, 7, 6, 5, 4, 3),
+                CatchUp = Clamp(ini.GetValue("Police", "CatchUp", 40f), 0f, 200f),
+                RamRange = Clamp(ini.GetValue("Police", "RamRange", 50f), 20f, 150f),
+                CopProfiles = Names(ini.GetValue("Police", "CopProfiles", "fast, fast-straights, reckless")),
+                LostAfter = Clamp(ini.GetValue("Police", "LostAfter", 3f), 0.5f, 30f),
                 LeaveBehind = Clamp(ini.GetValue("Police", "LeaveBehind", 400f), 250f, 1000f),
                 RammedDamage = Percent(ini, "Police", "RammedDamage", 25f) / 100f,
                 CopHealth = Clamp(ini.GetValue("Police", "CopHealth", 80f), 0f, 300f),
@@ -112,6 +136,8 @@ namespace RivalCars.Heat
                 BustRange = Clamp(ini.GetValue("Busted", "BustRange", 10f), 3f, 50f),
                 BustTime = Clamp(ini.GetValue("Busted", "BustTime", 4f), 0.5f, 60f),
                 PlayerDamage = Clamp(ini.GetValue("Busted", "PlayerDamage", 0.6f), 0.1f, 20f),
+                CosmeticDamage = ini.GetValue("Busted", "CosmeticDamage", true),
+                MostDent = Clamp(ini.GetValue("Busted", "MostDent", 5f), 0f, 100f) / 100f,
                 Log = ini.GetValue("Debug", "Log", false),
                 Overlay = ini.GetValue("Debug", "Overlay", false),
                 TrapSpeed = Clamp(ini.GetValue("Police", "TrapSpeed", 200f), 50f, 500f),

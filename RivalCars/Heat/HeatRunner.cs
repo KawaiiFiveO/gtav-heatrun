@@ -27,8 +27,10 @@ namespace RivalCars.Heat
         readonly StationList stations;
         readonly PursuitState pursuit = new PursuitState();
         readonly BustMeter bust = new BustMeter();
+        readonly RoofTimer roof = new RoofTimer();
         readonly PlayerGuard guard = new PlayerGuard();
         readonly ResetScene scene;
+        readonly DriveByWatch driveBy;
         HeatConfig config;
         HeatMeter heat;
         RunScore score;
@@ -37,13 +39,14 @@ namespace RivalCars.Heat
         bool onHighway;
 
         /// <summary>dir is scripts/RivalCars/.</summary>
-        public HeatRunner(string iniPath, string dir, Random random)
+        public HeatRunner(string iniPath, string dir, Fleet fleet)
         {
             this.iniPath = iniPath;
             log = new HeatLog(dir);
-            police = new CopFleet(random, log.Event);
+            police = new CopFleet(fleet, log.Event);
             stations = StationList.Load(Path.Combine(dir, "stations.csv"));
             scene = new ResetScene(OnHidden);
+            driveBy = new DriveByWatch(log.Event);
             config = HeatConfig.Load(iniPath);
         }
 
@@ -57,6 +60,52 @@ namespace RivalCars.Heat
             {
                 return false;
             }
+            Guard("key", Toggle);
+            return true;
+        }
+
+        public void Update(int gameTime, float dt)
+        {
+            now = gameTime;
+            if (On)
+            {
+                Guard("update", () => Drive(dt));
+            }
+        }
+
+        /// <summary>Ends a run with nothing banked, and sets the game back to normal, as at a script stop or an error.</summary>
+        public void Stop(string why)
+        {
+            if (On)
+            {
+                log.Event("run ended by " + why);
+                Close();
+            }
+        }
+
+        public void Dispose()
+        {
+            Stop("script stop");
+            log.Dispose();
+        }
+
+        /// <summary>An error ends the run: the game's police, the player's health, and restarts can't stay changed.</summary>
+        void Guard(string during, Action action)
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception e)
+            {
+                log.Error(during, e);
+                Stop("error");
+                Notify("Run ended by an error; see heat_events.log");
+            }
+        }
+
+        void Toggle()
+        {
             if (!On)
             {
                 Start(Game.Player.Character);
@@ -72,14 +121,14 @@ namespace RivalCars.Heat
                     Notify("Escape first");
                 }
             }
-            return true;
         }
 
-        public void Update(int gameTime, float dt)
+        void Drive(float dt)
         {
-            now = gameTime;
-            if (!On)
+            string interruption = FreeRoam.Interruption();
+            if (interruption != null)
             {
+                Interrupt(interruption);
                 return;
             }
             PoliceOff.Keep();
@@ -93,6 +142,20 @@ namespace RivalCars.Heat
                 return;
             }
             guard.Update(player, dt);
+            if (log.On)
+            {
+                driveBy.Update(now, player);
+            }
+            float dent = car.Update(now);
+            if (dent > 0f)
+            {
+                log.Event(I($"dents smoothed out, {dent * 100f:0.0} cm, health {car.Health:0.00}"));
+            }
+            if (car.IsUsable && roof.Update(dt, car.Car.UpVector.Z, car.Car.Speed, config.FlipAfter))
+            {
+                log.Event(I($"car flipped back, health {car.Health:0.00}"));
+                car.Flip();
+            }
             int takedowns = police.Update(now, dt, player, pursuit.State, config, heat.Level);
             for (int i = 0; i < takedowns; i++)
             {
@@ -123,16 +186,15 @@ namespace RivalCars.Heat
             }
         }
 
-        /// <summary>At a script stop: ends a run with nothing banked.</summary>
-        public void Dispose()
+        /// <summary>Banks points outside a chase only, as ending the run does.</summary>
+        void Interrupt(string why)
         {
-            if (On)
+            log.Event("interrupted by " + why);
+            if (pursuit.State != Pursuit.Patrol)
             {
-                log.Event("run ended by script stop");
-                scene.Abort(car);
-                Close();
+                score.Lose();
             }
-            log.Dispose();
+            End();
         }
 
         void Start(Ped player)
@@ -142,13 +204,18 @@ namespace RivalCars.Heat
             {
                 return;
             }
+            if (FreeRoam.Interruption() is string busy)
+            {
+                Notify("No run during a " + busy);
+                return;
+            }
             config = HeatConfig.Load(iniPath);
             log.On = config.Log;
             heat = new HeatMeter(config);
             score = new RunScore(config);
             pursuit.End();
             bust.Clear();
-            car = new RunCar(vehicle, config.PlayerDamage);
+            car = new RunCar(vehicle, config.PlayerDamage, config.CosmeticDamage, config.MostDent);
             guard.Start(player);
             PoliceOff.Start();
             HeatLink.Active = true;
@@ -179,13 +246,17 @@ namespace RivalCars.Heat
 
         void Close()
         {
-            police.ReleaseAll();
-            pursuit.End();
-            guard.End(Game.Player.Character);
-            PoliceOff.End();
-            HeatLink.Active = false;
-            car.Release();
+            RunCar own = car;
+            // Not on anymore, whatever fails below.
             car = null;
+            Cleanup.Run(e => log.Error("cleanup", e),
+                PoliceOff.End,
+                () => HeatLink.Active = false,
+                () => scene.Abort(own),
+                guard.End,
+                police.ReleaseAll,
+                pursuit.End,
+                own.Release);
         }
 
         /// <summary>Speed traps of Radar Detector.</summary>
@@ -235,7 +306,7 @@ namespace RivalCars.Heat
 
         void UpdatePursuit(float dt, Ped player, Entity target)
         {
-            PursuitChange change = pursuit.Update(dt, IsPursued(player, target), config.Cooldown[heat.Level]);
+            PursuitChange change = pursuit.Update(dt, IsPursued(player, target), config.LostAfter, config.Cooldown[heat.Level]);
             if (pursuit.State == Pursuit.Chase && heat.Chase(dt))
             {
                 log.Event(I($"Heat {heat.Level} by time in the chase"));
@@ -269,7 +340,8 @@ namespace RivalCars.Heat
             int lost = score.Lose();
             Vector3 at = player.Position;
             Vector3 place = stations.Nearest(at) ?? (GameApi.TrafficHeading(at, out _, out Vector3 node) ? node : at);
-            log.Event(I($"{(busted ? "busted" : "wasted")}: {lost} lost, car {car.Health:0.00}, life {guard.Life.Left:0.00}, dead {player.IsDead}, at {at.X:0}, {at.Y:0}, to {place.X:0}, {place.Y:0}"));
+            log.Event(I($"{(busted ? "busted" : "wasted")}: {lost} lost, car {car.Health:0.00}, life {guard.Life.Left:0.00}, dead {player.IsDead}, on fire {car.OnFire}, at {at.X:0}, {at.Y:0}, to {place.X:0}, {place.Y:0}"));
+            driveBy.Reset("before the reset", now);
             scene.Start(busted, place);
         }
 
@@ -285,6 +357,7 @@ namespace RivalCars.Heat
         {
             guard.Refill(player);
             police.Hold(now, QuietMs);
+            driveBy.Reset("after the reset", now);
             log.Event(I($"reset done: car {scene.Restored}, dead {player.IsDead}, at {player.Position.X:0}, {player.Position.Y:0}"));
             if (!scene.Restored)
             {

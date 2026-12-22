@@ -16,15 +16,15 @@ namespace RivalCars.Heat
         /// <summary>Ped config flags: can fly through the windshield; drowns in water, and in a sinking car.</summary>
         const int Windshield = 32, Drowns = 3, DrownsInCar = 4;
 
-        int ped, usual;
+        /// <summary>The one protected; it stays in the game after a switch to another character.</summary>
+        Ped kept;
+        int usual;
 
         public Life Life { get; private set; } = new Life(1f);
 
         public void Start(Ped player)
         {
-            usual = Math.Max(Dead + 1, player.MaxHealth);
-            Life = new Life(usual - Dead);
-            Protect(player, true);
+            Take(player);
             Function.Call(Hash.PAUSE_DEATH_ARREST_RESTART, true);
             Function.Call(Hash.SET_FADE_OUT_AFTER_DEATH, false);
         }
@@ -35,9 +35,14 @@ namespace RivalCars.Heat
             {
                 return;
             }
-            if (player.Handle != ped || player.MaxHealth != usual + Reserve)
+            if (kept == null || player.Handle != kept.Handle)
             {
-                // Another character or model.
+                Restore();
+                Take(player);
+            }
+            else if (player.MaxHealth != usual + Reserve)
+            {
+                // Changed by another script.
                 Protect(player, true);
             }
             // A reset or another script can change it.
@@ -57,25 +62,44 @@ namespace RivalCars.Heat
         /// <summary>Full health, after a reset.</summary>
         public void Refill(Ped player)
         {
+            if (kept == null || player.Handle != kept.Handle)
+            {
+                Restore();
+                Take(player);
+            }
             Life.Fill();
             Protect(player, true);
         }
 
-        public void End(Ped player)
+        public void End()
         {
-            if (!player.IsDead)
-            {
-                Protect(player, false);
-                player.IsInvincible = false;
-                player.Health = Dead + Math.Max(1, (int)Math.Round((usual - Dead) * Life.Left));
-            }
+            Restore();
             Function.Call(Hash.PAUSE_DEATH_ARREST_RESTART, false);
             Function.Call(Hash.SET_FADE_OUT_AFTER_DEATH, true);
         }
 
+        void Take(Ped player)
+        {
+            kept = player;
+            usual = Math.Max(Dead + 1, player.MaxHealth);
+            Life = new Life(usual - Dead);
+            Protect(player, true);
+        }
+
+        void Restore()
+        {
+            if (kept != null && kept.Exists() && !kept.IsDead)
+            {
+                Protect(kept, false);
+                kept.IsInvincible = false;
+                kept.Health = Dead + Math.Max(1, (int)Math.Round((usual - Dead) * Life.Left));
+            }
+            kept = null;
+        }
+
         void Protect(Ped player, bool on)
         {
-            ped = player.Handle;
+            int ped = player.Handle;
             player.MaxHealth = on ? usual + Reserve : usual;
             if (on)
             {

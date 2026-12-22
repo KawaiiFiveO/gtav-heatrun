@@ -79,7 +79,7 @@ namespace RivalCars.Heat
             {
                 if (cop.Exists)
                 {
-                    y += PlayerView.DrawText(I($"{cop.Id} {cop.Car.DisplayName} {(cop.Condition.Disabled ? "Disabled" : cop.Task.ToString())} {cop.Body.Position.DistanceTo(player):0} m {cop.Car.Speed * 3.6f:0} km/h body {cop.Car.BodyHealth:0}{(cop.Sees ? " sees" : "")}"),
+                    y += PlayerView.DrawText(I($"{cop.Id} {cop.Car.DisplayName} {(cop.Condition.Disabled ? "Disabled" : cop.Doing)} {cop.Body.Position.DistanceTo(player):0} m {cop.Car.Speed * 3.6f:0} km/h body {cop.Car.BodyHealth:0}{(cop.Sees ? " sees" : "")}"),
                         X, y, Size, cop.Sees ? Hot : Plain, false);
                 }
             }

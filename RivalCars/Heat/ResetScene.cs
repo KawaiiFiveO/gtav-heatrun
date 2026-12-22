@@ -17,14 +17,16 @@ namespace RivalCars.Heat
         enum Stage { None, Title, FadeOut, Revive, Load, FadeIn }
 
         const string Effect = "DeathFailOut";
+        /// <summary>The game's own: a camera's click and flash, the sound under it, and a hit with the title.</summary>
+        const string Sounds = "WastedSounds", Flash = "ScreenFlash", Bed = "Bed", TitleHit = "TextHit";
         const float SlowMotion = 0.3f, TitleY = 0.4f, TitleSize = 2.2f;
-        const int TitleMs = 3000, FadeMs = 600, ReviveMs = 1500, LeastLoadMs = 1000, MostLoadMs = 12000;
-        static readonly Color Red = Color.FromArgb(200, 40, 40), Blue = Color.FromArgb(90, 150, 255);
+        const int TitleAfterMs = 700, TitleMs = 3700, FadeMs = 600, ReviveMs = 1500, LeastLoadMs = 1000, MostLoadMs = 12000;
+        static readonly Color Red = Color.FromArgb(200, 40, 40), Amber = Color.FromArgb(255, 176, 32);
 
         readonly Stopwatch time = new Stopwatch();
         readonly Action hidden;
         Stage stage;
-        bool busted, restored;
+        bool busted, restored, titled;
         Vector3 place;
         float heading;
 
@@ -43,7 +45,9 @@ namespace RivalCars.Heat
         {
             this.busted = busted;
             this.place = place;
-            restored = false;
+            restored = titled = false;
+            Play(Flash);
+            Play(Bed);
             Ped player = Game.Player.Character;
             Function.Call(Hash.SET_TIME_SCALE, SlowMotion);
             Function.Call(Hash.ANIMPOSTFX_PLAY, Effect, 0, false);
@@ -60,7 +64,16 @@ namespace RivalCars.Heat
             switch (stage)
             {
                 case Stage.Title:
-                    PlayerView.DrawText(busted ? "BUSTED" : "WASTED", 0.5f, TitleY, TitleSize, busted ? Blue : Red, true, PlayerView.Pricedown);
+                    if (ms < TitleAfterMs)
+                    {
+                        break;
+                    }
+                    if (!titled)
+                    {
+                        titled = true;
+                        Play(TitleHit);
+                    }
+                    PlayerView.DrawText(busted ? "BUSTED" : "WASTED", 0.5f, TitleY, TitleSize, busted ? Amber : Red, true, PlayerView.Pricedown);
                     if (ms >= TitleMs)
                     {
                         Function.Call(Hash.DO_SCREEN_FADE_OUT, FadeMs);
@@ -129,6 +142,9 @@ namespace RivalCars.Heat
         void LoadPlace(Ped player, RunCar car, long ms)
         {
             Function.Call(Hash.REQUEST_COLLISION_AT_COORD, place.X, place.Y, place.Z);
+            // Fires there, and on the player.
+            Function.Call(Hash.STOP_FIRE_IN_RANGE, place.X, place.Y, place.Z, 30f);
+            Function.Call(Hash.STOP_ENTITY_FIRE, player.Handle);
             bool nodes = GameApi.RequestNodes(place, 100f);
             if (!restored)
             {
@@ -179,6 +195,8 @@ namespace RivalCars.Heat
             stage = next;
             time.Restart();
         }
+
+        static void Play(string sound) => Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, sound, Sounds, true);
 
         static void SetControl(bool on) => Function.Call(Hash.SET_PLAYER_CONTROL, Game.Player.Handle, on, 0);
     }

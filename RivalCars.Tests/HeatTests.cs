@@ -28,8 +28,9 @@ namespace RivalCars.Tests
             {
                 Assert.True(c.On);
                 Assert.Equal(Keys.F8, c.Start);
+                Assert.Equal(new[] { 1.5f, 0.05f }, new[] { c.FlipAfter, c.MostDent });
                 Assert.Equal(new[] { 60f, 40f, 25f }, c.HeatRaces);
-                Assert.Equal(new[] { 25f, 15f, 2f, 40f, 5f, 1f }, new[] { c.HeatTakedown, c.HeatTrap, c.HeatTrapPer10, c.HeatEscape, c.HeatEscapeTakedown, c.HeatChase });
+                Assert.Equal(new[] { 25f, 15f, 2f, 40f, 5f, 0.5f }, new[] { c.HeatTakedown, c.HeatTrap, c.HeatTrapPer10, c.HeatEscape, c.HeatEscapeTakedown, c.HeatChase });
                 Assert.Equal(0.5f, c.HeatBonus);
                 Assert.Equal(new[] { 1000, 500, 250 }, c.Races);
                 Assert.Equal(new[] { 200, 100, 10, 300, 10, 250, 0 }, new[] { c.Takedown, c.ComboStep, c.TrapPerKmh, c.Escape, c.EscapePerSecond, c.RivalWreck, c.Best });
@@ -41,13 +42,17 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { "police", "police2", "sheriff" }, c.Cars[0]);
                 Assert.Equal(new[] { "police4", "fbi", "fbi2" }, c.Cars[5]);
                 Assert.Equal(new[] { 4f, 3.8f, 3.6f, 3.4f, 3.2f, 3f }, c.Damage);
-                Assert.Equal(new[] { 0.25f, 80f }, new[] { c.RammedDamage, c.CopHealth });
+                Assert.Equal(new[] { 0.25f, 80f, 3f }, new[] { c.RammedDamage, c.CopHealth, c.LostAfter });
                 Assert.Equal(new[] { 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f }, c.CopPower);
                 Assert.Equal(new[] { 150f, 175f, 200f, 225f, 250f, 300f }, c.Sight);
                 Assert.Equal(new[] { 8f, 10f, 13f, 16f, 20f, 25f }, c.Cooldown);
                 Assert.Equal(new[] { 400f, 400f, 10f, 100f, 150f }, new[] { c.LeaveBehind, c.WreckHealth, c.TakedownWindow, c.SpeedLimit, c.HighwayLimit });
                 Assert.Equal(new[] { 15f, 10f, 4f, 0.6f }, new[] { c.BustSpeed, c.BustRange, c.BustTime, c.PlayerDamage });
-                Assert.True(c.CopBlips && c.Explode && !c.Log && !c.Overlay);
+                Assert.Equal(new[] { 1, 1, 1, 2, 2, 3 }, c.Attackers);
+                Assert.Equal(new[] { 8f, 7f, 6f, 5f, 4f, 3f }, c.AttackEvery);
+                Assert.Equal(new[] { 40f, 50f }, new[] { c.CatchUp, c.RamRange });
+                Assert.Equal(new[] { "fast", "fast-straights", "reckless" }, c.CopProfiles);
+                Assert.True(c.CopBlips && c.CosmeticDamage && c.Explode && !c.Log && !c.Overlay);
             }
         }
 
@@ -57,7 +62,7 @@ namespace RivalCars.Tests
             Culture.Run("pt-BR", () =>
             {
                 HeatConfig c = HeatSettings.From("[HeatRun]\nOn = false\nStart = Ctrl+F7\n[Heat]\nHeatRace1 = 12.5\nHeatTakedown = 500\nHeatBonus = -5\n"
-                    + "[Score]\nRace1 = -10\nTakedown = 9999999\nComboTime = 2.5\nHotRace = 0\nBest = 1234\n[Police]\nTrapSpeed = 5\nPatrols2 = 50\nCops0 = 0\nCars1 = f4090 ,, police\nDamage5 = 1.75\nSight3 = 9000\nRammedDamage = 150\nCopHealth = -5\n[Busted]\nBustTime = 0\n[Hud]\nX = 120\nSize = 0\n");
+                    + "[Score]\nRace1 = -10\nTakedown = 9999999\nComboTime = 2.5\nHotRace = 0\nBest = 1234\n[Police]\nTrapSpeed = 5\nPatrols2 = 50\nCops0 = 0\nCars1 = f4090 ,, police\nDamage5 = 1.75\nSight3 = 9000\nRammedDamage = 150\nCopHealth = -5\n[Busted]\nBustTime = 0\nMostDent = 500\n[Hud]\nX = 120\nSize = 0\n");
                 Assert.False(c.On);
                 Assert.Equal(Keys.Control | Keys.F7, c.Start);
                 Assert.Equal(12.5f, c.HeatRaces[0]);
@@ -73,6 +78,7 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { "f4090", "police" }, c.Cars[1]);
                 Assert.Equal(new[] { 1f, 0f }, new[] { c.RammedDamage, c.CopHealth });
                 Assert.Equal(new[] { 1.75f, 500f, 0.5f }, new[] { c.Damage[5], c.Sight[3], c.BustTime });
+                Assert.Equal(1f, c.MostDent);
                 Assert.Equal(1f, c.HudX);
                 Assert.Equal(0.2f, c.HudSize);
             });
@@ -114,7 +120,7 @@ namespace RivalCars.Tests
         public void ChaseTimeCounts()
         {
             HeatMeter heat = New();
-            Assert.False(heat.Chase(99f));
+            Assert.False(heat.Chase(199f));
             Assert.True(heat.Chase(1.5f));
             Assert.Equal(1, heat.Level);
         }

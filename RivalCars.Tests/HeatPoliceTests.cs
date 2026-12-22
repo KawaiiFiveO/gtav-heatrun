@@ -9,14 +9,14 @@ namespace RivalCars.Tests
 {
     public class PursuitStateTests
     {
-        const float Dt = 0.1f, CooldownTime = 8f;
+        const float Dt = 0.1f, LostAfter = 1f, CooldownTime = 8f;
 
         static PursuitChange Run(PursuitState pursuit, float seconds, bool seen)
         {
             var last = PursuitChange.None;
             for (int i = 0; i < (int)Math.Round(seconds / Dt); i++)
             {
-                PursuitChange change = pursuit.Update(Dt, seen, CooldownTime);
+                PursuitChange change = pursuit.Update(Dt, seen, LostAfter, CooldownTime);
                 last = change == PursuitChange.None ? last : change;
             }
             return last;
@@ -162,8 +162,11 @@ namespace RivalCars.Tests
         }
 
         [Fact]
-        public void RoofAndADeadOfficerDisable()
+        public void RoofADeadOfficerAndAHardCrashDisable()
         {
+            var broken = new CopCondition(1000f);
+            broken.Break();
+            Assert.True(Run(broken, 0.1f, 1000f, 30f));
             Assert.True(Run(new CopCondition(1000f), 1.2f, 1000f, 5f, roof: true));
             Assert.True(new CopCondition(1000f).Update(0.1f, 1000f, 20f, false, false, true, Config));
         }
@@ -269,6 +272,48 @@ namespace RivalCars.Tests
         }
     }
 
+    public class RoofTimerTests
+    {
+        static int Flips(float seconds, float up, float speed, float after = 1.5f)
+        {
+            var roof = new RoofTimer();
+            int flips = 0;
+            for (int i = 0; i < (int)Math.Round(seconds / 0.1f); i++)
+            {
+                flips += roof.Update(0.1f, up, speed, after) ? 1 : 0;
+            }
+            return flips;
+        }
+
+        [Theory]
+        [InlineData(-1f, 0f, 1)]
+        [InlineData(0.1f, 0f, 1)]
+        [InlineData(0.9f, 0f, 0)]
+        [InlineData(-1f, 20f, 0)]
+        public void FlipsACarAtRestOnItsRoofOrSide(float up, float speed, int flips) => Assert.Equal(flips, Flips(2f, up, speed));
+
+        [Fact]
+        public void TriesAgainAndCanBeOff()
+        {
+            Assert.Equal(0, Flips(1f, -1f, 0f));
+            Assert.Equal(2, Flips(3.5f, -1f, 0f));
+            Assert.Equal(0, Flips(60f, -1f, 0f, 0f));
+        }
+    }
+
+    public class CleanupTests
+    {
+        [Fact]
+        public void RunsEveryStepAfterOneFails()
+        {
+            string done = "";
+            int failed = 0;
+            Cleanup.Run(e => failed++, () => done += "a", () => throw new InvalidOperationException(), () => done += "b", () => throw new InvalidOperationException(), () => done += "c");
+            Assert.Equal("abc", done);
+            Assert.Equal(2, failed);
+        }
+    }
+
     public class HitDamageTests
     {
         static float Factor(float playerKmh, float playerClosing, float copClosing) => HitDamage.Factor(3f, 0.25f, playerKmh, playerClosing, copClosing);
@@ -287,11 +332,226 @@ namespace RivalCars.Tests
         public void AFastPlayerDoesAllTheDamageEitherWay() => Assert.Equal(3f, Factor(120f, 10f, 40f), 3);
 
         [Fact]
+        public void PlayersHardHitsKnockPoliceOffTheirLine()
+        {
+            Assert.Equal(0f, HitDamage.Knock(2f, 0f));
+            Assert.Equal(0f, HitDamage.Knock(6f, 9f));
+            Assert.True(HitDamage.Knock(15f, 0f) > HitDamage.Knock(5f, 0f) && HitDamage.Knock(5f, 0f) > 0.4f);
+        }
+
+        [Fact]
         public void RisesWithThePlayersPart()
         {
             Assert.InRange(Factor(20f, 5f, 15f), 0.76f, 2.9f);
             Assert.True(Factor(20f, 5f, 15f) < Factor(20f, 5f, 5f));
             Assert.True(Factor(40f, 5f, 15f) < Factor(70f, 5f, 15f));
+        }
+    }
+
+    public class CopTacticsTests
+    {
+        const float Dt = 1f / 30f;
+        static readonly HeatConfig Config = HeatSettings.From("");
+
+        static CopView View(float ahead, float side = 0f, bool attacker = true, int slot = 0, bool touching = false, float room = 10f) =>
+            new CopView { Ahead = ahead, Side = side, PlayerSpeed = 60f, LeftRoom = room, RightRoom = room, Attacker = attacker, Slot = slot, Touching = touching };
+
+        static CopTactics Rested(int heat, CopView view, int seed = 1)
+        {
+            var cop = new CopTactics(Config, heat, new Random(seed));
+            for (float t = 0f; t < 15f && !cop.Attacking; t += Dt)
+            {
+                cop.Update(Dt, view);
+            }
+            return cop;
+        }
+
+        [Fact]
+        public void CatchesUpFasterFromFartherBack()
+        {
+            var cop = new CopTactics(Config, 3, new Random(1));
+            cop.Update(Dt, View(-60f));
+            float close = cop.Speed;
+            cop.Update(Dt, View(-250f));
+            Assert.Equal(CopMove.Catch, cop.Move);
+            Assert.True(cop.Speed > close && close > 60f);
+            Assert.False(cop.Aim.HasValue || cop.Hitting);
+        }
+
+        [Fact]
+        public void OthersHoldBehindInLine()
+        {
+            CopTactics first = Rested(5, View(-12f, attacker: false)), third = Rested(5, View(-12f, attacker: false, slot: 2));
+            Assert.Equal(new[] { CopMove.Hold, CopMove.Hold }, new[] { first.Move, third.Move });
+            Assert.Equal(60f, first.Speed, 3);
+            Assert.True(third.Speed < first.Speed);
+        }
+
+        [Fact]
+        public void AttacksFromCloseOnly()
+        {
+            Assert.False(Rested(5, View(-40f)).Attacking);
+            Assert.True(Rested(5, View(-20f)).Attacking);
+        }
+
+        [Fact]
+        public void RamsUntilItTouchesThenRests()
+        {
+            CopTactics cop = Rested(5, View(-20f, room: 2f));
+            Assert.Equal(CopMove.Ram, cop.Move);
+            Assert.True(cop.Hitting && cop.Speed > 60f && cop.Aim.HasValue);
+            cop.Update(Dt, View(-5f, touching: true, room: 2f));
+            Assert.Equal(CopMove.Hold, cop.Move);
+            cop.Update(Dt, View(-12f, room: 2f));
+            Assert.Equal(CopMove.Hold, cop.Move);
+        }
+
+        [Fact]
+        public void PullsUpOnTheSideWithRoomThenSwipes()
+        {
+            CopTactics cop = null;
+            CopView view = View(-20f, 1f);
+            view.RightRoom = 2f;
+            for (int seed = 1; seed < 50 && cop?.Move != CopMove.PullUp; seed++)
+            {
+                cop = Rested(5, view, seed);
+            }
+            Assert.Equal(CopMove.PullUp, cop.Move);
+            Assert.True(cop.Aim < 0f && !cop.Hitting);
+            cop.Update(Dt, View(-1f, -3.2f));
+            Assert.Equal(CopMove.Swipe, cop.Move);
+            Assert.True(cop.Hitting);
+            Assert.Equal(0f, cop.Aim);
+        }
+
+        [Fact]
+        public void BlocksInFront()
+        {
+            CopTactics cop = Rested(5, View(15f));
+            Assert.Equal(CopMove.Block, cop.Move);
+            Assert.True(cop.Speed < 60f && !cop.Hitting);
+        }
+    }
+
+    public class SlowTacticsTests
+    {
+        static readonly HeatConfig Config = HeatSettings.From("");
+
+        static SlowTactics Run(float seconds, float kmh, float distance, bool attacker = true, int seed = 1, Action<SlowTactics> each = null)
+        {
+            var cop = new SlowTactics(Config, new Random(seed));
+            for (float t = 0f; t < seconds; t += 0.1f)
+            {
+                cop.Update(0.1f, kmh, distance, attacker, false, 3);
+                each?.Invoke(cop);
+            }
+            return cop;
+        }
+
+        [Fact]
+        public void RamsAndBlocksASlowPlayerInTurns()
+        {
+            var seen = new System.Collections.Generic.HashSet<SlowMove>();
+            Run(120f, 40f, 20f, each: c => seen.Add(c.Move));
+            Assert.Equal(3, seen.Count);
+        }
+
+        [Fact]
+        public void NeverRamsAStoppedPlayer()
+        {
+            for (int seed = 1; seed < 10; seed++)
+            {
+                Run(60f, 3f, 10f, seed: seed, each: c => Assert.NotEqual(SlowMove.Ram, c.Move));
+            }
+            Assert.Equal(SlowMove.Block, Run(20f, 3f, 10f).Move);
+        }
+
+        [Fact]
+        public void RestsAfterAHit()
+        {
+            SlowTactics cop = null;
+            for (int seed = 1; seed < 50 && cop?.Move != SlowMove.Ram; seed++)
+            {
+                cop = Run(0.1f, 40f, 15f, seed: seed);
+            }
+            Assert.Equal(SlowMove.Ram, cop.Move);
+            cop.Update(0.1f, 40f, 4f, true, true, 3);
+            Assert.False(cop.Attacking);
+            cop.Update(1f, 40f, 15f, true, false, 3);
+            Assert.False(cop.Attacking);
+            cop.Update(2f, 40f, 15f, true, false, 3);
+            Assert.True(cop.Attacking);
+        }
+
+        [Fact]
+        public void FarOrOtherCarsOnlyFollow()
+        {
+            Assert.False(Run(30f, 40f, 100f).Attacking);
+            Assert.False(Run(30f, 40f, 15f, attacker: false).Attacking);
+        }
+    }
+
+    public class RoadChoiceTests
+    {
+        static bool Run(RoadChoice choice, float seconds, bool cop = true, bool player = true, float kmh = 150f, float ahead = 50f, float way = 1f)
+        {
+            for (float t = 0f; t < seconds; t += 0.05f)
+            {
+                choice.Update(0.05f, cop, player, kmh, ahead, way);
+            }
+            return choice.Road;
+        }
+
+        [Fact]
+        public void TakesTheRoadAfterAMomentAndKeepsItThroughGaps()
+        {
+            var choice = new RoadChoice();
+            Assert.False(Run(choice, 0.1f));
+            Assert.True(Run(choice, 0.5f));
+            Assert.True(Run(choice, 0.5f, player: false));
+            Assert.True(Run(choice, 0.1f));
+            Assert.False(Run(choice, 1.2f, player: false));
+        }
+
+        [Fact]
+        public void LeavesSlowOrTurnedPlayersToTheGame()
+        {
+            var choice = new RoadChoice();
+            Assert.False(Run(choice, 2f, kmh: 50f));
+            Run(choice, 1f);
+            Assert.True(Run(choice, 2f, kmh: 50f));
+            Assert.False(Run(choice, 2f, kmh: 30f));
+            Run(choice, 1f);
+            Assert.False(Run(choice, 2f, ahead: -80f));
+            Run(choice, 1f);
+            Assert.False(Run(choice, 2f, way: -1f));
+            Assert.False(Run(choice, 2f, cop: false));
+        }
+    }
+
+    public class CopStyleTests
+    {
+        [Fact]
+        public void PoliceDriveAProfileHarderByHeat()
+        {
+            Style smooth = Style.Presets.First(s => s.Name == "smooth"), low = CopStyle.From(smooth, 0), high = CopStyle.From(smooth, 5);
+            Assert.Equal(0.75f, smooth.Cornering);
+            Assert.True(low.Cornering > smooth.Cornering && high.Cornering > low.Cornering);
+            Assert.True(low.Clearance < smooth.Clearance && low.Weaving > smooth.Weaving);
+        }
+
+        [Fact]
+        public void KeepsWhatElseAProfileHas()
+        {
+            Style fast = Style.Presets.First(s => s.Name == "fast-straights");
+            Assert.Equal(fast.Lane, CopStyle.From(fast, 3).Lane);
+        }
+
+        [Fact]
+        public void PowerRaisesTheCarsLimits()
+        {
+            CarLimits car = CopStyle.Limits(new CarLimits { Top = 60f, Accel = 8f, Brake = 18f, Grip = 21f }, 0.5f);
+            Assert.Equal(new[] { 90f, 12f, 21f, 24.5f }, new[] { car.Top, car.Accel, car.Brake, car.Grip });
         }
     }
 

@@ -23,7 +23,12 @@
     <Compile Include="../../RivalCars/Route.cs" Link="Route.cs" />
     <Compile Include="../../RivalCars/RoadMap.cs" Link="RoadMap.cs" />
     <Compile Include="../../RivalCars/RoutePlan.cs" Link="RoutePlan.cs" />
+    <Compile Include="../../RivalCars/Heat/CopTactics.cs" Link="CopTactics.cs" />
+    <Compile Include="../../RivalCars/Heat/HeatConfig.cs" Link="HeatConfig.cs" />
     <Compile Include="../../RadarDetector/GameApi.cs" Link="GameApi.cs" />
+    <Compile Include="../../RadarDetector/IniFile.cs" Link="IniFile.cs" />
+    <Compile Include="../../RadarDetector/KeyName.cs" Link="KeyName.cs" />
+    <Reference Include="System.Windows.Forms" />
     <Reference Include="ScriptHookVDotNet3">
       <HintPath>$(GameDir)\ScriptHookVDotNet3.dll</HintPath>
     </Reference>

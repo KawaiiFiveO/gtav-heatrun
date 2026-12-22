@@ -6,7 +6,7 @@ using RadarDetector;
 
 namespace RivalCars.Heat
 {
-    enum CopTask { None, Patrol, Chase, Approach, Fight, Search, Return }
+    enum CopTask { None, Patrol, Road, Chase, Ram, Block, Approach, Fight, Search, Return }
 
     /// <summary>A police car created by HeatRun, and its officer.</summary>
     sealed class Cop
@@ -16,6 +16,8 @@ namespace RivalCars.Heat
         const int Red = 1, Blue = 3, FlashMs = 400;
         /// <summary>A car this slow isn't getting anywhere, m/s.</summary>
         const float StuckSpeed = 1f;
+        /// <summary>After a road driver gave up, ms.</summary>
+        const int NoRoadMs = 3000;
         /// <summary>From a takedown to the explosion, ms.</summary>
         const int FuseMs = 400;
         /// <summary>Damage factor away from the player, for crashes of its own.</summary>
@@ -33,7 +35,16 @@ namespace RivalCars.Heat
         Blip blip;
         int blipColor, nextOrder, explodeAt;
         float damage = OwnDamage;
-        int lowUntil;
+        int lowUntil, noRoadUntil;
+        CopDriver road;
+        Style profile;
+        CopTactics tactics;
+        SlowTactics slow;
+        readonly RoadChoice choice = new RoadChoice();
+        /// <summary>Closing speeds toward each other before a hit, m/s.</summary>
+        float playerClosing, copClosing;
+        /// <summary>The player's car's, m/s.</summary>
+        float rideSpeed;
 
         public Cop(int id, Vehicle car, Ped officer, HeatConfig config, int heat)
         {
@@ -75,6 +86,15 @@ namespace RivalCars.Heat
 
         public bool Exists => Car.Exists() && Officer.Exists();
 
+        /// <summary>For the log and the overlay.</summary>
+        public string Doing => road != null ? "Road:" + road.Move : Task.ToString();
+
+        /// <summary>In an attack.</summary>
+        public bool Attacking => road != null ? road.Attacking : slow != null && slow.Attacking;
+
+        /// <summary>On a road of the map, at the last look.</summary>
+        public bool OnMap { get; set; }
+
         public bool Driving => Officer.IsInVehicle(Car);
 
         /// <summary>The officer once out of the car.</summary>
@@ -88,7 +108,9 @@ namespace RivalCars.Heat
             if (distance < nearRange)
             {
                 Vector3 way = to / Math.Max(0.1f, distance);
-                factor = HitDamage.Factor(fullDamage, rammedDamage, player.Speed * 3.6f, -Vector3.Dot(player.Velocity, way), Vector3.Dot(Car.Velocity, way));
+                playerClosing = -Vector3.Dot(player.Velocity, way);
+                copClosing = Vector3.Dot(Car.Velocity, way);
+                factor = HitDamage.Factor(fullDamage, rammedDamage, player.Speed * 3.6f, playerClosing, copClosing);
                 if (factor < damage)
                 {
                     lowUntil = now + RamMs;
@@ -113,6 +135,11 @@ namespace RivalCars.Heat
                 Stuck = 0f;
                 return;
             }
+            if (road != null)
+            {
+                Stuck = Car.Speed < StuckSpeed ? Stuck + dt : 0f;
+                return;
+            }
             if (Task != CopTask.Patrol)
             {
                 Function.Call(Hash.SET_VEHICLE_CHEAT_POWER_INCREASE, Car.Handle, 1f + power);
@@ -120,6 +147,67 @@ namespace RivalCars.Heat
             Stuck = Car.Speed < StuckSpeed ? Stuck + dt : 0f;
             KeepGear();
         }
+
+        /// <summary>Whether to drive by RoadDriver in this chase, rather than by the game's task.</summary>
+        public bool TakesRoad(int now, float dt, Vehicle player, bool playerOnMap)
+        {
+            const float Near = 120f;
+            Vector3 gap = player.Position - Car.Position, way = CopDriver.WayOf(Car);
+            bool near = gap.Length() < Near;
+            return choice.Update(dt, OnMap && Driving && now >= noRoadUntil, playerOnMap, player.Speed * 3.6f, near ? Vector3.Dot(gap, way) : 0f,
+                near ? Vector3.Dot(way, CopDriver.WayOf(player)) : 1f);
+        }
+
+        /// <summary>One frame on the freeway after the player. slot is the place in line by distance.</summary>
+        public void DriveRoad(int now, float dt, Vehicle player, Fleet fleet, HeatConfig config, int heat, bool attacker, int slot, float weather, Action<string> log)
+        {
+            slow?.Stop();
+            if (road == null)
+            {
+                profile = profile ?? CopDriver.Pick(fleet, config);
+                tactics = tactics ?? new CopTactics(config, heat, fleet.Random);
+                road = new CopDriver(fleet, Id, Car, Officer, config, heat, profile, tactics, log);
+                Task = CopTask.Road;
+            }
+            tactics.Heat = heat;
+            road.Update(now, dt, player, attacker, slot, weather);
+            if (road.Wrecked)
+            {
+                Condition.Break();
+            }
+            if (road.Lost)
+            {
+                noRoadUntil = now + NoRoadMs;
+                choice.Set(false);
+                LeaveRoad();
+            }
+        }
+
+        /// <summary>One frame of the game's chase, with attacks near a slow player.</summary>
+        public void ChaseSlow(int now, float dt, Ped player, Vehicle ride, HeatConfig config, int heat, bool attacker, Random random)
+        {
+            slow = slow ?? new SlowTactics(config, random);
+            bool touching = Function.Call<bool>(Hash.IS_ENTITY_TOUCHING_ENTITY, Car.Handle, ride.Handle);
+            slow.Update(dt, ride.Speed * 3.6f, Car.Position.DistanceTo(ride.Position), attacker && Driving, touching, heat);
+            rideSpeed = ride.Speed;
+            Order(slow.Move == SlowMove.Ram ? CopTask.Ram : slow.Move == SlowMove.Block ? CopTask.Block : CopTask.Chase, player, Vector3.Zero, now);
+        }
+
+        /// <summary>No chase now.</summary>
+        public void StopAttack() => slow?.Stop();
+
+        /// <summary>The game's tasks drive again.</summary>
+        public void LeaveRoad()
+        {
+            if (road != null)
+            {
+                road = null;
+                Task = CopTask.None;
+            }
+        }
+
+        /// <summary>The player drove into the car.</summary>
+        public void Hit() => road?.Knock(HitDamage.Knock(playerClosing, copClosing));
 
         /// <summary>
         /// Gives a task when it's another one than before, or to a place that moves, every few seconds. An officer out of the
@@ -131,14 +219,15 @@ namespace RivalCars.Heat
             {
                 task = CopTask.Return;
             }
-            bool again = (task == CopTask.Approach || task == CopTask.Return) && now >= nextOrder;
+            bool attack = task == CopTask.Ram || task == CopTask.Block;
+            bool again = (attack || task == CopTask.Approach || task == CopTask.Return) && now >= nextOrder;
             if (task == Task && !again)
             {
                 return;
             }
             Task = task;
             Searching = task == CopTask.Search;
-            nextOrder = now + 4000;
+            nextOrder = now + (attack ? 1500 : 4000);
             int officer = Officer.Handle, car = Car.Handle;
             switch (task)
             {
@@ -149,6 +238,15 @@ namespace RivalCars.Heat
                     const int Ram = 1;
                     Function.Call(Hash.TASK_VEHICLE_CHASE, officer, player.Handle);
                     Function.Call(Hash.SET_TASK_VEHICLE_CHASE_BEHAVIOR_FLAG, officer, Ram, true);
+                    Function.Call(Hash.SET_TASK_VEHICLE_CHASE_IDEAL_PURSUIT_DISTANCE, officer, 0f);
+                    break;
+                case CopTask.Ram:
+                case CopTask.Block:
+                    const int RamMission = 2, BlockMission = 3;
+                    // Straight at the player from this close, off the road's nodes, m; and faster than them, m/s.
+                    const float Straight = 80f, Faster = 9f, Least = 14f, Most = 40f;
+                    Function.Call(Hash.TASK_VEHICLE_MISSION_PED_TARGET, officer, car, player.Handle, task == CopTask.Ram ? RamMission : BlockMission,
+                        Math.Max(Least, Math.Min(Most, rideSpeed + Faster)), SwerveAroundAll, 0f, Straight, true);
                     break;
                 case CopTask.Approach:
                 case CopTask.Search:
@@ -210,6 +308,7 @@ namespace RivalCars.Heat
         /// <summary>Stops the car for good.</summary>
         public void Disable(int now)
         {
+            LeaveRoad();
             DisabledAt = now;
             Sees = false;
             Task = CopTask.None;
@@ -243,6 +342,7 @@ namespace RivalCars.Heat
             Function.Call<bool>(Hash.SET_VEHICLE_ON_GROUND_PROPERLY, Car.Handle, 5f);
             Car.Velocity = Car.ForwardVector * speed;
             Stuck = 0f;
+            road = null;
             // The task starts over from here.
             Task = CopTask.None;
         }
@@ -264,6 +364,7 @@ namespace RivalCars.Heat
         public void Release()
         {
             RemoveBlip();
+            LeaveRoad();
             if (Exists && !Condition.Disabled)
             {
                 SetSiren(false, false);

@@ -9,8 +9,6 @@ namespace RivalCars.Heat
     /// <summary>Whether police are after the player, from whether any of them sees the player. No game calls.</summary>
     sealed class PursuitState
     {
-        /// <summary>Cooldown starts once no one has seen the player for this long, s.</summary>
-        const float LostAfter = 1f;
         float unseen;
 
         public Pursuit State { get; private set; }
@@ -24,8 +22,8 @@ namespace RivalCars.Heat
         /// <summary>In this chase; kept as ChaseTime is.</summary>
         public int Takedowns { get; private set; }
 
-        /// <summary>cooldownTime is the Heat level's, s.</summary>
-        public PursuitChange Update(float dt, bool seen, float cooldownTime)
+        /// <summary>A cooldown starts after lostAfter with no one seeing the player, s; cooldownTime is the Heat level's, s.</summary>
+        public PursuitChange Update(float dt, bool seen, float lostAfter, float cooldownTime)
         {
             if (seen)
             {
@@ -45,7 +43,7 @@ namespace RivalCars.Heat
                 case Pursuit.Chase:
                     unseen += dt;
                     ChaseTime += dt;
-                    if (unseen < LostAfter)
+                    if (unseen < lostAfter)
                     {
                         return PursuitChange.None;
                     }

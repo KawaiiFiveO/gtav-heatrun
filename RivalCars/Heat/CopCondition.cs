@@ -11,7 +11,7 @@ namespace RivalCars.Heat
         const float StoppedTime = 3f, RoofTime = 1f, RecoverTime = 2f;
 
         float lastBody, stopped, onRoof, moving;
-        bool crashed;
+        bool crashed, broken;
         float sinceContact = float.MaxValue;
 
         public CopCondition(float body)
@@ -20,6 +20,9 @@ namespace RivalCars.Heat
         }
 
         public bool Disabled { get; private set; }
+
+        /// <summary>Out at the next update, as after a very hard crash.</summary>
+        public void Break() => broken = true;
 
         /// <summary>The player hit the car, or the officer.</summary>
         public void Contact() => sinceContact = 0f;
@@ -52,7 +55,7 @@ namespace RivalCars.Heat
                 moving = 0f;
                 stopped = crashed && !holding ? stopped + dt : 0f;
             }
-            Disabled = officerDead || body < config.WreckHealth || onRoof >= RoofTime || stopped >= StoppedTime;
+            Disabled = broken || officerDead || body < config.WreckHealth || onRoof >= RoofTime || stopped >= StoppedTime;
             return Disabled;
         }
 
