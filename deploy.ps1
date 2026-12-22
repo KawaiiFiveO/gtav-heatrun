@@ -1,7 +1,7 @@
 # Builds RadarDetector and copies it to the game folders in GameDir.props: GameDir, then EnhancedGameDir if set.
 # Usage: .\deploy.ps1 [-LegacyOnly] [-EnhancedOnly] [-Rivals] [-Probe]
 # -Rivals deploys Rival Cars in addition to Radar Detector.
-# -Probe deploys the step 1 test script in references/probe/ in place of the mod.
+# -Probe deploys the test script in references/probe-heat/ in place of the mods.
 
 param(
     [switch]$LegacyOnly,
@@ -10,7 +10,7 @@ param(
     [switch]$Probe
 )
 
-$projects = if ($Probe) { @("references/probe") } elseif ($Rivals) { @("RadarDetector", "RivalCars") } else { @("RadarDetector") }
+$projects = if ($Probe) { @("references/probe-heat") } elseif ($Rivals) { @("RadarDetector", "RivalCars") } else { @("RadarDetector") }
 
 foreach ($name in $projects) {
     $project = Join-Path $PSScriptRoot $name
