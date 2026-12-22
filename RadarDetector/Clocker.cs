@@ -50,11 +50,16 @@ namespace RadarDetector
 
         public SpeedReadout Readout { get; } = new SpeedReadout();
 
+        /// <summary>The unit that last clocked the player, and the speed, km/h.</summary>
+        public Source LastUnit { get; private set; }
+        public float LastKmh { get; private set; }
+
         /// <summary>
         /// units are radar units with their car; transmitting, those that can clock by radar now. True when a unit clocked
-        /// the player; other is another vehicle clocked, with its unit and speed, m/s.
+        /// the player; other is another vehicle clocked, with its unit and speed, m/s. With report off, the game's police
+        /// aren't told.
         /// </summary>
-        public bool Update(int now, float dt, Vehicle car, bool wanted, bool arcade, IEnumerable<Source> units, ICollection<Source> transmitting,
+        public bool Update(int now, float dt, Vehicle car, bool wanted, bool arcade, bool report, IEnumerable<Source> units, ICollection<Source> transmitting,
             Func<Source, Ped> copOf, Func<Vehicle, bool> chased, Config config, out (Source Unit, Vehicle Car, float Speed)? other)
         {
             other = null;
@@ -70,7 +75,7 @@ namespace RadarDetector
                 return false;
             }
             GameApi.Weather(out weatherFrom, out weatherTo, out weatherBlend);
-            bool clocked = ClockPlayer(car, arcade, ready, transmitting, copOf, config);
+            bool clocked = ClockPlayer(car, arcade, report, ready, transmitting, copOf, config);
             if (!clocked && config.ClockTraffic)
             {
                 other = ClockOthers(car, ready, transmitting, chased, config);
@@ -79,7 +84,7 @@ namespace RadarDetector
             return clocked;
         }
 
-        bool ClockPlayer(Vehicle car, bool arcade, List<Source> units, ICollection<Source> transmitting, Func<Source, Ped> copOf, Config config)
+        bool ClockPlayer(Vehicle car, bool arcade, bool report, List<Source> units, ICollection<Source> transmitting, Func<Source, Ped> copOf, Config config)
         {
             var player = new Suspect(car);
             float speed = car.Velocity.Length() * MsToKmh, live = -1f;
@@ -88,13 +93,15 @@ namespace RadarDetector
                 Vector3 radar = RadarOf(s);
                 if (radar.DistanceTo(player.Target.Position) <= config.VisualRange && speed > config.VisualSpeed && GameApi.MapClear(radar, player.Roof))
                 {
-                    Clock(s, copOf(s), -1f, arcade, config);
+                    LastKmh = speed;
+                    Clock(s, copOf(s), -1f, arcade, report, config);
                     return true;
                 }
                 float reading = Reading(s, player, transmitting);
                 if (reading * MsToKmh > config.ClockSpeed)
                 {
-                    Clock(s, copOf(s), reading, arcade, config);
+                    LastKmh = reading * MsToKmh;
+                    Clock(s, copOf(s), reading, arcade, report, config);
                     return true;
                 }
                 live = Math.Max(live, reading);
@@ -192,12 +199,16 @@ namespace RadarDetector
         }
 
         /// <summary>Clocks the player. measured is m/s, or below 0 when clocked by eye, with no readout.</summary>
-        void Clock(Source s, Ped cop, float measured, bool arcade, Config config)
+        void Clock(Source s, Ped cop, float measured, bool arcade, bool report, Config config)
         {
             s.Clocked = true;
-            GameApi.ReportSpeeding();
-            GameApi.SetSiren(s.Vehicle, true);
-            GameApi.LetGo(cop ?? s.Vehicle.Driver);
+            LastUnit = s;
+            if (report)
+            {
+                GameApi.ReportSpeeding();
+                GameApi.SetSiren(s.Vehicle, true);
+                GameApi.LetGo(cop ?? s.Vehicle.Driver);
+            }
             if (measured >= 0f && ShowReadout(config, arcade))
             {
                 Readout.Lock(SpeedReadout.InUnit(measured, config.Unit));

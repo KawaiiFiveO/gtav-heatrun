@@ -301,12 +301,28 @@ namespace RadarDetector
             }
         }
 
+        /// <summary>HeatRun's run started: its police take the place of moving radar and wanted levels.</summary>
+        void StandDown()
+        {
+            moving.Release(config);
+            if (continuous.End())
+            {
+                GameApi.MaxWantedLevel = maxWanted;
+            }
+        }
+
         /// <summary>
         /// Speed traps, moving radar, and clocking, in any car: the detector only hears them. Encounters, a trap or moving
         /// radar at 3 segments or more, reset adversarial placement.
         /// </summary>
         void UpdateWorld(int now, float dt, Ped ped, Vehicle car, int wanted)
         {
+            bool heat = HeatLink.Active;
+            if (heat)
+            {
+                StandDown();
+                wanted = 0;
+            }
             if (now >= nextRoad)
             {
                 nextRoad = now + RoadMs;
@@ -335,15 +351,28 @@ namespace RadarDetector
                 File.AppendAllText(path, string.Join("\n", traps.Events.Skip(eventsWritten)) + "\n");
                 eventsWritten = traps.Events.Count;
             }
-            moving.Update(now, dt, ped.Position, Math.Max(config.MovingChance, traps.AdversaryChance(config)), NextId, config);
+            if (!heat)
+            {
+                moving.Update(now, dt, ped.Position, Math.Max(config.MovingChance, traps.AdversaryChance(config)), NextId, config);
+            }
             transmitting.Clear();
             transmitting.UnionWith(traps.Transmitting(now, config));
             transmitting.UnionWith(moving.Transmitting());
             (Source Unit, Vehicle Car, float Speed)? other = null;
-            if (car != null && clocker.Update(now, dt, car, wanted > 0, config.Mode == DetectorMode.Arcade, traps.Units().Concat(moving.Transmitting()),
+            if (car != null && clocker.Update(now, dt, car, wanted > 0, config.Mode == DetectorMode.Arcade, !heat, traps.Units().Concat(moving.Transmitting()),
                 transmitting, traps.CopOf, pursuits.IsChased, config, out other))
             {
-                continuous.Clocked();
+                if (heat)
+                {
+                    Vehicle officer = clocker.LastUnit.Vehicle;
+                    traps.HandOver(clocker.LastUnit);
+                    transmitting.Remove(clocker.LastUnit);
+                    HeatLink.Clocked(clocker.LastKmh, officer?.Handle ?? 0);
+                }
+                else
+                {
+                    continuous.Clocked();
+                }
                 clockedAt = now;
                 LogEvent("clocked the player");
             }
@@ -361,8 +390,11 @@ namespace RadarDetector
             pursuits.Update(dt, ped.Position, wanted > 0);
             rivalAlerts.Update(now, car, transmitting, config);
             LogWanted(now, car, wanted);
-            KeepDriving(now, dt, ped, car, wanted);
-            DrawHalfStar(now);
+            if (!heat)
+            {
+                KeepDriving(now, dt, ped, car, wanted);
+                DrawHalfStar(now);
+            }
         }
 
         /// <summary>Continuous driving: half a star while the wanted level is one that will be dropped.</summary>
