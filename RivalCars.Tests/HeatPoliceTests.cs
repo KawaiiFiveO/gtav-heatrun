@@ -269,6 +269,32 @@ namespace RivalCars.Tests
         }
     }
 
+    public class HitDamageTests
+    {
+        static float Factor(float playerKmh, float playerClosing, float copClosing) => HitDamage.Factor(3f, 0.25f, playerKmh, playerClosing, copClosing);
+
+        [Fact]
+        public void PoliceRammingAStoppedPlayerTakeLittle() => Assert.Equal(0.75f, Factor(0f, 0f, 30f), 3);
+
+        [Theory]
+        [InlineData(150f, 40f, 0f)]
+        [InlineData(20f, 5f, -10f)]
+        [InlineData(0f, 0f, 0f)]
+        public void PlayersOwnHitsDoAllTheDamage(float playerKmh, float playerClosing, float copClosing) =>
+            Assert.Equal(3f, Factor(playerKmh, playerClosing, copClosing), 3);
+
+        [Fact]
+        public void AFastPlayerDoesAllTheDamageEitherWay() => Assert.Equal(3f, Factor(120f, 10f, 40f), 3);
+
+        [Fact]
+        public void RisesWithThePlayersPart()
+        {
+            Assert.InRange(Factor(20f, 5f, 15f), 0.76f, 2.9f);
+            Assert.True(Factor(20f, 5f, 15f) < Factor(20f, 5f, 5f));
+            Assert.True(Factor(40f, 5f, 15f) < Factor(70f, 5f, 15f));
+        }
+    }
+
     public class OffenseTests
     {
         static readonly HeatConfig Config = HeatSettings.From("");

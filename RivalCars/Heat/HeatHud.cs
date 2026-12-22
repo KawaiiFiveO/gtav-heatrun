@@ -50,6 +50,26 @@ namespace RivalCars.Heat
             }
         }
 
+        /// <summary>A bar over each police car in view and close; empty when it's disabled.</summary>
+        public static void DrawHealth(HeatConfig config, IEnumerable<Cop> police, Vector3 player)
+        {
+            const float Width = 0.045f, Height = 0.006f, Edge = 0.0015f, Over = 1.5f, SmallAt = 60f, Smallest = 0.4f;
+            foreach (Cop cop in police)
+            {
+                Vector3 at = cop.Car.Position;
+                float distance = at.DistanceTo(player);
+                if (distance > config.CopHealth || !cop.Sees || !PlayerView.OnScreen(at + Vector3.WorldUp * Over, out float x, out float y))
+                {
+                    continue;
+                }
+                float left = Math.Max(0f, Math.Min(1f, (cop.Car.BodyHealth - config.WreckHealth) / (1000f - config.WreckHealth)));
+                float size = Math.Max(Smallest, 1f - distance / SmallAt * (1f - Smallest)), width = Width * size, height = Height * size;
+                x -= width / 2f;
+                Rect(x - Edge / 2f, y - Edge, width + Edge, height + Edge * 2f, Color.FromArgb(170, 0, 0, 0));
+                Rect(x, y, width * left, height, left < LowHealth ? Color.Red : left < 0.6f ? Color.Orange : Color.LimeGreen);
+            }
+        }
+
         /// <summary>Debug: a line per police car, at the top right.</summary>
         public static void DrawPolice(IEnumerable<Cop> police, Vector3 player)
         {

@@ -40,7 +40,8 @@ namespace RivalCars.Tests
                 Assert.Equal(HeatMeter.MaxLevel + 1, c.Cars.Length);
                 Assert.Equal(new[] { "police", "police2", "sheriff" }, c.Cars[0]);
                 Assert.Equal(new[] { "police4", "fbi", "fbi2" }, c.Cars[5]);
-                Assert.Equal(new[] { 4f, 3.5f, 3f, 2.5f, 2f, 1.5f }, c.Damage);
+                Assert.Equal(new[] { 4f, 3.8f, 3.6f, 3.4f, 3.2f, 3f }, c.Damage);
+                Assert.Equal(new[] { 0.25f, 80f }, new[] { c.RammedDamage, c.CopHealth });
                 Assert.Equal(new[] { 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f }, c.CopPower);
                 Assert.Equal(new[] { 150f, 175f, 200f, 225f, 250f, 300f }, c.Sight);
                 Assert.Equal(new[] { 8f, 10f, 13f, 16f, 20f, 25f }, c.Cooldown);
@@ -56,7 +57,7 @@ namespace RivalCars.Tests
             Culture.Run("pt-BR", () =>
             {
                 HeatConfig c = HeatSettings.From("[HeatRun]\nOn = false\nStart = Ctrl+F7\n[Heat]\nHeatRace1 = 12.5\nHeatTakedown = 500\nHeatBonus = -5\n"
-                    + "[Score]\nRace1 = -10\nTakedown = 9999999\nComboTime = 2.5\nHotRace = 0\nBest = 1234\n[Police]\nTrapSpeed = 5\nPatrols2 = 50\nCops0 = 0\nCars1 = f4090 ,, police\nDamage5 = 1.75\nSight3 = 9000\n[Busted]\nBustTime = 0\n[Hud]\nX = 120\nSize = 0\n");
+                    + "[Score]\nRace1 = -10\nTakedown = 9999999\nComboTime = 2.5\nHotRace = 0\nBest = 1234\n[Police]\nTrapSpeed = 5\nPatrols2 = 50\nCops0 = 0\nCars1 = f4090 ,, police\nDamage5 = 1.75\nSight3 = 9000\nRammedDamage = 150\nCopHealth = -5\n[Busted]\nBustTime = 0\n[Hud]\nX = 120\nSize = 0\n");
                 Assert.False(c.On);
                 Assert.Equal(Keys.Control | Keys.F7, c.Start);
                 Assert.Equal(12.5f, c.HeatRaces[0]);
@@ -70,6 +71,7 @@ namespace RivalCars.Tests
                 Assert.Equal(50f, c.TrapSpeed);
                 Assert.Equal(new[] { 12, 1 }, new[] { c.Patrols[2], c.Cops[0] });
                 Assert.Equal(new[] { "f4090", "police" }, c.Cars[1]);
+                Assert.Equal(new[] { 1f, 0f }, new[] { c.RammedDamage, c.CopHealth });
                 Assert.Equal(new[] { 1.75f, 500f, 0.5f }, new[] { c.Damage[5], c.Sight[3], c.BustTime });
                 Assert.Equal(1f, c.HudX);
                 Assert.Equal(0.2f, c.HudSize);

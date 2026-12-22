@@ -20,15 +20,20 @@ namespace RivalCars.Heat
         const int FuseMs = 400;
         /// <summary>Damage factor away from the player, for crashes of its own.</summary>
         const float OwnDamage = 0.5f;
+        /// <summary>After driving into the player, damage stays low for this long, ms: cars hit more than once in a crash.</summary>
+        const int RamMs = 700;
+        /// <summary>Changes of the damage factor smaller than this are left out.</summary>
+        const float DamageStep = 0.1f;
 
         public readonly int Id;
         public readonly Vehicle Car;
         public readonly Ped Officer;
         public readonly CopCondition Condition;
-        readonly float power, damage;
+        readonly float power, fullDamage, rammedDamage;
         Blip blip;
         int blipColor, nextOrder, explodeAt;
-        bool near;
+        float damage = OwnDamage;
+        int lowUntil;
 
         public Cop(int id, Vehicle car, Ped officer, HeatConfig config, int heat)
         {
@@ -38,7 +43,8 @@ namespace RivalCars.Heat
             Condition = new CopCondition(car.BodyHealth);
             power = config.CopPower[heat];
             const int CanLeaveVehicle = 3, AlwaysFight = 5;
-            damage = config.Damage[heat];
+            fullDamage = config.Damage[heat];
+            rammedDamage = config.RammedDamage;
             Function.Call(Hash.SET_VEHICLE_DAMAGE_SCALE, car.Handle, OwnDamage);
             Function.Call(Hash.MODIFY_VEHICLE_TOP_SPEED, car.Handle, power * 100f);
             Function.Call(Hash.SET_VEHICLE_ENGINE_ON, car.Handle, true, true, false);
@@ -74,13 +80,28 @@ namespace RivalCars.Heat
         /// <summary>The officer once out of the car.</summary>
         public Entity Body => Driving ? (Entity)Car : Officer;
 
-        /// <summary>The Heat level's damage applies near the player only.</summary>
-        public void SetNear(bool on)
+        /// <summary>Sets the damage factor for the next hit: the Heat level's near the player only, and less for driving into them.</summary>
+        public void SetDamage(int now, Entity player, float nearRange)
         {
-            if (on != near)
+            Vector3 to = player.Position - Car.Position;
+            float distance = to.Length(), factor = OwnDamage;
+            if (distance < nearRange)
             {
-                near = on;
-                Function.Call(Hash.SET_VEHICLE_DAMAGE_SCALE, Car.Handle, on ? damage : OwnDamage);
+                Vector3 way = to / Math.Max(0.1f, distance);
+                factor = HitDamage.Factor(fullDamage, rammedDamage, player.Speed * 3.6f, -Vector3.Dot(player.Velocity, way), Vector3.Dot(Car.Velocity, way));
+                if (factor < damage)
+                {
+                    lowUntil = now + RamMs;
+                }
+                else if (now < lowUntil)
+                {
+                    return;
+                }
+            }
+            if (Math.Abs(factor - damage) >= DamageStep)
+            {
+                damage = factor;
+                Function.Call(Hash.SET_VEHICLE_DAMAGE_SCALE, Car.Handle, factor);
             }
         }
 

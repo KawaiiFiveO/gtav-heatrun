@@ -1,0 +1,26 @@
+using System;
+
+namespace RivalCars.Heat
+{
+    /// <summary>Damage factor of a police car near the player, by who drives into whom. No game calls.</summary>
+    static class HitDamage
+    {
+        /// <summary>The player counts as slow up to Slow, less and less up to Fast, km/h.</summary>
+        const float Slow = 30f, Fast = 80f;
+
+        /// <summary>
+        /// full is the Heat level's factor, and rammed the share of it left for a police car that drives into a slow player.
+        /// Closing speeds are each car's toward the other, m/s.
+        /// </summary>
+        public static float Factor(float full, float rammed, float playerKmh, float playerClosing, float copClosing)
+        {
+            float player = Math.Max(0f, playerClosing), cop = Math.Max(0f, copClosing);
+            if (cop <= 0f)
+            {
+                return full;
+            }
+            float slowness = 1f - Math.Max(0f, Math.Min(1f, (playerKmh - Slow) / (Fast - Slow)));
+            return full * (1f - slowness * cop / (cop + player) * (1f - rammed));
+        }
+    }
+}

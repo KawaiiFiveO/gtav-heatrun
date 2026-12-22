@@ -44,6 +44,10 @@ namespace RivalCars.Heat
         public float TrapSpeed;
         /// <summary>A police car this far behind, out of view, is moved closer, m.</summary>
         public float LeaveBehind;
+        /// <summary>Share of the damage left for a police car that drives into a slow player.</summary>
+        public float RammedDamage;
+        /// <summary>Police cars' health shows over them this close, m; 0 for not at all.</summary>
+        public float CopHealth;
         /// <summary>A police car with body health under this is disabled, of 1000.</summary>
         public float WreckHealth;
         /// <summary>A takedown counts this long after the player's hit, s.</summary>
@@ -91,11 +95,13 @@ namespace RivalCars.Heat
                 Patrols = Levels(ini, "Patrols", 0f, 12f, 2, 3, 4, 4, 5, 6).Select(n => (int)n).ToArray(),
                 Cops = Levels(ini, "Cops", 1f, 12f, 2, 3, 4, 5, 6, 8).Select(n => (int)n).ToArray(),
                 Cars = DefaultCars.Select((cars, level) => Names(ini.GetValue("Police", "Cars" + level, cars))).ToArray(),
-                Damage = Levels(ini, "Damage", 0.1f, 20f, 4f, 3.5f, 3f, 2.5f, 2f, 1.5f),
+                Damage = Levels(ini, "Damage", 0.1f, 20f, 4f, 3.8f, 3.6f, 3.4f, 3.2f, 3f),
                 CopPower = Levels(ini, "CopPower", 0f, 200f, 10, 20, 30, 40, 50, 60).Select(p => p / 100f).ToArray(),
                 Sight = Levels(ini, "Sight", 20f, 500f, 150, 175, 200, 225, 250, 300),
                 Cooldown = Levels(ini, "Cooldown", 1f, 300f, 8, 10, 13, 16, 20, 25),
                 LeaveBehind = Clamp(ini.GetValue("Police", "LeaveBehind", 400f), 250f, 1000f),
+                RammedDamage = Percent(ini, "Police", "RammedDamage", 25f) / 100f,
+                CopHealth = Clamp(ini.GetValue("Police", "CopHealth", 80f), 0f, 300f),
                 WreckHealth = Clamp(ini.GetValue("Police", "WreckHealth", 400f), 0f, 990f),
                 TakedownWindow = Clamp(ini.GetValue("Police", "TakedownWindow", 10f), 0f, 30f),
                 Explode = ini.GetValue("Police", "Explode", true),

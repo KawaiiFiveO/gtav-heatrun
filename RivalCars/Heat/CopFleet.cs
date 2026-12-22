@@ -81,7 +81,7 @@ namespace RivalCars.Heat
                 if (!cop.Condition.Disabled)
                 {
                     cop.Update(dt);
-                    cop.SetNear(cop.Car.Position.DistanceTo(target.Position) < NearRange);
+                    cop.SetDamage(now, target, NearRange);
                     Look(cop, now, target, config.Sight[heat]);
                     Direct(cop, now, player, ride != null, state);
                     cop.ShowBlip(config.CopBlips, state != Pursuit.Patrol, now);

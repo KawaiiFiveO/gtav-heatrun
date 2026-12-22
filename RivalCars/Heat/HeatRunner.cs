@@ -114,6 +114,7 @@ namespace RivalCars.Heat
             }
             else if (!GameApi.IsHudHidden())
             {
+                HeatHud.DrawHealth(config, police.Active, target.Position);
                 HeatHud.Draw(config, now, heat, score, car.Health, player.IsInVehicle() ? 1f : guard.Life.Left, pursuit, police.Active.Count(), bust.Level);
                 if (config.Overlay)
                 {
