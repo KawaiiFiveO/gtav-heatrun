@@ -9,13 +9,15 @@ using GTA;
 using GTA.Math;
 using GTA.Native;
 using RadarDetector;
+using RivalCars.Heat;
 
 namespace RivalCars
 {
     /// <summary>
     /// Runs the rivals, and the test features. Reads RivalCars.ini, and from scripts/RivalCars/, roads.csv and shortcuts.csv,
     /// the recorded lines; roadmap.csv, the freeways; names.txt, rivals' names; and profiles/, driving styles.
-    /// Writes the player's own profile there, and its code to player_code.txt.
+    /// Writes the player's own profile there, and its code to player_code.txt. HeatRun is in Heat/, with its settings in
+    /// HeatRun.ini.
     /// </summary>
     /// <remarks>
     /// Keys, with TestKeys:
@@ -27,10 +29,10 @@ namespace RivalCars
     ///   Shift+F12   the same, with RoadDriver driving the police car
     ///   Ctrl+F12    shows or hides rivals' paths; while recording laps, shows the first lap in the player's direction, all of
     ///               them, or none
-    ///   F8          records laps with no traffic, or stops
-    ///   Ctrl+F8     records laps with traffic, or stops
-    ///   Shift+F8    while recording, puts the car back before the last mistake; again, further back
-    ///   Ctrl+Shift+F8  measures cars from where the player is parked, facing along a long empty road, or stops
+    ///   F11         records laps with no traffic, or stops
+    ///   Ctrl+F11    records laps with traffic, or stops
+    ///   Shift+F11   while recording, puts the car back before the last mistake; again, further back
+    ///   Ctrl+Shift+F11  measures cars from where the player is parked, facing along a long empty road, or stops
     /// </remarks>
     // Disposes its logs in OnAborted, when ScriptHookVDotNet stops the script.
 #pragma warning disable CA1001
@@ -50,6 +52,7 @@ namespace RivalCars
         readonly ChaseTest chase;
         readonly LapRecorder laps;
         readonly CarMeter meter;
+        readonly HeatRunner heat;
         readonly List<string> text = new List<string>();
         readonly string iniPath;
         readonly Stopwatch watch = new Stopwatch();
@@ -74,6 +77,7 @@ namespace RivalCars
             chase = new ChaseTest(fleet, log.Event);
             laps = new LapRecorder(dir, log.Event);
             meter = new CarMeter(dir, log.Event);
+            heat = new HeatRunner(Path.Combine(BaseDirectory, "HeatRun.ini"), log.Event);
             Tick += OnTick;
             KeyDown += OnKeyDown;
             Aborted += OnAborted;
@@ -83,6 +87,7 @@ namespace RivalCars
 
         void OnAborted(object sender, EventArgs e)
         {
+            heat.Abort();
             ride.Abort();
             laps.Stop("script stop");
             meter.Stop("script stop");
@@ -101,23 +106,27 @@ namespace RivalCars
                 TogglePower();
                 return;
             }
+            if (started && !Testing && heat.KeyDown(e.KeyData))
+            {
+                return;
+            }
             if (!started || !fleet.Config.TestKeys)
             {
                 return;
             }
             switch (e.KeyData)
             {
-                case Keys.F8:
-                case Keys.F8 | Keys.Control:
+                case Keys.F11:
+                case Keys.F11 | Keys.Control:
                     ToggleLaps(e.Control);
                     break;
-                case Keys.F8 | Keys.Shift:
+                case Keys.F11 | Keys.Shift:
                     if (laps.On && !laps.Rewind(now))
                     {
                         Notify("nothing to go back to yet.");
                     }
                     break;
-                case Keys.F8 | Keys.Control | Keys.Shift:
+                case Keys.F11 | Keys.Control | Keys.Shift:
                     ToggleMeter();
                     break;
                 case Keys.F5 when ride.On:
@@ -193,6 +202,8 @@ namespace RivalCars
             LogTiming(watch.Elapsed.TotalMilliseconds);
             frameWatch.Mark("driving");
             LogWanted();
+            heat.Update(now);
+            frameWatch.Mark("HeatRun");
             laps.Update(now, dt);
             meter.Update(now, dt);
             ride.Update(now, player, dt);
@@ -346,7 +357,7 @@ namespace RivalCars
             }
             else if (ReadyToTest())
             {
-                Notify(laps.Start(traffic) ? "recording laps. Shift+F8 rewinds." : "start in a car.");
+                Notify(laps.Start(traffic) ? "recording laps. Shift+F11 rewinds." : "start in a car.");
             }
         }
 

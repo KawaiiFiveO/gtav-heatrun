@@ -43,8 +43,8 @@
     <Compile Include="../RadarDetector/FrameWatch.cs" Link="FrameWatch.cs" />
   </ItemGroup>
 
-  <!-- dotnet build -t:Deploy : copies the DLL into scripts/, and the recorded roads and road map into scripts/RivalCars/. The INI is
-       copied if none exists; an installed INI gets the keys and sections it lacks. The names are copied if none are
+  <!-- dotnet build -t:Deploy : copies the DLL into scripts/, and the recorded roads and road map into scripts/RivalCars/. The INIs are
+       copied if none exist; an installed INI gets the keys and sections it lacks. The names are copied if none are
        installed. Profiles are written by the mod. -->
   <Import Project="../RadarDetector/MergeIni.targets" />
   <Target Name="Deploy" DependsOnTargets="Build">
@@ -54,6 +54,8 @@
     <Copy SourceFiles="names.txt" DestinationFolder="$(DeployDir)\scripts\RivalCars" Condition="!Exists('$(DeployDir)\scripts\RivalCars\names.txt')" />
     <MergeIni Shipped="RivalCars.ini" Installed="$(DeployDir)\scripts\RivalCars.ini" />
     <Copy SourceFiles="RivalCars.ini" DestinationFolder="$(DeployDir)\scripts" Condition="!Exists('$(DeployDir)\scripts\RivalCars.ini')" />
+    <MergeIni Shipped="HeatRun.ini" Installed="$(DeployDir)\scripts\HeatRun.ini" />
+    <Copy SourceFiles="HeatRun.ini" DestinationFolder="$(DeployDir)\scripts" Condition="!Exists('$(DeployDir)\scripts\HeatRun.ini')" />
     <Message Importance="high" Text="Deployed to $(DeployDir)\scripts" />
   </Target>
 

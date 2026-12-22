@@ -158,7 +158,7 @@ namespace RivalCars
                     waiting = true;
                     log("laps: waiting, out of the car");
                 }
-                State = "waiting: Shift+F8 puts you back";
+                State = "waiting: Shift+F11 puts you back";
                 Guide.Draw(now, car);
                 return;
             }
