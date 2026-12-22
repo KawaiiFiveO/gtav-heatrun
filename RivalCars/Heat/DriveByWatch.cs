@@ -17,7 +17,9 @@ namespace RivalCars.Heat
 
         readonly Action<string> log;
         int pressedAt = -1, resetAt = -1;
-        bool looked, failed;
+        bool looked, failed, leftHeld;
+        /// <summary>The right trigger when LB was pressed, for a mod that has both as a combination.</summary>
+        string atPress = "LB not pressed";
 
         public DriveByWatch(Action<string> log)
         {
@@ -33,6 +35,12 @@ namespace RivalCars.Heat
 
         public void Update(int now, Ped player)
         {
+            bool left = Pressed((int)Control.ScriptLB);
+            if (left && !leftHeld)
+            {
+                atPress = "LB pressed with trigger " + Trigger();
+            }
+            leftHeld = left;
             bool pressed = player.IsInVehicle() && (Pressed(VehicleAim) || Pressed(VehicleAttack) || Pressed(VehicleAttack2));
             if (!pressed)
             {
@@ -50,10 +58,13 @@ namespace RivalCars.Heat
             if (!works || failed)
             {
                 string since = resetAt < 0 ? "no reset yet" : ((now - resetAt) / 1000).ToString(CultureInfo.InvariantCulture) + " s after a reset";
-                log("drive-by " + (works ? "works again" : "doesn't work") + ", " + since + ": " + State(player));
+                log("drive-by " + (works ? "works again" : "doesn't work") + ", " + since + ": " + atPress + ", now " + Trigger() + ", LB " + (left ? "held" : "not held") + ", gamepad " + (Game.LastInputMethod == InputMethod.GamePad) + "; " + State(player));
             }
             failed = !works;
         }
+
+        static string Trigger() => string.Format(CultureInfo.InvariantCulture, "at {0:0.00}, {1}",
+            Function.Call<float>(Hash.GET_DISABLED_CONTROL_NORMAL, 0, (int)Control.ScriptRT), Pressed((int)Control.ScriptRT) ? "held" : "not held");
 
         static bool Pressed(int control) => Function.Call<bool>(Hash.IS_CONTROL_PRESSED, 0, control) || Function.Call<bool>(Hash.IS_DISABLED_CONTROL_PRESSED, 0, control);
 

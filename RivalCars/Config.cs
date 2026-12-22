@@ -75,7 +75,7 @@ namespace RivalCars
                 Interval = Clamp(ini.GetValue("Rivals", "Interval", 60f), 10f, 3600f),
                 OncomingChance = Share(ini, "Rivals", "OncomingChance", 10f),
                 GroupChance = Share(ini, "Rivals", "GroupChance", 15f),
-                ChallengeChance = Share(ini, "Rivals", "ChallengeChance", 75f),
+                ChallengeChance = Share(ini, "Rivals", "ChallengeChance", 100f),
                 ChallengeMaxSpeed = Clamp(ini.GetValue("Rivals", "ChallengeMaxSpeed", 200f), 100f, 500f),
                 AheadSpeed = Clamp(ini.GetValue("Rivals", "AheadSpeed", 70f), 40f, 95f) / 100f,
                 DetectorChance = Share(ini, "Rivals", "DetectorChance", 50f),

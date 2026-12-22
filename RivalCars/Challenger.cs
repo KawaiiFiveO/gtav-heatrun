@@ -40,6 +40,9 @@ namespace RivalCars
 
         public bool Active => challenge.Stage != ChallengeStage.Over;
 
+        /// <summary>It was in place, and has driven off: a race.</summary>
+        public bool DroveOff => !Active && challenge.Result == Challenge.DrivesOff;
+
         /// <summary>For the screen; empty before and after.</summary>
         public string State => challenge.Stage == ChallengeStage.MovingIn || challenge.Stage == ChallengeStage.Holding
             ? string.Format(CultureInfo.InvariantCulture, "challenge {0}, {1}, {2:0} m ahead of you", challenge.Way, challenge.Stage, meeting.Lead) : "";

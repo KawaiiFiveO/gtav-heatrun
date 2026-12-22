@@ -77,7 +77,7 @@ namespace RivalCars
             chase = new ChaseTest(fleet, log.Event);
             laps = new LapRecorder(dir, log.Event);
             meter = new CarMeter(dir, log.Event);
-            heat = new HeatRunner(Path.Combine(BaseDirectory, "HeatRun.ini"), dir, fleet);
+            heat = new HeatRunner(Path.Combine(BaseDirectory, "HeatRun.ini"), dir, fleet, spawner);
             Tick += OnTick;
             KeyDown += OnKeyDown;
             Aborted += OnAborted;
@@ -225,7 +225,7 @@ namespace RivalCars
             {
                 RemoveEnded(player);
             }
-            if ((on && !Testing) || spawner.Busy)
+            if ((on && !Testing && !heat.Racing) || spawner.Busy)
             {
                 spawner.Update(now, dt, player, ReadSettings);
             }
@@ -296,7 +296,7 @@ namespace RivalCars
                 {
                     Remove(rival, rival.Wreck, false);
                 }
-                else if (rival.Car.Position.DistanceTo(player.Position) > fleet.Config.Range)
+                else if (rival.RaceRoads == null && rival.Car.Position.DistanceTo(player.Position) > fleet.Config.Range)
                 {
                     Remove(rival, "out of range", !PlayerView.Sees(rival.Car.Position));
                 }

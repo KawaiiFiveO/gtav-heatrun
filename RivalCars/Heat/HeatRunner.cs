@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 using GTA;
 using GTA.Math;
+using GTA.Native;
 using RadarDetector;
 
 namespace RivalCars.Heat
@@ -20,6 +22,11 @@ namespace RivalCars.Heat
         /// <summary>No new police after a reset for this long, ms.</summary>
         const int QuietMs = 8000;
         const int RoadMs = 500, HighwayFlag = 64;
+        /// <summary>From a gas station's middle to use it, m; and time after the player's hit that a wrecked rival counts, ms.</summary>
+        const float StationReach = 16f;
+        const int RivalHitMs = 6000;
+        /// <summary>A race is lost after this long out of the car, s.</summary>
+        const float MostOnFoot = 15f;
 
         readonly string iniPath;
         readonly HeatLog log;
@@ -29,7 +36,13 @@ namespace RivalCars.Heat
         readonly BustMeter bust = new BustMeter();
         readonly RoofTimer roof = new RoofTimer();
         readonly PlayerGuard guard = new PlayerGuard();
+        readonly BigMessage message = new BigMessage();
         readonly ResetScene scene;
+        readonly StationBlips stationBlips = new StationBlips();
+        readonly Fleet fleet;
+        readonly HeatRace race;
+        /// <summary>By rival, game time the player last hit them, ms.</summary>
+        readonly Dictionary<int, int> rivalHits = new Dictionary<int, int>();
         readonly DriveByWatch driveBy;
         HeatConfig config;
         HeatMeter heat;
@@ -37,15 +50,18 @@ namespace RivalCars.Heat
         RunCar car;
         int now, nextLog, nextRoad;
         bool onHighway;
+        float onFoot;
 
         /// <summary>dir is scripts/RivalCars/.</summary>
-        public HeatRunner(string iniPath, string dir, Fleet fleet)
+        public HeatRunner(string iniPath, string dir, Fleet fleet, Spawner spawner)
         {
             this.iniPath = iniPath;
+            this.fleet = fleet;
             log = new HeatLog(dir);
             police = new CopFleet(fleet, log.Event);
             stations = StationList.Load(Path.Combine(dir, "stations.csv"));
-            scene = new ResetScene(OnHidden);
+            scene = new ResetScene(message, OnHidden);
+            race = new HeatRace(fleet, spawner, log.Event);
             driveBy = new DriveByWatch(log.Event);
             config = HeatConfig.Load(iniPath);
         }
@@ -53,9 +69,17 @@ namespace RivalCars.Heat
         /// <summary>A run is on.</summary>
         public bool On => car != null;
 
+        /// <summary>No rivals of Rival Cars' own come meanwhile.</summary>
+        public bool Racing => race.Busy;
+
         /// <summary>True when the key is HeatRun's.</summary>
         public bool KeyDown(Keys key)
         {
+            if (On && config.Race != Keys.None && key == config.Race)
+            {
+                Guard("race key", CallRace);
+                return true;
+            }
             if (!config.On || config.Start == Keys.None || key != config.Start)
             {
                 return false;
@@ -165,8 +189,12 @@ namespace RivalCars.Heat
             Entity target = (Entity)player.CurrentVehicle ?? player;
             TakeClocks();
             UpdatePursuit(dt, player, target);
+            UpdateRivals(target);
+            UpdateRace(dt, player.CurrentVehicle);
+            UseStation(player);
             bool busted = bust.Update(dt, target.Speed * ToKmh, pursuit.State == Pursuit.Chase ? police.Nearest(target.Position) : float.MaxValue, config);
             Write(target);
+            stationBlips.Update(stations, now, config.StationCooldown);
             if (busted)
             {
                 Reset(player, true);
@@ -177,6 +205,14 @@ namespace RivalCars.Heat
             }
             else if (!GameApi.IsHudHidden())
             {
+                if (config.ShowCompass)
+                {
+                    HeatHud.DrawCompass(config, stations, now, target.Position, GameplayCamera.Rotation.Z, race.On ? race.Goal : (Vector3?)null);
+                }
+                if (race.On)
+                {
+                    HeatHud.DrawRace(config, race.Place, race.Field, race.Left);
+                }
                 HeatHud.DrawHealth(config, police.Active, target.Position);
                 HeatHud.Draw(config, now, heat, score, car.Health, player.IsInVehicle() ? 1f : guard.Life.Left, pursuit, police.Active.Count(), bust.Level);
                 if (config.Overlay)
@@ -219,6 +255,13 @@ namespace RivalCars.Heat
             guard.Start(player);
             PoliceOff.Start();
             HeatLink.Active = true;
+            message.Load();
+            stations.Reset();
+            rivalHits.Clear();
+            if (config.StationBlips)
+            {
+                stationBlips.Show(stations);
+            }
             log.Event("run started in " + vehicle.DisplayName);
             Notify("Run started");
         }
@@ -226,6 +269,15 @@ namespace RivalCars.Heat
         void End()
         {
             score.Bank();
+            bool best = SaveBest();
+            log.Event(I($"run ended: Heat {heat.Level}, banked {score.Banked}, best {score.Best}"));
+            Notify(I($"Run ended, {score.Banked:N0} banked{(best ? ", new best" : "")}"));
+            Close();
+        }
+
+        /// <summary>True when this run's bank is the most so far.</summary>
+        bool SaveBest()
+        {
             bool best = score.Banked > config.Best;
             if (best)
             {
@@ -239,9 +291,107 @@ namespace RivalCars.Heat
                     Notify("Best score not saved to the INI");
                 }
             }
-            log.Event(I($"run ended: Heat {heat.Level}, banked {score.Banked}, best {score.Best}"));
-            Notify(I($"Run ended, {score.Banked:N0} banked{(best ? ", new best" : "")}"));
-            Close();
+            return best;
+        }
+
+        // Races and gas stations
+
+        void CallRace()
+        {
+            if (scene.On || race.Busy)
+            {
+                return;
+            }
+            if (!race.Call(now, Game.Player.Character))
+            {
+                Notify("Races start on the freeway");
+                return;
+            }
+            log.Event("race called");
+            Notify("Rivals are on their way");
+        }
+
+        void UpdateRace(float dt, Vehicle ride)
+        {
+            onFoot = ride == null ? onFoot + dt : 0f;
+            if (ride == null)
+            {
+                if (race.On && onFoot > MostOnFoot)
+                {
+                    log.Event("race over: on foot");
+                    race.End();
+                    Notify("Race lost");
+                }
+                return;
+            }
+            if (race.Look(now, ride, config, pursuit.State != Pursuit.Patrol))
+            {
+                Notify(race.Hot ? "Hot race!" : "Race!");
+            }
+            if (!race.On)
+            {
+                return;
+            }
+            RaceEnd end = race.Update(now, dt, ride, config);
+            if (end == RaceEnd.None)
+            {
+                return;
+            }
+            int place = race.Place;
+            bool hot = race.Hot;
+            log.Event(I($"race over: {end}, place {place} of {race.Field}"));
+            race.End();
+            if (end != RaceEnd.Finished)
+            {
+                Notify("Race lost");
+            }
+            else if (place <= config.Races.Length)
+            {
+                Gain(Race.Ordinal(place) + " place", score.Race(place, hot, heat.Level), heat.Race(place));
+            }
+            else
+            {
+                Notify(Race.Ordinal(place) + " place");
+            }
+        }
+
+        /// <summary>Points for rivals wrecked soon after the player hit them.</summary>
+        void UpdateRivals(Entity target)
+        {
+            foreach (Rival rival in fleet.Rivals)
+            {
+                if (rival.Car.Exists() && Function.Call<bool>(Hash.HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY, rival.Car.Handle, target.Handle, true))
+                {
+                    rivalHits[rival.Id] = now;
+                    Function.Call(Hash.CLEAR_ENTITY_LAST_DAMAGE_ENTITY, rival.Car.Handle);
+                }
+                if (rival.Wreck != null && rivalHits.TryGetValue(rival.Id, out int hit) && now - hit < RivalHitMs)
+                {
+                    rivalHits.Remove(rival.Id);
+                    Gain("Rival wrecked", score.RivalWreck(heat.Level), false);
+                }
+            }
+        }
+
+        /// <summary>Repairs the run car and banks points at a gas station, driven through slowly with no police looking.</summary>
+        void UseStation(Ped player)
+        {
+            bool safe = pursuit.State == Pursuit.Patrol || (pursuit.State == Pursuit.Cooldown && !police.PlayerSeen);
+            if (!safe || !car.IsUsable || !player.IsInVehicle(car.Car) || car.Car.Speed * ToKmh > config.StationSpeed)
+            {
+                return;
+            }
+            int station = stations.At(car.Car.Position, StationReach);
+            if (station < 0 || !stations.IsReady(station, now, config.StationCooldown) || (score.AtRisk == 0 && car.Health > 0.995f))
+            {
+                return;
+            }
+            stations.Use(station, now);
+            car.Repair();
+            int banked = score.Bank();
+            SaveBest();
+            log.Event(I($"gas station {station + 1}: {banked} banked, {score.Banked} in all"));
+            Notify(banked > 0 ? I($"Repaired, {banked:N0} banked") : "Repaired");
         }
 
         void Close()
@@ -252,6 +402,9 @@ namespace RivalCars.Heat
             Cleanup.Run(e => log.Error("cleanup", e),
                 PoliceOff.End,
                 () => HeatLink.Active = false,
+                race.End,
+                stationBlips.Remove,
+                message.Release,
                 () => scene.Abort(own),
                 guard.End,
                 police.ReleaseAll,
@@ -338,6 +491,7 @@ namespace RivalCars.Heat
         void Reset(Ped player, bool busted)
         {
             int lost = score.Lose();
+            race.End();
             Vector3 at = player.Position;
             Vector3 place = stations.Nearest(at) ?? (GameApi.TrafficHeading(at, out _, out Vector3 node) ? node : at);
             log.Event(I($"{(busted ? "busted" : "wasted")}: {lost} lost, car {car.Health:0.00}, life {guard.Life.Left:0.00}, dead {player.IsDead}, on fire {car.OnFire}, at {at.X:0}, {at.Y:0}, to {place.X:0}, {place.Y:0}"));

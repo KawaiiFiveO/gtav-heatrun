@@ -121,6 +121,15 @@ namespace RivalCars.Heat
             return true;
         }
 
+        /// <summary>As new, where it is.</summary>
+        public void Repair()
+        {
+            Function.Call(Hash.STOP_ENTITY_FIRE, Car.Handle);
+            Function.Call(Hash.SET_VEHICLE_FIXED, Car.Handle);
+            Function.Call(Hash.SET_VEHICLE_DEFORMATION_FIXED, Car.Handle);
+            Function.Call(Hash.SET_VEHICLE_ENGINE_ON, Car.Handle, true, true, false);
+        }
+
         /// <summary>Puts the car back on its wheels where it is, with its damage.</summary>
         public void Flip()
         {

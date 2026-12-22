@@ -20,6 +20,7 @@ namespace RivalCars
     /// <summary>A rival matches the player's speed, in front or behind, then drives off, whatever the player does. No game calls.</summary>
     sealed class Challenge
     {
+        public const string DrivesOff = "drives off";
         const float Kmh = 1f / 3.6f;
         /// <summary>Farthest behind the player for a start, m, and least speed over theirs, m/s.</summary>
         const float Farthest = 150f, Faster = 20f * Kmh;
@@ -84,7 +85,7 @@ namespace RivalCars
                     Match(m);
                     if (time > hold)
                     {
-                        End("drives off");
+                        End(DrivesOff);
                     }
                     return;
             }

@@ -1,0 +1,201 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using GTA.Math;
+using RivalCars.Heat;
+using Xunit;
+
+namespace RivalCars.Tests
+{
+    public class RaceRouteTests
+    {
+        static readonly RoadMap Map = RoadMap.Load(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "roadmap.csv"), new HumanRoads());
+
+        /// <summary>Starts all over the freeways, with a route from each.</summary>
+        static IEnumerable<(MapRoad Road, RaceRoute Route)> Routes()
+        {
+            var random = new Random(5);
+            foreach (MapRoad road in Map.Roads.Where(r => r.Highway && !r.Street && !r.LaneChange && r.Length > 250f))
+            {
+                yield return (road, RaceRoute.Make(Map, road.Nodes[1].Position, road.Nodes[1].Direction, 3000f, random));
+            }
+        }
+
+        [Fact]
+        public void FindsAGoalFromEveryFreeway()
+        {
+            foreach ((MapRoad road, RaceRoute route) in Routes())
+            {
+                Assert.True(route != null, "no route from road " + road.Index);
+                Assert.InRange(route.Length, 2999f, 5500f);
+                Assert.Equal(route.Roads.Count, route.Roads.Distinct().Count());
+                for (int i = 1; i < route.Roads.Count; i++)
+                {
+                    Assert.Contains(route.Roads[i].Index, route.Roads[i - 1].Next);
+                    Assert.False(route.Roads[i].Street);
+                }
+            }
+        }
+
+        [Fact]
+        public void DistanceLeftFallsToZeroAtTheGoal()
+        {
+            RaceRoute route = Routes().First().Route;
+            float before = float.MaxValue;
+            foreach (MapRoad road in route.Roads)
+            {
+                for (int i = 1; i < road.Nodes.Length - 1; i += 3)
+                {
+                    float? left = route.Left(road.Nodes[i].Position, road.Nodes[i + 1].Position - road.Nodes[i].Position);
+                    Assert.True(left.HasValue && left < before + 30f, $"road {road.Index}, node {i}: {left} after {before}");
+                    before = left.Value;
+                }
+            }
+            Assert.True(before < 100f);
+            Assert.True(route.Away(route.Goal) < 1f);
+            Assert.InRange(route.Away(route.Goal + new Vector3(0f, 0f, 500f)), 0f, 1f);
+            Assert.Null(route.Left(new Vector3(9000f, 9000f, 0f), new Vector3(1f, 0f, 0f)));
+        }
+
+        [Fact]
+        public void NoneOffTheMap() => Assert.Null(RaceRoute.Make(Map, new Vector3(9000f, 9000f, 0f), new Vector3(1f, 0f, 0f), 3000f, new Random(1)));
+
+        [Fact]
+        public void RivalsKeepToTheRoute()
+        {
+            int seed = 0;
+            foreach ((MapRoad road, RaceRoute route) in Routes().Where((r, i) => i % 6 == 0))
+            {
+                var plan = new RoutePlan(Map, ++seed);
+                Assert.True(plan.Update(road.Nodes[1].Position, road.Nodes[1].Direction));
+                Assert.True(plan.KeepTo(route.Roads));
+                int[] wanted = route.Roads.Select(r => r.Index).ToArray(), all = plan.Roads.ToArray();
+                int from = Array.IndexOf(all, wanted[0]);
+                Assert.Equal(wanted, all.Skip(from).Take(wanted.Length));
+                // A second time changes nothing.
+                Assert.True(plan.KeepTo(route.Roads));
+                Assert.Equal(all, plan.Roads);
+            }
+        }
+    }
+
+    public class RaceTests
+    {
+        static readonly HeatConfig Config = HeatSettings.From("");
+
+        static Racer At(float left, bool isOut = false) => new Racer { Left = left, ToGoal = Math.Abs(left), Out = isOut };
+
+        [Fact]
+        public void PlaceCountsRivalsAheadAndNotThoseOut()
+        {
+            var race = new Race(Config, 3, false);
+            Assert.Equal(RaceEnd.None, race.Update(1f, At(1000f), 0f, new[] { At(900f), At(1100f), At(500f, true) }));
+            Assert.Equal(2, race.Place);
+            Assert.Equal(4, race.Field);
+        }
+
+        [Fact]
+        public void RivalsAtTheGoalKeepTheirPlace()
+        {
+            var race = new Race(Config, 2, true);
+            race.Update(1f, At(300f), 0f, new[] { At(10f), At(400f) });
+            // The first has driven on, and is out by distance later.
+            race.Update(1f, At(200f), 0f, new[] { At(-900f, true), At(350f) });
+            Assert.Equal(2, race.Place);
+            Assert.Equal(RaceEnd.Finished, race.Update(1f, At(5f), 0f, new[] { At(-900f, true), At(100f) }));
+            Assert.Equal(2, race.Place);
+            Assert.True(race.Hot);
+        }
+
+        [Fact]
+        public void PassingTheGoalWideCounts() => Assert.Equal(RaceEnd.Finished, new Race(Config, 0, false).Update(1f, new Racer { Left = -3f, ToGoal = 40f }, 0f, Array.Empty<Racer>()));
+
+        [Fact]
+        public void LeavingOrTakingTooLongLoses()
+        {
+            var none = Array.Empty<Racer>();
+            Assert.Equal(RaceEnd.None, new Race(Config, 0, false).Update(1f, At(2500f), 900f, none));
+            Assert.Equal(RaceEnd.Left, new Race(Config, 0, false).Update(1f, At(2500f), 1100f, none));
+            Assert.Equal(RaceEnd.None, new Race(Config, 0, false).Update(1f, At(800f), 1100f, none));
+            Assert.Equal(RaceEnd.Late, new Race(Config, 0, false).Update(241f, At(2500f), 0f, none));
+        }
+
+        [Theory]
+        [InlineData(1, "1st")]
+        [InlineData(2, "2nd")]
+        [InlineData(3, "3rd")]
+        [InlineData(4, "4th")]
+        [InlineData(11, "11th")]
+        [InlineData(22, "22nd")]
+        public void NamesPlaces(int place, string name) => Assert.Equal(name, Race.Ordinal(place));
+
+        [Fact]
+        public void RivalsFarAheadEaseOff()
+        {
+            Assert.Equal(float.MaxValue, Race.CapFor(100f, 70f));
+            Assert.True(Race.CapFor(250f, 70f) > 70f);
+            Assert.True(Race.CapFor(500f, 70f) < 70f);
+            Assert.Equal(25f, Race.CapFor(500f, 0f));
+        }
+    }
+
+    public class CompassTests
+    {
+        [Theory]
+        [InlineData(0f, 0f, 100f, 0f)]
+        [InlineData(0f, 100f, 0f, 90f)]
+        [InlineData(0f, -100f, 0f, -90f)]
+        [InlineData(90f, -100f, 0f, 0f)]
+        [InlineData(350f, 100f, 100f, 35f)]
+        public void BearingIsFromTheViewToTheRight(float heading, float x, float y, float bearing) =>
+            Assert.Equal(bearing, Compass.Bearing(Vector3.Zero, heading, new Vector3(x, y, 0f)), 2);
+
+        [Fact]
+        public void PlacesBehindStayAtTheirEnd()
+        {
+            Assert.Equal(0.5f, Compass.Across(45f));
+            Assert.Equal(1f, Compass.Across(170f));
+            Assert.Equal(-1f, Compass.Across(-120f));
+        }
+
+        [Fact]
+        public void ShowsShortDistances() => Assert.Equal(new[] { "40 m", "990 m", "1.0 km", "12.3 km" }, new[] { 43f, 992f, 999f, 12340f }.Select(Compass.Distance));
+    }
+
+    public class StationStopTests
+    {
+        static StationList Load() => StationList.Load(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "stations.csv"));
+
+        [Fact]
+        public void FindsTheStationThePlayerIsAt()
+        {
+            StationList stations = Load();
+            Assert.Equal(4, stations.At(stations.Middle(4) + new Vector3(8f, -6f, 0.5f), 16f));
+            Assert.Equal(-1, stations.At(stations.Middle(4) + new Vector3(40f, 0f, 0f), 16f));
+            Assert.Equal(-1, stations.At(stations.Middle(4) + new Vector3(0f, 0f, 20f), 16f));
+        }
+
+        [Fact]
+        public void ListsTheNearestFirst()
+        {
+            StationList stations = Load();
+            List<int> near = stations.Nearby(stations.Middle(9), 3);
+            Assert.Equal(3, near.Count);
+            Assert.Equal(9, near[0]);
+        }
+
+        [Fact]
+        public void WorksAgainAfterItsCooldown()
+        {
+            StationList stations = Load();
+            Assert.True(stations.IsReady(2, 1000, 180f));
+            stations.Use(2, 1000);
+            Assert.False(stations.IsReady(2, 180999, 180f));
+            Assert.True(stations.IsReady(3, 2000, 180f) && stations.IsReady(2, 181000, 180f));
+            stations.Use(2, 181000);
+            stations.Reset();
+            Assert.True(stations.IsReady(2, 181001, 180f));
+        }
+    }
+}

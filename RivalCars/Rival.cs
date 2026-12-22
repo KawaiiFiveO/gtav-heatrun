@@ -95,6 +95,8 @@ namespace RivalCars
         public bool Police;
         /// <summary>Police, with no road to follow here.</summary>
         public bool NoRoad { get; private set; }
+        /// <summary>Roads of a race, kept to; null for none.</summary>
+        public IReadOnlyList<MapRoad> RaceRoads;
         /// <summary>A vehicle driven into, not around; null for none.</summary>
         public Vehicle RamTarget;
         /// <summary>Null when it doesn't challenge the player.</summary>
@@ -322,7 +324,10 @@ namespace RivalCars
             onMap = now >= mapOffUntil && Planned.Update(position, Car.ForwardVector);
             if (onMap)
             {
-                FollowPlayer(position);
+                if (RaceRoads == null || !Planned.KeepTo(RaceRoads))
+                {
+                    FollowPlayer(position);
+                }
             }
             if (onMap && NodesLoaded)
             {

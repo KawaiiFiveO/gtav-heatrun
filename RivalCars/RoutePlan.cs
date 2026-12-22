@@ -233,6 +233,47 @@ namespace RivalCars
             return null;
         }
 
+        /// <summary>Follows roads that lead to each other, such as a race's, from the first of them on the route; false with none on it.</summary>
+        public bool KeepTo(IReadOnlyList<MapRoad> roads)
+        {
+            int first = legs.FindIndex(l => l.End >= gone + Notice);
+            for (int i = first; i >= 0 && i < legs.Count; i++)
+            {
+                int at = IndexOf(roads, legs[i].Road);
+                if (at < 0)
+                {
+                    continue;
+                }
+                for (int k = 1; at + k < roads.Count; k++)
+                {
+                    if (i + k >= legs.Count || legs[i + k].Road != roads[at + k])
+                    {
+                        var rest = new List<MapRoad>();
+                        for (int r = at + k; r < roads.Count; r++)
+                        {
+                            rest.Add(roads[r]);
+                        }
+                        Take(new Detour(legs[i + k - 1].End, rest));
+                        break;
+                    }
+                }
+                return true;
+            }
+            return false;
+        }
+
+        static int IndexOf(IReadOnlyList<MapRoad> roads, MapRoad road)
+        {
+            for (int i = 0; i < roads.Count; i++)
+            {
+                if (roads[i] == road)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
         public void Take(Detour way)
         {
             foreach (int street in new List<int>(offered.Keys))

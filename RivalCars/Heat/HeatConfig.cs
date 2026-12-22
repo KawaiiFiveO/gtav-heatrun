@@ -11,6 +11,8 @@ namespace RivalCars.Heat
         /// <summary>HeatRun's keys work.</summary>
         public bool On;
         public Keys Start;
+        /// <summary>Calls rivals for a race.</summary>
+        public Keys Race;
         /// <summary>The run car is put back on its wheels after this long on its roof or side, s; 0 for never.</summary>
         public float FlipAfter;
 
@@ -78,6 +80,19 @@ namespace RivalCars.Heat
         /// <summary>With that, dents deeper than this are smoothed out, m.</summary>
         public float MostDent;
 
+        /// <summary>Length of a race, distance that counts as at the goal, and distance from the route that ends it, m; and longest time, s.</summary>
+        public float RaceDistance, GoalRadius, RaceLeave, RaceTimeout;
+        /// <summary>The map's waypoint is on the goal.</summary>
+        public bool Waypoint;
+
+        /// <summary>Highest speed at a gas station to use it, km/h, and time until it can be used again, s.</summary>
+        public float StationSpeed, StationCooldown;
+        public bool StationBlips;
+
+        /// <summary>Gas stations and the goal on a compass at the top; its middle, 0 to 1 across and down the screen.</summary>
+        public bool ShowCompass;
+        public float CompassX, CompassY;
+
         /// <summary>Top left corner of the HUD, 0 to 1 across and down the screen.</summary>
         public float HudX, HudY, HudSize;
 
@@ -91,6 +106,7 @@ namespace RivalCars.Heat
             {
                 On = ini.GetValue("HeatRun", "On", true),
                 Start = KeyName.TryParse(ini.GetValue("HeatRun", "Start", "F8"), out Keys start) ? start : Keys.None,
+                Race = KeyName.TryParse(ini.GetValue("HeatRun", "Race", "Shift+F8"), out Keys race) ? race : Keys.None,
                 FlipAfter = Clamp(ini.GetValue("HeatRun", "FlipAfter", 1.5f), 0f, 60f),
                 HeatRaces = new[] { Percent(ini, "Heat", "HeatRace1", 60f), Percent(ini, "Heat", "HeatRace2", 40f), Percent(ini, "Heat", "HeatRace3", 25f) },
                 HeatTakedown = Percent(ini, "Heat", "HeatTakedown", 25f),
@@ -141,6 +157,17 @@ namespace RivalCars.Heat
                 Log = ini.GetValue("Debug", "Log", false),
                 Overlay = ini.GetValue("Debug", "Overlay", false),
                 TrapSpeed = Clamp(ini.GetValue("Police", "TrapSpeed", 200f), 50f, 500f),
+                RaceDistance = Clamp(ini.GetValue("Race", "RaceDistance", 3f), 0.5f, 20f) * 1000f,
+                GoalRadius = Clamp(ini.GetValue("Race", "GoalRadius", 25f), 10f, 200f),
+                RaceLeave = Clamp(ini.GetValue("Race", "RaceLeave", 1000f), 100f, 10000f),
+                RaceTimeout = Clamp(ini.GetValue("Race", "RaceTimeout", 240f), 30f, 3600f),
+                Waypoint = ini.GetValue("Race", "Waypoint", true),
+                StationSpeed = Clamp(ini.GetValue("Stations", "StationSpeed", 60f), 5f, 300f),
+                StationCooldown = Clamp(ini.GetValue("Stations", "StationCooldown", 180f), 0f, 3600f),
+                StationBlips = ini.GetValue("Stations", "StationBlips", true),
+                ShowCompass = ini.GetValue("Hud", "Compass", true),
+                CompassX = Percent(ini, "Hud", "CompassX", 50f) / 100f,
+                CompassY = Percent(ini, "Hud", "CompassY", 3f) / 100f,
                 HudX = Percent(ini, "Hud", "X", 2f) / 100f,
                 HudY = Percent(ini, "Hud", "Y", 30f) / 100f,
                 HudSize = Clamp(ini.GetValue("Hud", "Size", 0.5f), 0.2f, 2f),

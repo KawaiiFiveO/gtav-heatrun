@@ -35,7 +35,7 @@ namespace RivalCars
         SpawnKind kind;
         /// <summary>Places for the cars once they've loaded, taken one a frame; null before.</summary>
         List<RoadNode> spots;
-        bool forced, onHighway;
+        bool forced, called, onHighway;
         int loaded, nextLoad;
         int loadStart, nextRoad, spawned, tried, watchUntil;
         /// <summary>Longest frames while loading, and from the first car on, ms; and the game's time to create cars.</summary>
@@ -48,6 +48,9 @@ namespace RivalCars
             this.log = log;
             plan = new SpawnPlan(fleet.Random);
         }
+
+        /// <summary>Rivals of the last call.</summary>
+        public List<Rival> Called { get; } = new List<Rival>();
 
         /// <summary>Cars are loading.</summary>
         public bool Busy => cars.Count > 0;
@@ -87,6 +90,14 @@ namespace RivalCars
             Choose(now, player, 1);
         }
 
+        /// <summary>Spawns rivals behind the player now, out of sight, that don't challenge.</summary>
+        public void Call(int now, Ped player, int count)
+        {
+            Called.Clear();
+            called = true;
+            Choose(now, player, count);
+        }
+
         static bool Driving(Ped player)
         {
             Vehicle car = player.CurrentVehicle;
@@ -112,7 +123,7 @@ namespace RivalCars
                 return;
             }
             float speed = ((Entity)player.CurrentVehicle ?? player).Speed * ToKmh;
-            kind = plan.Kind(forced ? 0f : fleet.Config.OncomingChance, speed, cars.Min(Cruise));
+            kind = called ? SpawnKind.Overtaking : plan.Kind(forced ? 0f : fleet.Config.OncomingChance, speed, cars.Min(Cruise));
             loadStart = nextLoad = now;
             loaded = 0;
             slowestLoading = slowestAfter = 0f;
@@ -194,7 +205,7 @@ namespace RivalCars
                 plan.Failed();
             }
             Cancel();
-            forced = false;
+            forced = called = false;
         }
 
         /// <summary>A place for each car, as far as there are any: along the road from the player, Gap m apart, out of sight.</summary>
@@ -295,8 +306,12 @@ namespace RivalCars
             rival.Brake = detector ? new RadarBrake(fleet.Random, choice.Style.Radar) : null;
             fleet.Radar.Add(car.Handle, detector);
             rival.Start(StartSpeed(choice, at, out rival.HeadStart));
+            if (called)
+            {
+                Called.Add(rival);
+            }
             // One challenger in a group.
-            if (kind == SpawnKind.Overtaking && choice.Car == cars[0].Car && choice.Name == cars[0].Name && fleet.Random.NextDouble() < fleet.Config.ChallengeChance)
+            else if (kind == SpawnKind.Overtaking && choice.Car == cars[0].Car && choice.Name == cars[0].Name && fleet.Random.NextDouble() < fleet.Config.ChallengeChance)
             {
                 rival.Challenger = new Challenger(rival, fleet.Random, fleet.Config.ChallengeMaxSpeed / ToKmh, log);
             }

@@ -21,18 +21,20 @@ namespace RivalCars.Heat
         const string Sounds = "WastedSounds", Flash = "ScreenFlash", Bed = "Bed", TitleHit = "TextHit";
         const float SlowMotion = 0.3f, TitleY = 0.4f, TitleSize = 2.2f;
         const int TitleAfterMs = 700, TitleMs = 3700, FadeMs = 600, ReviveMs = 1500, LeastLoadMs = 1000, MostLoadMs = 12000;
-        static readonly Color Red = Color.FromArgb(200, 40, 40), Amber = Color.FromArgb(255, 176, 32);
+        static readonly Color Red = Color.FromArgb(200, 40, 40), Blue = Color.FromArgb(93, 182, 229);
 
         readonly Stopwatch time = new Stopwatch();
         readonly Action hidden;
+        readonly BigMessage message;
         Stage stage;
-        bool busted, restored, titled;
+        bool busted, restored, titled, banded;
         Vector3 place;
         float heading;
 
-        /// <summary>hidden is called once the screen is faded out.</summary>
-        public ResetScene(Action hidden)
+        /// <summary>hidden is called once the screen is faded out; message is loaded by the run.</summary>
+        public ResetScene(BigMessage message, Action hidden)
         {
+            this.message = message;
             this.hidden = hidden;
         }
 
@@ -72,8 +74,20 @@ namespace RivalCars.Heat
                     {
                         titled = true;
                         Play(TitleHit);
+                        banded = message.Ready;
+                        if (banded)
+                        {
+                            message.Show(busted ? "BUSTED" : "WASTED", busted ? BigMessage.Blue : BigMessage.Red);
+                        }
                     }
-                    PlayerView.DrawText(busted ? "BUSTED" : "WASTED", 0.5f, TitleY, TitleSize, busted ? Amber : Red, true, PlayerView.Pricedown);
+                    if (banded)
+                    {
+                        message.Draw();
+                    }
+                    else
+                    {
+                        PlayerView.DrawText(busted ? "BUSTED" : "WASTED", 0.5f, TitleY, TitleSize, busted ? Blue : Red, true, PlayerView.Pricedown);
+                    }
                     if (ms >= TitleMs)
                     {
                         Function.Call(Hash.DO_SCREEN_FADE_OUT, FadeMs);
@@ -81,6 +95,10 @@ namespace RivalCars.Heat
                     }
                     break;
                 case Stage.FadeOut:
+                    if (banded)
+                    {
+                        message.Draw();
+                    }
                     if (!Function.Call<bool>(Hash.IS_SCREEN_FADED_OUT) && ms < FadeMs * 3)
                     {
                         break;

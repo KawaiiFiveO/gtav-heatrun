@@ -28,6 +28,10 @@ namespace RivalCars.Tests
             {
                 Assert.True(c.On);
                 Assert.Equal(Keys.F8, c.Start);
+                Assert.Equal(Keys.Shift | Keys.F8, c.Race);
+                Assert.Equal(new[] { 3000f, 25f, 1000f, 240f }, new[] { c.RaceDistance, c.GoalRadius, c.RaceLeave, c.RaceTimeout });
+                Assert.Equal(new[] { 60f, 180f, 0.5f, 0.03f }, new[] { c.StationSpeed, c.StationCooldown, c.CompassX, c.CompassY });
+                Assert.True(c.Waypoint && c.StationBlips && c.ShowCompass);
                 Assert.Equal(new[] { 1.5f, 0.05f }, new[] { c.FlipAfter, c.MostDent });
                 Assert.Equal(new[] { 60f, 40f, 25f }, c.HeatRaces);
                 Assert.Equal(new[] { 25f, 15f, 2f, 40f, 5f, 0.5f }, new[] { c.HeatTakedown, c.HeatTrap, c.HeatTrapPer10, c.HeatEscape, c.HeatEscapeTakedown, c.HeatChase });

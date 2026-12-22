@@ -1,0 +1,54 @@
+using GTA.Native;
+
+namespace RivalCars.Heat
+{
+    /// <summary>The game's own title with a slanted band behind it, as after a death or an arrest.</summary>
+    sealed class BigMessage
+    {
+        /// <summary>The game's HUD colors.</summary>
+        public const int Red = 6, Blue = 9;
+        const string Movie = "MP_BIG_MESSAGE_FREEMODE", Method = "SHOW_SHARD_WASTED_MP_MESSAGE";
+        int handle;
+
+        public bool Ready => handle != 0 && Function.Call<bool>(Hash.HAS_SCALEFORM_MOVIE_LOADED, handle);
+
+        /// <summary>Loads within some frames.</summary>
+        public void Load()
+        {
+            if (handle == 0)
+            {
+                handle = Function.Call<int>(Hash.REQUEST_SCALEFORM_MOVIE, Movie);
+            }
+        }
+
+        /// <summary>color is a HUD color, and tints the title.</summary>
+        public void Show(string title, int color)
+        {
+            Function.Call<bool>(Hash.BEGIN_SCALEFORM_MOVIE_METHOD, handle, Method);
+            AddText((color == Red ? "~r~" : "~b~") + title);
+            AddText("");
+            Function.Call(Hash.SCALEFORM_MOVIE_METHOD_ADD_PARAM_INT, color);
+            Function.Call(Hash.END_SCALEFORM_MOVIE_METHOD);
+        }
+
+        /// <summary>Call each frame.</summary>
+        public void Draw() => Function.Call(Hash.DRAW_SCALEFORM_MOVIE_FULLSCREEN, handle, 255, 255, 255, 255, 0);
+
+        public void Release()
+        {
+            if (handle != 0)
+            {
+                var movie = new OutputArgument(handle);
+                Function.Call(Hash.SET_SCALEFORM_MOVIE_AS_NO_LONGER_NEEDED, movie);
+                handle = 0;
+            }
+        }
+
+        static void AddText(string text)
+        {
+            Function.Call(Hash.BEGIN_TEXT_COMMAND_SCALEFORM_STRING, "STRING");
+            Function.Call(Hash.ADD_TEXT_COMPONENT_SUBSTRING_PLAYER_NAME, text);
+            Function.Call(Hash.END_TEXT_COMMAND_SCALEFORM_STRING);
+        }
+    }
+}

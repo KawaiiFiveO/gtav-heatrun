@@ -87,7 +87,7 @@ namespace RivalCars.Tests
                     Assert.Equal(60f, c.Interval);
                     Assert.Equal(0.1f, c.OncomingChance, 4);
                     Assert.Equal(0.15f, c.GroupChance, 4);
-                    Assert.Equal(0.75f, c.ChallengeChance);
+                    Assert.Equal(1f, c.ChallengeChance);
                     Assert.Equal(0.5f, c.DetectorChance);
                     Assert.Equal(130f, c.SlowSpeed);
                     Assert.Equal(200f, c.ChallengeMaxSpeed);

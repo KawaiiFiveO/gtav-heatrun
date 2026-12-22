@@ -50,6 +50,53 @@ namespace RivalCars.Heat
             }
         }
 
+        static readonly Color Pump = Color.FromArgb(255, 212, 0), Flag = Color.FromArgb(90, 170, 255);
+
+        /// <summary>A strip at the top with directions, the nearest gas stations, and a race's goal, from the camera's view.</summary>
+        public static void DrawCompass(HeatConfig config, StationList stations, int now, Vector3 player, float heading, Vector3? goal)
+        {
+            const float Half = 0.11f, Height = 0.004f, Letters = 0.28f, Texts = 0.3f, LeastGap = 0.028f;
+            const int Shown = 3;
+            float x = config.CompassX, y = config.CompassY;
+            Rect(x - Half, y, Half * 2f, Height, Color.FromArgb(130, 0, 0, 0));
+            Rect(x - 0.0005f, y - 0.004f, 0.001f, Height + 0.008f, Plain);
+            foreach ((string name, float way) in new[] { ("N", 0f), ("W", 90f), ("S", 180f), ("E", 270f) })
+            {
+                float bearing = (float)Math.IEEERemainder(heading - way, 360.0);
+                if (Math.Abs(bearing) < Compass.HalfField)
+                {
+                    PlayerView.DrawText(name, x + Compass.Across(bearing) * Half, y - 0.028f, Letters, Quiet, true);
+                }
+            }
+            var texts = new List<float>();
+            void Mark(Vector3 place, Color color, float width)
+            {
+                float across = x + Compass.Across(Compass.Bearing(player, heading, place)) * Half;
+                Rect(across - width / 2f, y - 0.005f, width, Height + 0.01f, color);
+                // The nearest of marks close to each other has the text.
+                if (!texts.Exists(t => Math.Abs(t - across) < LeastGap))
+                {
+                    texts.Add(across);
+                    PlayerView.DrawText(Compass.Distance(Vector3.Distance2D(player, place)), across, y + 0.01f, Texts, color, true);
+                }
+            }
+            if (goal.HasValue)
+            {
+                Mark(goal.Value, Flag, 0.006f);
+            }
+            foreach (int station in stations.Nearby(player, Shown))
+            {
+                bool ready = stations.IsReady(station, now, config.StationCooldown);
+                Mark(stations.Middle(station), ready ? Pump : Color.FromArgb(110, Pump), 0.004f);
+            }
+        }
+
+        /// <summary>Place and distance to the goal, under the compass.</summary>
+        public static void DrawRace(HeatConfig config, int place, int field, float left)
+        {
+            PlayerView.DrawText(I($"{Race.Ordinal(place)} of {field}   {Compass.Distance(left)}"), config.CompassX, config.CompassY + 0.04f, 0.6f, place == 1 ? Good : Plain, true);
+        }
+
         /// <summary>A bar over each police car in view and close; empty when it's disabled.</summary>
         public static void DrawHealth(HeatConfig config, IEnumerable<Cop> police, Vector3 player)
         {
