@@ -1,12 +1,13 @@
 """Builds the road map that rivals plan routes on from the game's road nodes: freeways, and the ramps that join them.
 
 usage: build_road_map.py <ynd folder> <recorded roads> <road map file> [--shortcuts <recordings> <edges> <shortcuts file>]
-                         [--pictures <folder>]
+                         [--pictures <folder>] [--stations <stations file>]
 
 The .ynd files are from update.rpf/x64/levels/gta5/paths.rpf, exported with OpenIV. Recorded roads are RivalCars/roads.csv;
 ramps along them are kept. Every road in the map leads to another, and every road can be reached from every other.
 Recordings with shortcuts are drives that leave the map's roads for city streets and come back; their streets are added,
 and the lines driven are written to the shortcuts file. Edges are the road edges recorded with them. Pictures need Pillow.
+Stations are drawn on the pictures; their file is from tools/gas-stations/find_stations.py.
 
 Road map file, a block per road, each in one direction of travel:
     road,<number>,<nodes>,<highway, 0 or 1>,<lane change, 0 or 1>,<shortcut, 0 or 1>,<street name hashes>
@@ -433,6 +434,7 @@ def main():
     parser.add_argument("out")
     parser.add_argument("--shortcuts", nargs=3, metavar=("RECORDINGS", "EDGES", "FILE"))
     parser.add_argument("--pictures")
+    parser.add_argument("--stations")
     args = parser.parse_args()
     roads = Roads(*read_nodes(args.ynd))
     moves, streets = choose(roads, read_recorded(args.recorded)), set()
@@ -451,7 +453,8 @@ def main():
           f"{km(links & highways):.1f} of {km(highways):.1f} km of highway, lane changes aside")
     if args.pictures:
         import draw_road_map
-        draw_road_map.draw(roads, links, streets, found, following, Path(args.pictures))
+        stations = [tuple(map(float, line.split(",")[:2])) for line in Path(args.stations).read_text(encoding="utf-8").splitlines()] if args.stations else []
+        draw_road_map.draw(roads, links, streets, found, following, stations, Path(args.pictures))
 
 
 if __name__ == "__main__":
