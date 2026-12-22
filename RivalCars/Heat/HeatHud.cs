@@ -1,20 +1,22 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
+using GTA.Math;
 using GTA.Native;
 
 namespace RivalCars.Heat
 {
-    /// <summary>The run on the HUD: Heat level and meter, points, combo, and the run car's health.</summary>
+    /// <summary>The run on the HUD: Heat level and meter, points, health, the chase, and combo.</summary>
     static class HeatHud
     {
-        static readonly Color Plain = Color.White, Quiet = Color.FromArgb(190, 190, 190), Hot = Color.FromArgb(255, 120, 60), Good = Color.FromArgb(150, 205, 255);
+        static readonly Color Plain = Color.White, Quiet = Color.FromArgb(190, 190, 190), Hot = Color.FromArgb(255, 120, 60), Good = Color.FromArgb(150, 205, 255), Police = Color.FromArgb(90, 150, 255);
         /// <summary>Shares of the screen's width and height at size 1.</summary>
         const float BarWidth = 0.16f, BarHeight = 0.012f, BarSpace = 0.024f;
-        /// <summary>The car's health shows in red under this.</summary>
+        /// <summary>Health shows in red under this.</summary>
         const float LowHealth = 0.3f;
 
-        public static void Draw(HeatConfig config, HeatMeter heat, RunScore score, float health, int now)
+        public static void Draw(HeatConfig config, int now, HeatMeter heat, RunScore score, float car, float life, PursuitState pursuit, int cops, float bust)
         {
             float x = config.HudX, y = config.HudY, size = config.HudSize;
             y += PlayerView.DrawText(I($"HEAT {heat.Level}"), x, y, size * 1.4f, heat.Level > 0 ? Hot : Plain, false);
@@ -22,10 +24,44 @@ namespace RivalCars.Heat
             y += PlayerView.DrawText(I($"At risk {score.AtRisk:N0}"), x, y, size, Plain, false);
             y += PlayerView.DrawText(I($"Banked {score.Banked:N0}   Best {score.Best:N0}"), x, y, size, Quiet, false);
             y += PlayerView.DrawText("Car", x, y, size, Quiet, false);
-            y = Bar(x, y, size, health, health < LowHealth ? Color.Red : Good);
+            y = Bar(x, y, size, car, car < LowHealth ? Color.Red : Good);
+            if (life < 1f)
+            {
+                y += PlayerView.DrawText("You", x, y, size, Quiet, false);
+                y = Bar(x, y, size, life, life < LowHealth ? Color.Red : Good);
+            }
+            if (pursuit.State == Pursuit.Chase)
+            {
+                y += PlayerView.DrawText(I($"CHASE   {cops} police"), x, y, size, Police, false);
+            }
+            else if (pursuit.State == Pursuit.Cooldown)
+            {
+                y += PlayerView.DrawText(I($"COOLDOWN   {cops} police"), x, y, size, Police, false);
+                y = Bar(x, y, size, pursuit.Cooldown, Police);
+            }
+            if (bust > 0f)
+            {
+                y += PlayerView.DrawText("BUSTED", x, y, size, Color.Red, false);
+                y = Bar(x, y, size, bust, Color.Red);
+            }
             if (score.Combo > 1 && score.InCombo(now))
             {
                 PlayerView.DrawText(I($"Combo x{score.Combo}"), x, y, size, Hot, false);
+            }
+        }
+
+        /// <summary>Debug: a line per police car, at the top right.</summary>
+        public static void DrawPolice(IEnumerable<Cop> police, Vector3 player)
+        {
+            const float X = 0.68f, Size = 0.35f;
+            float y = 0.12f;
+            foreach (Cop cop in police)
+            {
+                if (cop.Exists)
+                {
+                    y += PlayerView.DrawText(I($"{cop.Id} {cop.Car.DisplayName} {(cop.Condition.Disabled ? "Disabled" : cop.Task.ToString())} {cop.Body.Position.DistanceTo(player):0} m {cop.Car.Speed * 3.6f:0} km/h body {cop.Car.BodyHealth:0}{(cop.Sees ? " sees" : "")}"),
+                        X, y, Size, cop.Sees ? Hot : Plain, false);
+                }
             }
         }
 

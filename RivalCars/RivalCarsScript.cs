@@ -77,7 +77,7 @@ namespace RivalCars
             chase = new ChaseTest(fleet, log.Event);
             laps = new LapRecorder(dir, log.Event);
             meter = new CarMeter(dir, log.Event);
-            heat = new HeatRunner(Path.Combine(BaseDirectory, "HeatRun.ini"), log.Event);
+            heat = new HeatRunner(Path.Combine(BaseDirectory, "HeatRun.ini"), dir, fleet.Random);
             Tick += OnTick;
             KeyDown += OnKeyDown;
             Aborted += OnAborted;
@@ -87,7 +87,7 @@ namespace RivalCars
 
         void OnAborted(object sender, EventArgs e)
         {
-            heat.Abort();
+            heat.Dispose();
             ride.Abort();
             laps.Stop("script stop");
             meter.Stop("script stop");
@@ -202,7 +202,7 @@ namespace RivalCars
             LogTiming(watch.Elapsed.TotalMilliseconds);
             frameWatch.Mark("driving");
             LogWanted();
-            heat.Update(now);
+            heat.Update(now, dt);
             frameWatch.Mark("HeatRun");
             laps.Update(now, dt);
             meter.Update(now, dt);

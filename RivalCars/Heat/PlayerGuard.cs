@@ -1,0 +1,92 @@
+using System;
+using GTA;
+using GTA.Native;
+
+namespace RivalCars.Heat
+{
+    /// <summary>
+    /// Keeps the player from dying in a run, as a death changes custom characters. In a car, they take no damage. On foot, health
+    /// is raised far over the usual, and what's lost is taken from Life instead.
+    /// </summary>
+    sealed class PlayerGuard
+    {
+        const int Reserve = 5000;
+        /// <summary>Health at which the game counts a player as dead.</summary>
+        const int Dead = 100;
+        /// <summary>Ped config flags: can fly through the windshield; drowns in water, and in a sinking car.</summary>
+        const int Windshield = 32, Drowns = 3, DrownsInCar = 4;
+
+        int ped, usual;
+
+        public Life Life { get; private set; } = new Life(1f);
+
+        public void Start(Ped player)
+        {
+            usual = Math.Max(Dead + 1, player.MaxHealth);
+            Life = new Life(usual - Dead);
+            Protect(player, true);
+            Function.Call(Hash.PAUSE_DEATH_ARREST_RESTART, true);
+            Function.Call(Hash.SET_FADE_OUT_AFTER_DEATH, false);
+        }
+
+        public void Update(Ped player, float dt)
+        {
+            if (player.IsDead)
+            {
+                return;
+            }
+            if (player.Handle != ped || player.MaxHealth != usual + Reserve)
+            {
+                // Another character or model.
+                Protect(player, true);
+            }
+            // A reset or another script can change it.
+            bool inCar = player.IsInVehicle();
+            if (player.IsInvincible != inCar)
+            {
+                player.IsInvincible = inCar;
+            }
+            int full = usual + Reserve;
+            Life.Update(dt, Math.Max(0, full - player.Health));
+            if (player.Health != full)
+            {
+                player.Health = full;
+            }
+        }
+
+        /// <summary>Full health, after a reset.</summary>
+        public void Refill(Ped player)
+        {
+            Life.Fill();
+            Protect(player, true);
+        }
+
+        public void End(Ped player)
+        {
+            if (!player.IsDead)
+            {
+                Protect(player, false);
+                player.IsInvincible = false;
+                player.Health = Dead + Math.Max(1, (int)Math.Round((usual - Dead) * Life.Left));
+            }
+            Function.Call(Hash.PAUSE_DEATH_ARREST_RESTART, false);
+            Function.Call(Hash.SET_FADE_OUT_AFTER_DEATH, true);
+        }
+
+        void Protect(Ped player, bool on)
+        {
+            ped = player.Handle;
+            player.MaxHealth = on ? usual + Reserve : usual;
+            if (on)
+            {
+                player.Health = usual + Reserve;
+            }
+            Function.Call(Hash.SET_PED_SUFFERS_CRITICAL_HITS, ped, !on);
+            // Explosions and fire; the others stay.
+            Function.Call(Hash.SET_ENTITY_PROOFS, ped, false, on, on, false, false, false, false, false);
+            Function.Call(Hash.SET_PED_CONFIG_FLAG, ped, Windshield, !on);
+            Function.Call(Hash.SET_PED_CONFIG_FLAG, ped, Drowns, !on);
+            Function.Call(Hash.SET_PED_CONFIG_FLAG, ped, DrownsInCar, !on);
+        }
+    }
+}

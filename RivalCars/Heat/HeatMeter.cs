@@ -17,7 +17,7 @@ namespace RivalCars.Heat
 
         public int Level { get; private set; }
 
-        /// <summary>%; stays full at MaxLevel.</summary>
+        /// <summary>%; full at MaxLevel.</summary>
         public float Meter { get; private set; }
 
         // Each event returns whether the level went up.
@@ -32,15 +32,32 @@ namespace RivalCars.Heat
         /// <summary>takedowns are those in the chase.</summary>
         public bool Escape(int takedowns) => Add(config.HeatEscape + config.HeatEscapeTakedown * takedowns);
 
-        bool Add(float percent)
+        /// <summary>Time in a chase, s.</summary>
+        public bool Chase(float seconds) => Add(config.HeatChase * seconds);
+
+        /// <summary>Police saw a first offense: Heat 0 becomes 1.</summary>
+        public bool Offend()
         {
-            Meter = Math.Min(Full, Meter + percent);
-            if (Meter < Full || Level == MaxLevel)
+            if (Level > 0)
             {
                 return false;
             }
-            Level++;
+            Level = 1;
             Meter = 0f;
+            return true;
+        }
+
+        /// <summary>What's over a full meter counts toward the next level.</summary>
+        bool Add(float percent)
+        {
+            Meter += percent;
+            if (Meter < Full || Level == MaxLevel)
+            {
+                Meter = Math.Min(Full, Meter);
+                return false;
+            }
+            Level++;
+            Meter = Level == MaxLevel ? Full : Math.Min(Full, Meter - Full);
             return true;
         }
     }

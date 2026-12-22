@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Windows.Forms;
 using RadarDetector;
 
@@ -14,6 +15,8 @@ namespace RivalCars.Heat
         /// <summary>Gains of the Heat meter, %: 1st to 3rd place in a race, and the other events.</summary>
         public float[] HeatRaces;
         public float HeatTakedown, HeatTrap, HeatTrapPer10, HeatEscape, HeatEscapeTakedown;
+        /// <summary>% per second of a chase.</summary>
+        public float HeatChase;
         /// <summary>Points added per Heat level, as a share.</summary>
         public float HeatBonus;
 
@@ -27,11 +30,38 @@ namespace RivalCars.Heat
         /// <summary>Most points banked in a run; saved by the mod.</summary>
         public int Best;
 
+        // By Heat level.
+        /// <summary>Police cars around with no chase, and in one.</summary>
+        public int[] Patrols, Cops;
+        /// <summary>Model names.</summary>
+        public string[][] Cars;
+        /// <summary>Damage factor of police cars; power added, as a share; how far they see, m; time to escape, s.</summary>
+        public float[] Damage, CopPower, Sight, Cooldown;
+
+        /// <summary>At Heat 0, police start a chase over these, on streets and highways, km/h.</summary>
+        public float SpeedLimit, HighwayLimit;
         /// <summary>km/h.</summary>
         public float TrapSpeed;
+        /// <summary>A police car this far behind, out of view, is moved closer, m.</summary>
+        public float LeaveBehind;
+        /// <summary>A police car with body health under this is disabled, of 1000.</summary>
+        public float WreckHealth;
+        /// <summary>A takedown counts this long after the player's hit, s.</summary>
+        public float TakedownWindow;
+        /// <summary>Police cars taken down explode.</summary>
+        public bool Explode;
+        public bool CopBlips;
+
+        /// <summary>Busted under this speed, km/h, with police this close, m, for this long, s.</summary>
+        public float BustSpeed, BustRange, BustTime;
+        /// <summary>Damage factor of the run car.</summary>
+        public float PlayerDamage;
 
         /// <summary>Top left corner of the HUD, 0 to 1 across and down the screen.</summary>
         public float HudX, HudY, HudSize;
+
+        /// <summary>Debug features.</summary>
+        public bool Log, Overlay;
 
         public static HeatConfig Load(string path)
         {
@@ -40,12 +70,13 @@ namespace RivalCars.Heat
             {
                 On = ini.GetValue("HeatRun", "On", true),
                 Start = KeyName.TryParse(ini.GetValue("HeatRun", "Start", "F8"), out Keys start) ? start : Keys.None,
-                HeatRaces = new[] { Percent(ini, "Heat", "HeatRace1", 40f), Percent(ini, "Heat", "HeatRace2", 25f), Percent(ini, "Heat", "HeatRace3", 15f) },
-                HeatTakedown = Percent(ini, "Heat", "HeatTakedown", 10f),
-                HeatTrap = Percent(ini, "Heat", "HeatTrap", 5f),
-                HeatTrapPer10 = Percent(ini, "Heat", "HeatTrapPer10", 1f),
-                HeatEscape = Percent(ini, "Heat", "HeatEscape", 20f),
-                HeatEscapeTakedown = Percent(ini, "Heat", "HeatEscapeTakedown", 2f),
+                HeatRaces = new[] { Percent(ini, "Heat", "HeatRace1", 60f), Percent(ini, "Heat", "HeatRace2", 40f), Percent(ini, "Heat", "HeatRace3", 25f) },
+                HeatTakedown = Percent(ini, "Heat", "HeatTakedown", 25f),
+                HeatTrap = Percent(ini, "Heat", "HeatTrap", 15f),
+                HeatTrapPer10 = Percent(ini, "Heat", "HeatTrapPer10", 2f),
+                HeatEscape = Percent(ini, "Heat", "HeatEscape", 40f),
+                HeatEscapeTakedown = Percent(ini, "Heat", "HeatEscapeTakedown", 5f),
+                HeatChase = Percent(ini, "Heat", "HeatChase", 1f),
                 HeatBonus = Clamp(ini.GetValue("Heat", "HeatBonus", 50f), 0f, 500f) / 100f,
                 Races = new[] { Points(ini, "Race1", 1000), Points(ini, "Race2", 500), Points(ini, "Race3", 250) },
                 Takedown = Points(ini, "Takedown", 200),
@@ -57,12 +88,43 @@ namespace RivalCars.Heat
                 RivalWreck = Points(ini, "RivalWreck", 250),
                 HotRace = Clamp(ini.GetValue("Score", "HotRace", 1.5f), 1f, 10f),
                 Best = Math.Max(0, ini.GetValue("Score", "Best", 0)),
+                Patrols = Levels(ini, "Patrols", 0f, 12f, 2, 3, 4, 4, 5, 6).Select(n => (int)n).ToArray(),
+                Cops = Levels(ini, "Cops", 1f, 12f, 2, 3, 4, 5, 6, 8).Select(n => (int)n).ToArray(),
+                Cars = DefaultCars.Select((cars, level) => Names(ini.GetValue("Police", "Cars" + level, cars))).ToArray(),
+                Damage = Levels(ini, "Damage", 0.1f, 20f, 4f, 3.5f, 3f, 2.5f, 2f, 1.5f),
+                CopPower = Levels(ini, "CopPower", 0f, 200f, 10, 20, 30, 40, 50, 60).Select(p => p / 100f).ToArray(),
+                Sight = Levels(ini, "Sight", 20f, 500f, 150, 175, 200, 225, 250, 300),
+                Cooldown = Levels(ini, "Cooldown", 1f, 300f, 8, 10, 13, 16, 20, 25),
+                LeaveBehind = Clamp(ini.GetValue("Police", "LeaveBehind", 400f), 250f, 1000f),
+                WreckHealth = Clamp(ini.GetValue("Police", "WreckHealth", 400f), 0f, 990f),
+                TakedownWindow = Clamp(ini.GetValue("Police", "TakedownWindow", 10f), 0f, 30f),
+                Explode = ini.GetValue("Police", "Explode", true),
+                SpeedLimit = Clamp(ini.GetValue("Police", "SpeedLimit", 100f), 30f, 500f),
+                HighwayLimit = Clamp(ini.GetValue("Police", "HighwayLimit", 150f), 30f, 500f),
+                CopBlips = ini.GetValue("Police", "CopBlips", true),
+                BustSpeed = Clamp(ini.GetValue("Busted", "BustSpeed", 15f), 1f, 100f),
+                BustRange = Clamp(ini.GetValue("Busted", "BustRange", 10f), 3f, 50f),
+                BustTime = Clamp(ini.GetValue("Busted", "BustTime", 4f), 0.5f, 60f),
+                PlayerDamage = Clamp(ini.GetValue("Busted", "PlayerDamage", 0.6f), 0.1f, 20f),
+                Log = ini.GetValue("Debug", "Log", false),
+                Overlay = ini.GetValue("Debug", "Overlay", false),
                 TrapSpeed = Clamp(ini.GetValue("Police", "TrapSpeed", 200f), 50f, 500f),
                 HudX = Percent(ini, "Hud", "X", 2f) / 100f,
                 HudY = Percent(ini, "Hud", "Y", 30f) / 100f,
                 HudSize = Clamp(ini.GetValue("Hud", "Size", 0.5f), 0.2f, 2f),
             };
         }
+
+        static readonly string[] DefaultCars =
+        {
+            "police, police2, sheriff", "police, police2, police3, sheriff2", "police3, police4, sheriff2", "police3, police4, fbi", "police4, fbi, fbi2", "police4, fbi, fbi2",
+        };
+
+        /// <summary>A key per Heat level: name0 to name5.</summary>
+        static float[] Levels(IniFile ini, string name, float low, float high, params float[] fallbacks) =>
+            fallbacks.Select((f, level) => Clamp(ini.GetValue("Police", name + level, f), low, high)).ToArray();
+
+        static string[] Names(string list) => list.Split(',').Select(n => n.Trim()).Where(n => n.Length > 0).ToArray();
 
         static float Percent(IniFile ini, string section, string name, float percent) => Clamp(ini.GetValue(section, name, percent), 0f, 100f);
 

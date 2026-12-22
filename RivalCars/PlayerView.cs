@@ -10,6 +10,8 @@ namespace RivalCars
     {
         /// <summary>The game's font for names.</summary>
         const int Condensed = 4;
+        /// <summary>The font of the game's logo and titles.</summary>
+        public const int Pricedown = 7;
         /// <summary>Before the HUD, under other scripts' menus; every SHVDN script shares the draw order, so it's set back.</summary>
         const int DrawOrderBeforeHud = 1, DrawOrderDefault = 4;
 
@@ -39,11 +41,11 @@ namespace RivalCars
         }
 
         /// <summary>Text with an outline, centered on x or starting there, with its top at y, this frame. Returns the height of a line.</summary>
-        public static float DrawText(string text, float x, float y, float size, Color color, bool centered)
+        public static float DrawText(string text, float x, float y, float size, Color color, bool centered, int font = Condensed)
         {
             const float LineSpacing = 1.35f;
             Function.Call(Hash.SET_SCRIPT_GFX_DRAW_ORDER, DrawOrderBeforeHud);
-            Function.Call(Hash.SET_TEXT_FONT, Condensed);
+            Function.Call(Hash.SET_TEXT_FONT, font);
             Function.Call(Hash.SET_TEXT_SCALE, 1f, size);
             Function.Call(Hash.SET_TEXT_COLOUR, (int)color.R, (int)color.G, (int)color.B, (int)color.A);
             Function.Call(Hash.SET_TEXT_CENTRE, centered);
@@ -52,7 +54,7 @@ namespace RivalCars
             Function.Call(Hash.ADD_TEXT_COMPONENT_SUBSTRING_PLAYER_NAME, text);
             Function.Call(Hash.END_TEXT_COMMAND_DISPLAY_TEXT, x, y, 0);
             Function.Call(Hash.SET_SCRIPT_GFX_DRAW_ORDER, DrawOrderDefault);
-            return Function.Call<float>(Hash.GET_RENDERED_CHARACTER_HEIGHT, size, Condensed) * LineSpacing;
+            return Function.Call<float>(Hash.GET_RENDERED_CHARACTER_HEIGHT, size, font) * LineSpacing;
         }
 
         /// <summary>Share of the screen's width that a text takes up.</summary>

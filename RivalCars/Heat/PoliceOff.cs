@@ -15,7 +15,8 @@ namespace RivalCars.Heat
         public static void Start()
         {
             int now = GameApi.MaxWantedLevel;
-            most = now > 0 ? now : UsualMost;
+            // 1 can be Radar Detector's, for a level it holds.
+            most = now > 1 ? now : UsualMost;
             Allow(false);
             Keep();
         }
