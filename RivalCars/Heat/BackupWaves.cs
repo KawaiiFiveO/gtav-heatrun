@@ -17,6 +17,9 @@ namespace RivalCars.Heat
             this.random = random;
         }
 
+        /// <summary>Time to the next wave at least, s; 0 while one comes.</summary>
+        public float Rest => Left > 0 ? 0f : rest;
+
         /// <summary>Cars of this wave still to come.</summary>
         public int Left { get; private set; }
 

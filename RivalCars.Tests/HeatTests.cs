@@ -50,6 +50,8 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { 10f, 1.5f, 200f }, new[] { c.ComboTime, c.HotRace, c.TrapSpeed });
                 Assert.Equal(new[] { 0.02f, 0.3f, 0.5f, 0.5f, 0.9f }, new[] { c.HudX, c.HudY, c.HudSize, c.MessagesX, c.MessagesY });
                 Assert.Equal(RunSounds.Defaults.OrderBy(s => s.Key), c.Sounds.OrderBy(s => s.Key));
+                Assert.True(c.Voices);
+                Assert.Equal(new[] { 0.8f, 1f, 15f, 25f, 60f }, new[] { c.VoiceVolume, c.VoicePause, c.VoiceRepeat, c.VoiceOrders, c.VoiceStatus });
                 Assert.Equal(new[] { 2, 3, 4, 4, 5, 6 }, c.Patrols);
                 Assert.Equal(new[] { 2, 3, 4, 5, 6, 8 }, c.Cops);
                 Assert.Equal(HeatMeter.MaxLevel + 1, c.Cars.Length);
@@ -82,7 +84,7 @@ namespace RivalCars.Tests
             Culture.Run("pt-BR", () =>
             {
                 HeatConfig c = HeatSettings.From("[HeatRun]\nOn = false\nStart = Ctrl+F7\n[Heat]\nHeatRace1 = 12.5\nHeatTakedown = 500\nHeatBonus = -5\n"
-                    + "[Score]\nRace1 = -10\nTakedown = 9999999\nComboTime = 2.5\nHotRace = 0\nBest = 1234\n[Police]\nTrapSpeed = 5\nPatrols2 = 50\nCops0 = 0\nCars1 = f4090 ,, police\nDamage5 = 1.75\nView3 = 9000\nRammedDamage = 150\nCopHealth = -5\n[Busted]\nBustTime = 0\nMostDent = 500\n[Hud]\nX = 120\nSize = 0\n");
+                    + "[Score]\nRace1 = -10\nTakedown = 9999999\nComboTime = 2.5\nHotRace = 0\nBest = 1234\n[Police]\nTrapSpeed = 5\nPatrols2 = 50\nCops0 = 0\nCars1 = f4090 ,, police\nDamage5 = 1.75\nView3 = 9000\nRammedDamage = 150\nCopHealth = -5\n[Busted]\nBustTime = 0\nMostDent = 500\n[Hud]\nX = 120\nSize = 0\n[Voices]\nOn = false\nVolume = 150\nPause = -1\nRepeat = 7.5\nOrders = 9999\n");
                 Assert.False(c.On);
                 Assert.Equal(Keys.Control | Keys.F7, c.Start);
                 Assert.Equal(12.5f, c.HeatRaces[0]);
@@ -101,6 +103,8 @@ namespace RivalCars.Tests
                 Assert.Equal(1f, c.MostDent);
                 Assert.Equal(1f, c.HudX);
                 Assert.Equal(0.2f, c.HudSize);
+                Assert.False(c.Voices);
+                Assert.Equal(new[] { 1f, 0f, 7.5f, 600f }, new[] { c.VoiceVolume, c.VoicePause, c.VoiceRepeat, c.VoiceOrders });
             });
         }
 

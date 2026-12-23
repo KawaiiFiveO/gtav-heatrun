@@ -112,6 +112,21 @@ namespace RivalCars.Heat
         /// <summary>The first of a wave of police came in this frame.</summary>
         public bool Reinforced { get; private set; }
 
+        /// <summary>Time to the next wave of police at least, s.</summary>
+        public float NextWave => waves.Rest;
+
+        /// <summary>An attack on the player that began this frame; null for none.</summary>
+        public CopMove? Attack { get; private set; }
+
+        /// <summary>This frame, the player drove into a police car, or one drove into them.</summary>
+        public bool Rammed { get; private set; }
+        public bool Contact { get; private set; }
+
+        public bool HelicopterSees => helicopter.Sees;
+
+        /// <summary>The player hit a car of the roadblock they got past last.</summary>
+        public bool BlockHit => roadblock.Hit;
+
         /// <summary>The way through a roadblock ahead; null for none.</summary>
         public Fork? BlockGap => roadblock.Gap;
 
@@ -169,7 +184,8 @@ namespace RivalCars.Heat
                 GameApi.RequestNodes(target.Position + Flatland.Flat(target.Velocity) * BackupPlan.MeetAhead(target.Speed, 0.6), NodeArea);
             }
             Inform(now, dt, target, state, config, heat);
-            Reinforced = false;
+            Reinforced = Rammed = Contact = false;
+            Attack = null;
             waves.Update(dt, state == Pursuit.Chase && radio.Heard, Active.Count(), config.Cops[heat], config.WaveShortest, config.WaveLongest);
             float weather = fleet.Config.InRain(Function.Call<float>(Hash.GET_RAIN_LEVEL));
             var takedowns = new List<TakedownKind>();
@@ -218,6 +234,7 @@ namespace RivalCars.Heat
                     // One car after a rival can always attack.
                     bool attacker = prey != null || cop.Attacking || knows && cops.Count(c => c.Prey == null && c.Attacking) < config.Attackers[heat];
                     CopTask was = cop.Task;
+                    CopMove move = cop.Move;
                     if (chases && cop.TakesRoad(now, dt, chased, prey != null ? cop.PreyOnMap : playerOnMap))
                     {
                         cop.DriveRoad(now, dt, chased, rideTop, fleet, config, heat, attacker, prey != null ? 0 : slot++, weather, log);
@@ -242,6 +259,10 @@ namespace RivalCars.Heat
                             cop.StopAttack();
                             Direct(cop, now, player, state, knows);
                         }
+                    }
+                    if (prey == null && cop.Move != move && (cop.Move == CopMove.Ram || cop.Move == CopMove.Swipe || cop.Move == CopMove.Block || cop.Move == CopMove.Pit))
+                    {
+                        Attack = cop.Move;
                     }
                     cop.ShowBlip(config.CopBlips, state == Pursuit.Chase || state == Pursuit.Escaping, now);
                 }
@@ -473,6 +494,8 @@ namespace RivalCars.Heat
                 if (!weapon)
                 {
                     cop.Hit();
+                    Rammed |= cop.WasRammed;
+                    Contact |= !cop.WasRammed && cop.Prey == null;
                 }
                 Function.Call(Hash.CLEAR_ENTITY_LAST_DAMAGE_ENTITY, cop.Car.Handle);
                 Function.Call(Hash.CLEAR_ENTITY_LAST_DAMAGE_ENTITY, cop.Officer.Handle);

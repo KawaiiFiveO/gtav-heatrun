@@ -135,6 +135,12 @@ namespace RivalCars.Heat
         /// <summary>By event, a game sound's name and set, or the name of mission audio; empty for none.</summary>
         public Dictionary<RunSound, string> Sounds;
 
+        /// <summary>Police voice lines play, where their files are installed.</summary>
+        public bool Voices;
+
+        /// <summary>0 to 1; least time between lines, between two for the same kind of event, and between orders to stop and the dispatcher's questions, s, 0 for none.</summary>
+        public float VoiceVolume, VoicePause, VoiceRepeat, VoiceOrders, VoiceStatus;
+
         /// <summary>Debug features.</summary>
         public bool Log, Overlay;
 
@@ -244,6 +250,12 @@ namespace RivalCars.Heat
                 MessagesX = Percent(ini, "Hud", "MessagesX", 50f) / 100f,
                 MessagesY = Percent(ini, "Hud", "MessagesY", 90f) / 100f,
                 Sounds = ini.GetValue("Sounds", "On", true) ? RunSounds.Defaults.ToDictionary(s => s.Key, s => ini.GetValue("Sounds", s.Key.ToString(), s.Value)) : new Dictionary<RunSound, string>(),
+                Voices = ini.GetValue("Voices", "On", true),
+                VoiceVolume = Percent(ini, "Voices", "Volume", 80f) / 100f,
+                VoicePause = Clamp(ini.GetValue("Voices", "Pause", 1f), 0f, 60f),
+                VoiceRepeat = Clamp(ini.GetValue("Voices", "Repeat", 15f), 0f, 600f),
+                VoiceOrders = Clamp(ini.GetValue("Voices", "Orders", 25f), 0f, 600f),
+                VoiceStatus = Clamp(ini.GetValue("Voices", "Status", 60f), 0f, 600f),
                 HudX = Percent(ini, "Hud", "X", 2f) / 100f,
                 HudY = Percent(ini, "Hud", "Y", 30f) / 100f,
                 HudSize = Clamp(ini.GetValue("Hud", "Size", 0.5f), 0.2f, 2f),

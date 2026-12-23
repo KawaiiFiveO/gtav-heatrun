@@ -58,6 +58,9 @@ namespace RivalCars.Heat
         /// <summary>The player got past it.</summary>
         public bool Passed { get; private set; }
 
+        /// <summary>They hit one of its cars on the way.</summary>
+        public bool Hit { get; private set; }
+
         /// <summary>For Radar Detector.</summary>
         public IEnumerable<int> Handles => cars.Where(c => c.Car.Exists()).Select(c => c.Car.Handle);
 
@@ -92,8 +95,8 @@ namespace RivalCars.Heat
             if (!Passed && along > 0f && distance < Past && off < Shoulder)
             {
                 Passed = past = true;
-                bool hit = cars.Any(c => c.Car.Exists() && Function.Call<bool>(Hash.HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY, c.Car.Handle, player.Handle, true));
-                log(I($"roadblock passed at {player.Speed * 3.6f:0} km/h, {Vector3.Dot(gap, Flatland.Right(node.Direction)):0.0} m to the right, gap {layout.GapLeft:0.0} to {layout.GapRight:0.0}, cars hit {hit}, {settled.Count} of {cars.Count} on their wheels"));
+                Hit = cars.Any(c => c.Car.Exists() && Function.Call<bool>(Hash.HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY, c.Car.Handle, player.Handle, true));
+                log(I($"roadblock passed at {player.Speed * 3.6f:0} km/h, {Vector3.Dot(gap, Flatland.Right(node.Direction)):0.0} m to the right, gap {layout.GapLeft:0.0} to {layout.GapRight:0.0}, cars hit {Hit}, {settled.Count} of {cars.Count} on their wheels"));
             }
             Gap = !Passed && along < 0f && coming.Count == 0 ? new Fork { Distance = distance, Side = layout.GapSide } : (Fork?)null;
             bool hidden = cars.All(c => !c.Car.Exists() || !PlayerView.Sees(c.Car.Position));

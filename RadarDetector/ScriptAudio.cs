@@ -105,7 +105,7 @@ namespace RadarDetector
             string path = Path.Combine(folder, name + ".wav");
             try
             {
-                clip = new SoundClip(name, ReadWav(path));
+                clip = new SoundClip(name, ReadWav(File.OpenRead(path)));
                 clips[name] = clip;
                 return clip;
             }
@@ -116,6 +116,9 @@ namespace RadarDetector
                 return null;
             }
         }
+
+        /// <summary>A sound from a WAV file's data, not kept in memory as with Load; from any thread. Throws when it's unreadable.</summary>
+        public static SoundClip Read(string name, byte[] wav) => new SoundClip(name, ReadWav(new MemoryStream(wav)));
 
         /// <summary>Starts clip, faded in over RampTime; null when there's no clip or no audio device.</summary>
         public SoundVoice Play(SoundClip clip, bool loop, float volume)
@@ -384,10 +387,10 @@ namespace RadarDetector
             ready.Dispose();
         }
 
-        /// <summary>A 16-bit PCM WAV file, mono or stereo, as stereo samples at Rate.</summary>
-        static float[] ReadWav(string path)
+        /// <summary>A 16-bit PCM WAV file, mono or stereo, as stereo samples at Rate. Closes file.</summary>
+        static float[] ReadWav(Stream file)
         {
-            using (var reader = new BinaryReader(File.OpenRead(path)))
+            using (var reader = new BinaryReader(file))
             {
                 if (new string(reader.ReadChars(4)) != "RIFF")
                 {

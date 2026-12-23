@@ -32,7 +32,17 @@ namespace RivalCars.Heat
         /// <summary>A race is lost after this long out of the car, s.</summary>
         const float MostOnFoot = 15f;
 
-        readonly string iniPath;
+        /// <summary>Under this share of the run car's health, police call it out; and they order the player to stop from this close, m.</summary>
+        const float LowCar = 0.3f, OrderRange = 60f;
+        /// <summary>The busted meter has to fill to this before police say so, 0 to 1.</summary>
+        const float BustingFrom = 0.1f;
+        /// <summary>Police call out a landing after this long in the air, s.</summary>
+        const float LongJump = 1.2f;
+        /// <summary>From this Heat level, backup is of stronger units; and the last car left is denied it with this long to the next wave, s.</summary>
+        const int StrongFrom = 4;
+        const float FarWave = 15f;
+
+        readonly string iniPath, voicePath;
         readonly Action readSettings;
         readonly HeatLog log;
         readonly CopFleet police;
@@ -56,11 +66,17 @@ namespace RivalCars.Heat
         RunScore score;
         RunRules rules = new RunRules(RunMode.Endless, 0);
         RunCar car;
+        /// <summary>Null outside a run, and with voices off.</summary>
+        VoicePlayer voices;
         int now, nextLog, nextRoad, nextShare, trapUntil;
         bool onHighway;
         /// <summary>As of the last frame: a helicopter is there, and the way through a roadblock shows.</summary>
         bool helicopter, blockShown;
-        float onFoot;
+        /// <summary>Said already, until it's over: the helicopter sees the player, the run car is nearly wrecked, an arrest, and a race.</summary>
+        bool helicopterSaw, carLow, busting, raceSeen;
+        float onFoot, inAir;
+        /// <summary>In this run.</summary>
+        int chases;
 
         /// <summary>dir is scripts/RivalCars/; readSettings has Rival Cars read its settings again.</summary>
         public HeatRunner(string iniPath, string dir, Fleet fleet, Spawner spawner, Action readSettings)
@@ -68,6 +84,7 @@ namespace RivalCars.Heat
             this.readSettings = readSettings;
             this.iniPath = iniPath;
             this.fleet = fleet;
+            voicePath = Path.Combine(dir, "voices.zip");
             log = new HeatLog(dir);
             police = new CopFleet(fleet, log.Event);
             stations = StationList.Load(Path.Combine(dir, "stations.csv"));
@@ -109,7 +126,11 @@ namespace RivalCars.Heat
             now = gameTime;
             if (On)
             {
-                Guard("update", () => Drive(dt));
+                Guard("update", () =>
+                {
+                    Drive(dt);
+                    voices?.Update(now, config);
+                });
             }
             if (!scene.On && !GameApi.IsHudHidden())
             {
@@ -242,6 +263,7 @@ namespace RivalCars.Heat
             if (police.UpdateRoadblock(now, dt, target, pursuit.State, race.Route, config, heat.Level))
             {
                 Gain("Roadblock", score.Roadblock(), false, RunSound.Points);
+                voices?.Want(now, police.BlockHit ? CopLine.RoadblockHit : CopLine.RoadblockPassed);
             }
             TakeClocks();
             UpdatePursuit(dt, player, target);
@@ -254,11 +276,18 @@ namespace RivalCars.Heat
             if (police.Reinforced)
             {
                 Say("Reinforcements arriving", MessageKind.Police, RunSound.Reinforcements);
+                voices?.Want(now, heat.Level >= StrongFrom ? CopLine.BackupStrong : CopLine.Backup);
             }
             if (police.Heli.On != helicopter)
             {
                 helicopter = police.Heli.On;
                 Say(helicopter ? "Police helicopter" : "Helicopter left", MessageKind.Police, helicopter ? RunSound.Helicopter : RunSound.None);
+                voices?.Want(now, helicopter ? CopLine.Helicopter : CopLine.HelicopterLeaves);
+                helicopterSaw = false;
+            }
+            if (voices != null)
+            {
+                CallOut(dt, target);
             }
             if (now >= nextShare)
             {
@@ -309,6 +338,7 @@ namespace RivalCars.Heat
             if (block.HasValue && !blockShown)
             {
                 sounds.Want(now, RunSound.Roadblock);
+                voices?.Want(now, CopLine.Roadblock);
             }
             blockShown = block.HasValue;
             if (block.HasValue && !(fork?.Distance < block.Value.Distance))
@@ -318,6 +348,72 @@ namespace RivalCars.Heat
             else if (fork.HasValue)
             {
                 HeatHud.DrawWay(config, fork.Value, null);
+            }
+        }
+
+        /// <summary>What police say about the chase as it goes on.</summary>
+        void CallOut(float dt, Entity target)
+        {
+            bool chase = pursuit.State == Pursuit.Chase;
+            if (helicopter && police.HelicopterSees && !helicopterSaw)
+            {
+                helicopterSaw = true;
+                voices.Want(now, CopLine.HelicopterThere);
+            }
+            bool low = car.Health < LowCar;
+            if (low && !carLow && chase)
+            {
+                voices.Want(now, CopLine.CarLow);
+            }
+            carLow = low;
+            if (!busting && bust.Level >= BustingFrom)
+            {
+                busting = true;
+                voices.Want(now, CopLine.Busting);
+            }
+            else if (busting && bust.Level <= 0f)
+            {
+                busting = false;
+                if (chase)
+                {
+                    voices.Want(now, CopLine.BustFailed);
+                }
+            }
+            bool landed = !target.IsInAir && inAir >= LongJump;
+            inAir = target.IsInAir ? inAir + dt : 0f;
+            raceSeen &= race.On;
+            if (!chase)
+            {
+                return;
+            }
+            if (landed)
+            {
+                voices.Want(now, CopLine.Landed);
+            }
+            if (race.On && !raceSeen && police.PlayerSeen)
+            {
+                raceSeen = true;
+                voices.Want(now, CopLine.Race);
+            }
+            if (police.Contact)
+            {
+                voices.Want(now, CopLine.Contact);
+            }
+            if (police.Rammed)
+            {
+                voices.Want(now, CopLine.Rammed);
+            }
+            if (police.Attack is CopMove move)
+            {
+                voices.Want(now, move == CopMove.Pit ? CopLine.Pit : move == CopMove.Block ? CopLine.Block : move == CopMove.Swipe ? CopLine.Swipe : CopLine.Ram);
+            }
+            if (config.VoiceOrders > 0f && !busting && police.PlayerSeen && police.Nearest(target.Position) < OrderRange)
+            {
+                voices.Want(now, CopLine.Order);
+            }
+            if (config.VoiceStatus > 0f && !busting && pursuit.ChaseTime > config.VoiceStatus)
+            {
+                voices.Want(now, CopLine.Status);
             }
         }
 
@@ -363,7 +459,10 @@ namespace RivalCars.Heat
             message.Load();
             HeatHud.Load();
             fleet.Messages = text => Say(text, MessageKind.Info, RunSound.None);
-            helicopter = blockShown = false;
+            helicopter = blockShown = helicopterSaw = carLow = busting = raceSeen = false;
+            chases = 0;
+            voices = config.Voices ? new VoicePlayer(voicePath, fleet.Random, log.Event) : null;
+            log.Event(voices == null ? "voices off" : I($"voices: {voices.Count} files"));
             stations.Reset();
             rivalHits.Clear();
             if (config.StationBlips)
@@ -579,6 +678,8 @@ namespace RivalCars.Heat
 
         void Take(TakedownKind kind)
         {
+            int others = police.Active.Count();
+            voices?.Want(now, others == 1 && pursuit.State == Pursuit.Chase && police.NextWave > FarWave ? CopLine.BackupDenied : others > 0 ? CopLine.LeadTakedown : CopLine.Takedown);
             if (kind == TakedownKind.Shot)
             {
                 pursuit.Takedown();
@@ -609,6 +710,8 @@ namespace RivalCars.Heat
                 stationBlips.Remove,
                 message.Release,
                 HeatHud.Release,
+                () => voices?.Dispose(),
+                () => voices = null,
                 () => scene.Abort(own),
                 guard.End,
                 police.ReleaseAll,
@@ -676,6 +779,12 @@ namespace RivalCars.Heat
                 return;
             }
             log.Event(I($"pursuit: {change}, Heat {heat.Level}, {pursuit.ChaseTime:0} s"));
+            if (change != PursuitChange.Escaped)
+            {
+                // Those before it don't fit anymore.
+                voices?.Clear();
+                voices?.Want(now, change == PursuitChange.Started ? chases++ > 0 ? CopLine.ChaseAgain : CopLine.Chase : change == PursuitChange.Found ? CopLine.Found : change == PursuitChange.Lost ? CopLine.Lost : CopLine.GaveUp);
+            }
             if (change == PursuitChange.Escaped)
             {
                 Gain("Escaped", score.Escape(pursuit.ChaseTime, heat.Level), heat.Escape(pursuit.Takedowns), RunSound.Escaped);
@@ -706,6 +815,12 @@ namespace RivalCars.Heat
         {
             int lost = score.Lose();
             race.End();
+            voices?.Clear();
+            busting = false;
+            if (busted)
+            {
+                voices?.Want(now, CopLine.Busted);
+            }
             Vector3 at = player.Position;
             Vector3 place = stations.Nearest(at) ?? (GameApi.TrafficHeading(at, out _, out Vector3 node) ? node : at);
             log.Event(I($"{(busted ? "busted" : "wasted")}: {lost} lost, car {car.Health:0.00}, life {guard.Life.Left:0.00}, dead {player.IsDead}, on fire {car.OnFire}, at {at.X:0}, {at.Y:0}, to {place.X:0}, {place.Y:0}"));
@@ -762,7 +877,14 @@ namespace RivalCars.Heat
             sounds.Want(now, sound);
         }
 
-        void SayHeat() => Say(I($"Heat {heat.Level}"), MessageKind.Heat, RunSound.HeatUp);
+        void SayHeat()
+        {
+            Say(I($"Heat {heat.Level}"), MessageKind.Heat, RunSound.HeatUp);
+            if (pursuit.State == Pursuit.Chase)
+            {
+                voices?.Want(now, CopLine.HeatUp);
+            }
+        }
 
         /// <summary>What the player wanted can't be done.</summary>
         void Deny(string why) => Say(why, MessageKind.Bad, RunSound.Denied);

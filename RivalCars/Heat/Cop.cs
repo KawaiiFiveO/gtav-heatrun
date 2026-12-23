@@ -299,6 +299,12 @@ namespace RivalCars.Heat
             }
         }
 
+        /// <summary>The move near the player now, on the freeway or off it; Hold for none.</summary>
+        public CopMove Move => road != null ? road.Move : slow?.Move == SlowMove.Ram ? CopMove.Ram : slow?.Move == SlowMove.Block ? CopMove.Block : CopMove.Hold;
+
+        /// <summary>In the last contact, the player drove into the car more than it did into them.</summary>
+        public bool WasRammed => playerClosing > copClosing;
+
         /// <summary>The player drove into the car.</summary>
         public void Hit() => road?.Knock(HitDamage.Knock(playerClosing, copClosing));
 

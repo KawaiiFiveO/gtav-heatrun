@@ -27,6 +27,7 @@
     </Reference>
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Drawing" />
+    <Reference Include="System.IO.Compression" />
   </ItemGroup>
 
   <ItemGroup>
@@ -42,6 +43,7 @@
     <Compile Include="../RadarDetector/KeyName.cs" Link="KeyName.cs" />
     <Compile Include="../RadarDetector/FrameWatch.cs" Link="FrameWatch.cs" />
     <Compile Include="../RadarDetector/HeatLink.cs" Link="HeatLink.cs" />
+    <Compile Include="../RadarDetector/ScriptAudio.cs" Link="ScriptAudio.cs" />
   </ItemGroup>
 
   <!-- dotnet build -t:Deploy : copies the DLL into scripts/, and the recorded roads, road map, and gas stations into scripts/RivalCars/. The INIs are
@@ -57,6 +59,8 @@
     <Copy SourceFiles="RivalCars.ini" DestinationFolder="$(DeployDir)\scripts" Condition="!Exists('$(DeployDir)\scripts\RivalCars.ini')" />
     <MergeIni Shipped="HeatRun.ini" Installed="$(DeployDir)\scripts\HeatRun.ini" />
     <Copy SourceFiles="HeatRun.ini" DestinationFolder="$(DeployDir)\scripts" Condition="!Exists('$(DeployDir)\scripts\HeatRun.ini')" />
+    <!-- Police voices packed by tools/cop-voices/; not committed. -->
+    <Copy SourceFiles="../references/cops-vo/voices.zip" DestinationFolder="$(DeployDir)\scripts\RivalCars" SkipUnchangedFiles="true" Condition="Exists('../references/cops-vo/voices.zip')" />
     <Message Importance="high" Text="Deployed to $(DeployDir)\scripts" />
   </Target>
 
