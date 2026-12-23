@@ -68,7 +68,7 @@ namespace RivalCars.Heat
         RunRules rules = new RunRules(RunMode.Endless, 0);
         RunCar car;
         /// <summary>Null outside a run, and with voices off.</summary>
-        VoicePlayer voices;
+        IPoliceVoices voices;
         int now, nextLog, nextRoad, nextShare, trapUntil;
         bool onHighway;
         /// <summary>As of the last frame: a helicopter is there, and the way through a roadblock shows.</summary>
@@ -496,8 +496,8 @@ namespace RivalCars.Heat
             fleet.Messages = text => Say(text, MessageKind.Info, RunSound.None);
             helicopter = blockShown = helicopterSaw = carLow = busting = raceSeen = false;
             chases = 0;
-            voices = config.Voices ? new VoicePlayer(voicePath, fleet.Random, log.Event) : null;
-            log.Event(voices == null ? "voices off" : I($"voices: {voices.Count} files"));
+            voices = config.Voices ? MakeVoices() : null;
+            log.Event(voices == null ? "voices off" : I($"voices: {voices.Count} {(voices is GameVoices ? "kinds of the game's lines" : "files")}"));
             stations.Reset();
             spots.Reset();
             rivalHits.Clear();
@@ -508,6 +508,20 @@ namespace RivalCars.Heat
             log.Event("run started in " + vehicle.DisplayName + ", " + RunRules.NameOf(rules.Mode));
             bool yolo = rules.Mode == RunMode.Yolo;
             Say(yolo ? "YOLO run started" : "Run started", MessageKind.Info, RunSound.Start, yolo ? I($"{rules.RepairsLeft} repairs") : "");
+        }
+
+        IPoliceVoices MakeVoices()
+        {
+            if (config.VoiceSource != VoiceSource.Game)
+            {
+                var files = new VoicePlayer(voicePath, fleet.Random, log.Event);
+                if (files.Count > 0 || config.VoiceSource == VoiceSource.Nfs)
+                {
+                    return files;
+                }
+                files.Dispose();
+            }
+            return new GameVoices(fleet.Random, pilot => police.Speaker(pilot, Game.Player.Character.Position), log.Event);
         }
 
         /// <summary>Gives Rival Cars and Radar Detector their settings for the run.</summary>

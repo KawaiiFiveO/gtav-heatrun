@@ -137,6 +137,17 @@ namespace RivalCars.Heat
         /// <summary>Any of them sees the player, or the helicopter does.</summary>
         public bool PlayerSeen => helicopter.Sees || Active.Any(c => c.Sees);
 
+        /// <summary>Who speaks for the police: the nearest officer, or the helicopter's pilot, with their number; null for no one there.</summary>
+        public (Ped Ped, int Number)? Speaker(bool pilot, Vector3 player)
+        {
+            if (pilot)
+            {
+                return helicopter.Pilot is Ped flies ? (flies, 0) : ((Ped, int)?)null;
+            }
+            Cop nearest = Active.Where(c => !c.Officer.IsDead).OrderBy(c => c.Officer.Position.DistanceToSquared(player)).FirstOrDefault();
+            return nearest == null ? ((Ped, int)?)null : (nearest.Officer, nearest.Id);
+        }
+
         /// <summary>For Radar Detector: the cars, those after the player first, and their number; with a roadblock's at the end.</summary>
         public List<int> Handles(int now, out int chasing)
         {

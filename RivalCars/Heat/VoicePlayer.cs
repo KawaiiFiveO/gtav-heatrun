@@ -8,7 +8,7 @@ using RadarDetector;
 namespace RivalCars.Heat
 {
     /// <summary>Plays police voice lines from the WAV files in a ZIP file, one at a time. With no such file, it does nothing.</summary>
-    sealed class VoicePlayer : IDisposable
+    sealed class VoicePlayer : IPoliceVoices
     {
         const string Extension = ".wav";
         /// <summary>Of a line cut off by a more important one, s; and longest wait for the disk at the end, ms.</summary>

@@ -6,6 +6,9 @@ using RadarDetector;
 
 namespace RivalCars.Heat
 {
+    /// <summary>Whose police voice lines: of the files where there are any, and of the game elsewhere; of the files only; or of the game only.</summary>
+    enum VoiceSource { Auto, Nfs, Game }
+
     /// <summary>Settings from HeatRun.ini.</summary>
     sealed class HeatConfig
     {
@@ -139,8 +142,9 @@ namespace RivalCars.Heat
         /// <summary>By event, a game sound's name and set, or the name of mission audio; empty for none.</summary>
         public Dictionary<RunSound, string> Sounds;
 
-        /// <summary>Police voice lines play, where their files are installed.</summary>
+        /// <summary>Police speak; and whose lines.</summary>
         public bool Voices;
+        public VoiceSource VoiceSource;
 
         /// <summary>0 to 1; least time between lines, between two for the same kind of event, and between orders to stop and the dispatcher's questions, s, 0 for none.</summary>
         public float VoiceVolume, VoicePause, VoiceRepeat, VoiceOrders, VoiceStatus;
@@ -263,6 +267,7 @@ namespace RivalCars.Heat
                 GameFont = ini.GetValue("Hud", "Font", "DIN").Trim().Equals("Game", StringComparison.OrdinalIgnoreCase),
                 Sounds = ini.GetValue("Sounds", "On", true) ? RunSounds.Defaults.ToDictionary(s => s.Key, s => ini.GetValue("Sounds", s.Key.ToString(), s.Value)) : new Dictionary<RunSound, string>(),
                 Voices = ini.GetValue("Voices", "On", true),
+                VoiceSource = Enum.TryParse(ini.GetValue("Voices", "Source", "Auto").Trim(), true, out VoiceSource source) && Enum.IsDefined(typeof(VoiceSource), source) ? source : VoiceSource.Auto,
                 VoiceVolume = Percent(ini, "Voices", "Volume", 30f) / 100f,
                 VoicePause = Clamp(ini.GetValue("Voices", "Pause", 1f), 0f, 60f),
                 VoiceRepeat = Clamp(ini.GetValue("Voices", "Repeat", 15f), 0f, 600f),

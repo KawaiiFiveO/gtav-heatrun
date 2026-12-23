@@ -41,6 +41,9 @@ namespace RivalCars.Heat
 
         public bool Leaving => leftAt >= 0;
 
+        /// <summary>Null with no helicopter.</summary>
+        public Ped Pilot => Exists && pilot.Exists() ? pilot : null;
+
         /// <summary>At the last look; from above, it sees all around.</summary>
         public bool Sees { get; private set; }
 

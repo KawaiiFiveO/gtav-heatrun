@@ -56,6 +56,7 @@ namespace RivalCars.Tests
                 Assert.Equal(5, c.Spots);
                 Assert.Equal(180f, c.SpotsMove);
                 Assert.True(c.Voices);
+                Assert.Equal(VoiceSource.Auto, c.VoiceSource);
                 Assert.Equal(new[] { 0.3f, 1f, 15f, 25f, 60f }, new[] { c.VoiceVolume, c.VoicePause, c.VoiceRepeat, c.VoiceOrders, c.VoiceStatus });
                 Assert.Equal(new[] { 2, 3, 4, 4, 5, 6 }, c.Patrols);
                 Assert.Equal(new[] { 2, 3, 4, 5, 6, 8 }, c.Cops);

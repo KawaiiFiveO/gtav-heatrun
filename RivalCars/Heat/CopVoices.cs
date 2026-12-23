@@ -11,9 +11,26 @@ namespace RivalCars.Heat
         Roadblock, RoadblockHit, RoadblockPassed, Takedown, LeadTakedown, HeatUp, Helicopter, GaveUp, Lost, Found, Chase, ChaseAgain, BustFailed, Busting, Busted
     }
 
+    /// <summary>An event's lines, by kinds, of which one is said.</summary>
+    sealed class VoiceLine
+    {
+        public readonly string[] Kinds;
+        /// <summary>Said after it, one of each step, by the dispatcher and the officer in turns.</summary>
+        public readonly string[][] Answers;
+        /// <summary>Said each time, however short the time since the last one.</summary>
+        public bool Always;
+
+        public VoiceLine(string[] kinds, params string[][] answers)
+        {
+            Kinds = kinds;
+            Answers = answers;
+        }
+    }
+
     /// <summary>
     /// Which voice file plays, and when. Files are named by kind and number, as in "bBACKUP_REQUEST_Track #7"; an event with
-    /// no files of its kinds is silent. No game calls.
+    /// no files of its kinds is silent. The kinds aren't those that name streets, places, directions, or cars. With the game's own
+    /// lines, GameLines, a kind is one, and the game picks among its recordings. No game calls.
     /// </summary>
     sealed class CopVoices
     {
@@ -21,61 +38,46 @@ namespace RivalCars.Heat
         const int AnswerMs = 250, WaitMs = 4000;
         const string NumberMark = "_Track";
 
-        /// <summary>Kinds of files of an event. Those that name streets, places, directions, or cars aren't here.</summary>
-        sealed class Line
-        {
-            public readonly string[] Kinds;
-            /// <summary>Said after it, one of each step, by the dispatcher and the officer in turns.</summary>
-            public readonly string[][] Answers;
-            /// <summary>Said each time, however short the time since the last one.</summary>
-            public bool Always;
-
-            public Line(string[] kinds, params string[][] answers)
-            {
-                Kinds = kinds;
-                Answers = answers;
-            }
-        }
-
         static string[] Of(params string[] kinds) => kinds;
 
-        static readonly Dictionary<CopLine, Line> Lines = new Dictionary<CopLine, Line>
+        static readonly Dictionary<CopLine, VoiceLine> Lines = new Dictionary<CopLine, VoiceLine>
         {
-            [CopLine.Order] = new Line(Of("bREQUEST_SURRENDER_GENERIC", "bREQUEST_SURRENDER_REPEAT", "bREQUEST_SURRENDER_EXCESSIVE_SPEEDING")),
-            [CopLine.Status] = new Line(Of("bCONTROL_BUSTING_FAILED_STATUS_REQUEST_P1"), Of("bBUSTING_FAILED_STATUS_REQUEST_P2")),
-            [CopLine.Ram] = new Line(Of("bRAM_ATTEMPT_STARTED", "bRAM_ATTEMPT_STARTED_LOUDHAILER")),
-            [CopLine.Swipe] = new Line(Of("bGRIND_ATTEMPT_STARTED")),
-            [CopLine.Block] = new Line(Of("bBLOCK_ATTEMPT_STARTED")),
-            [CopLine.Pit] = new Line(Of("bPIT_ATTEMPT_STARTED")),
-            [CopLine.Contact] = new Line(Of("bRAM_ATTEMPT_FINISHED", "bCOLLISION_COP_TO_PLAYER_AGGRESSION")),
-            [CopLine.Rammed] = new Line(Of("bCOLLISION_PLAYER_TO_COP_AGGRESSION", "bREQUEST_SURRENDER_POLICE_COLLISION"), Of("bCOLLISION_CONTROL_CONFIRMATION")),
-            [CopLine.Landed] = new Line(Of("bPLAYER_JUMPED")),
-            [CopLine.CarLow] = new Line(Of("bCOLLISION_HEALTH_LOW_PLAYER")),
-            [CopLine.Race] = new Line(Of("bCHASE_TIMED_THREATEN_RACING")) { Always = true },
-            [CopLine.HelicopterLeaves] = new Line(Of("bHELICOPTER_DEPARTS"), Of("bCONTROL_CONFIRMATION_HELI")) { Always = true },
-            [CopLine.HelicopterThere] = new Line(Of("bHELICOPTER_ARRIVES"), Of("bCONTROL_CONFIRMATION_HELI")) { Always = true },
-            [CopLine.BackupDenied] = new Line(Of("bBACKUP_REQUEST"), Of("bCONTROL_BACKUP_REQUEST_NEGATIVE")),
-            [CopLine.Backup] = new Line(Of("bBACKUP_REQUEST"), Of("bCONTROL_BACKUP_REQUEST_AFFIRMATIVE")) { Always = true },
-            [CopLine.BackupStrong] = new Line(Of("bBACKUP_REQUEST"), Of("bCONTROL_BACKUP_REQUEST_AFFIRMATIVE_UPGRADED")) { Always = true },
-            [CopLine.Roadblock] = new Line(Of("bCONTROL_ROADBLOCK_PROPS_SETUP_HIGHWAY_PATROL"), Of("bGENERIC_CONFIRMATION")) { Always = true },
-            [CopLine.RoadblockHit] = new Line(Of("bROADBLOCK_PROPS_HIT_STILL_GOING")) { Always = true },
-            [CopLine.RoadblockPassed] = new Line(Of("bROADBLOCK_PROPS_AVOIDED")) { Always = true },
-            [CopLine.Takedown] = new Line(Of("bPATROL_CAR_DISABLED_GENERIC"), Of("bCONTROL_GENERIC_CONFIRMATION")),
-            [CopLine.LeadTakedown] = new Line(Of("bPATROL_CAR_DISABLED_GENERIC"), Of("bCONTROL_NEW_LEAD_CAR_REQUIRED"), Of("bNEW_LEAD_CAR_AVAILABLE")),
-            [CopLine.HeatUp] = new Line(Of("bESCALATION")) { Always = true },
-            [CopLine.Helicopter] = new Line(Of("bHELICOPTER_DISPATCHED"), Of("bHELICOPTER_DISPATCHED_CONTROL")) { Always = true },
-            [CopLine.GaveUp] = new Line(Of("bCONTROL_ESCAPED_COOLDOWN_GENERIC"), Of("bESCAPED_COOLDOWN_GENERIC")) { Always = true },
-            [CopLine.Lost] = new Line(Of("bLOST_GENERIC"), Of("bSEARCH_STARTED_GENERIC")) { Always = true },
-            [CopLine.Found] = new Line(Of("bFOUND_GENERIC", "bFOUND_GENERIC_HIGH", "bFOUND_LOUDHAILER"), Of("bCONTROL_FOUND_GENERIC")) { Always = true },
-            [CopLine.Chase] = new Line(Of("bPURSUIT_START_GENERIC"), Of("bCONTROL_PURSUIT_START_GENERIC", "bCONTROL_PURSUIT_START_GENERIC_NIGHT")) { Always = true },
-            [CopLine.ChaseAgain] = new Line(Of("bPURSUIT_START_SAME_DAY_OR_NIGHT"), Of("bPURSUIT_START_SAME_DAY_OR_NIGHT_CONTROL_GENERIC")) { Always = true },
-            [CopLine.BustFailed] = new Line(Of("bBUSTING_FAILED_P1"), Of("bCONTROL_BUSTING_FAILED_GENERIC")),
-            [CopLine.Busting] = new Line(Of("bBUSTING")),
-            [CopLine.Busted] = new Line(Of("bBUSTED"), Of("bPURSUIT_END_SURRENDER")) { Always = true },
+            [CopLine.Order] = new VoiceLine(Of("bREQUEST_SURRENDER_GENERIC", "bREQUEST_SURRENDER_REPEAT", "bREQUEST_SURRENDER_EXCESSIVE_SPEEDING")),
+            [CopLine.Status] = new VoiceLine(Of("bCONTROL_BUSTING_FAILED_STATUS_REQUEST_P1"), Of("bBUSTING_FAILED_STATUS_REQUEST_P2")),
+            [CopLine.Ram] = new VoiceLine(Of("bRAM_ATTEMPT_STARTED", "bRAM_ATTEMPT_STARTED_LOUDHAILER")),
+            [CopLine.Swipe] = new VoiceLine(Of("bGRIND_ATTEMPT_STARTED")),
+            [CopLine.Block] = new VoiceLine(Of("bBLOCK_ATTEMPT_STARTED")),
+            [CopLine.Pit] = new VoiceLine(Of("bPIT_ATTEMPT_STARTED")),
+            [CopLine.Contact] = new VoiceLine(Of("bRAM_ATTEMPT_FINISHED", "bCOLLISION_COP_TO_PLAYER_AGGRESSION")),
+            [CopLine.Rammed] = new VoiceLine(Of("bCOLLISION_PLAYER_TO_COP_AGGRESSION", "bREQUEST_SURRENDER_POLICE_COLLISION"), Of("bCOLLISION_CONTROL_CONFIRMATION")),
+            [CopLine.Landed] = new VoiceLine(Of("bPLAYER_JUMPED")),
+            [CopLine.CarLow] = new VoiceLine(Of("bCOLLISION_HEALTH_LOW_PLAYER")),
+            [CopLine.Race] = new VoiceLine(Of("bCHASE_TIMED_THREATEN_RACING")) { Always = true },
+            [CopLine.HelicopterLeaves] = new VoiceLine(Of("bHELICOPTER_DEPARTS"), Of("bCONTROL_CONFIRMATION_HELI")) { Always = true },
+            [CopLine.HelicopterThere] = new VoiceLine(Of("bHELICOPTER_ARRIVES"), Of("bCONTROL_CONFIRMATION_HELI")) { Always = true },
+            [CopLine.BackupDenied] = new VoiceLine(Of("bBACKUP_REQUEST"), Of("bCONTROL_BACKUP_REQUEST_NEGATIVE")),
+            [CopLine.Backup] = new VoiceLine(Of("bBACKUP_REQUEST"), Of("bCONTROL_BACKUP_REQUEST_AFFIRMATIVE")) { Always = true },
+            [CopLine.BackupStrong] = new VoiceLine(Of("bBACKUP_REQUEST"), Of("bCONTROL_BACKUP_REQUEST_AFFIRMATIVE_UPGRADED")) { Always = true },
+            [CopLine.Roadblock] = new VoiceLine(Of("bCONTROL_ROADBLOCK_PROPS_SETUP_HIGHWAY_PATROL"), Of("bGENERIC_CONFIRMATION")) { Always = true },
+            [CopLine.RoadblockHit] = new VoiceLine(Of("bROADBLOCK_PROPS_HIT_STILL_GOING")) { Always = true },
+            [CopLine.RoadblockPassed] = new VoiceLine(Of("bROADBLOCK_PROPS_AVOIDED")) { Always = true },
+            [CopLine.Takedown] = new VoiceLine(Of("bPATROL_CAR_DISABLED_GENERIC"), Of("bCONTROL_GENERIC_CONFIRMATION")),
+            [CopLine.LeadTakedown] = new VoiceLine(Of("bPATROL_CAR_DISABLED_GENERIC"), Of("bCONTROL_NEW_LEAD_CAR_REQUIRED"), Of("bNEW_LEAD_CAR_AVAILABLE")),
+            [CopLine.HeatUp] = new VoiceLine(Of("bESCALATION")) { Always = true },
+            [CopLine.Helicopter] = new VoiceLine(Of("bHELICOPTER_DISPATCHED"), Of("bHELICOPTER_DISPATCHED_CONTROL")) { Always = true },
+            [CopLine.GaveUp] = new VoiceLine(Of("bCONTROL_ESCAPED_COOLDOWN_GENERIC"), Of("bESCAPED_COOLDOWN_GENERIC")) { Always = true },
+            [CopLine.Lost] = new VoiceLine(Of("bLOST_GENERIC"), Of("bSEARCH_STARTED_GENERIC")) { Always = true },
+            [CopLine.Found] = new VoiceLine(Of("bFOUND_GENERIC", "bFOUND_GENERIC_HIGH", "bFOUND_LOUDHAILER"), Of("bCONTROL_FOUND_GENERIC")) { Always = true },
+            [CopLine.Chase] = new VoiceLine(Of("bPURSUIT_START_GENERIC"), Of("bCONTROL_PURSUIT_START_GENERIC", "bCONTROL_PURSUIT_START_GENERIC_NIGHT")) { Always = true },
+            [CopLine.ChaseAgain] = new VoiceLine(Of("bPURSUIT_START_SAME_DAY_OR_NIGHT"), Of("bPURSUIT_START_SAME_DAY_OR_NIGHT_CONTROL_GENERIC")) { Always = true },
+            [CopLine.BustFailed] = new VoiceLine(Of("bBUSTING_FAILED_P1"), Of("bCONTROL_BUSTING_FAILED_GENERIC")),
+            [CopLine.Busting] = new VoiceLine(Of("bBUSTING")),
+            [CopLine.Busted] = new VoiceLine(Of("bBUSTED"), Of("bPURSUIT_END_SURRENDER")) { Always = true },
         };
 
         /// <summary>By kind, its files, and those not played yet in this round, in a random order.</summary>
         readonly Dictionary<string, List<string>> files, left;
+        readonly IReadOnlyDictionary<CopLine, VoiceLine> lines;
         readonly Random random;
         /// <summary>By line, game time it was wanted at, and last said at, ms.</summary>
         readonly Dictionary<CopLine, int> wanted = new Dictionary<CopLine, int>(), said = new Dictionary<CopLine, int>();
@@ -86,16 +88,31 @@ namespace RivalCars.Heat
         int free;
 
         /// <summary>names are those of the files there, without their extension.</summary>
-        public CopVoices(IEnumerable<string> names, Random random)
+        public CopVoices(IEnumerable<string> names, Random random) : this(names, random, Lines)
+        {
+        }
+
+        CopVoices(IEnumerable<string> names, Random random, IReadOnlyDictionary<CopLine, VoiceLine> lines)
         {
             this.random = random;
-            var used = new HashSet<string>(Kinds);
+            this.lines = lines;
+            var used = new HashSet<string>(KindsOf(lines));
             files = names.GroupBy(KindOf).Where(g => used.Contains(g.Key)).ToDictionary(g => g.Key, g => g.ToList());
             left = files.Keys.ToDictionary(k => k, k => new List<string>());
         }
 
         /// <summary>Every kind of file that's used.</summary>
-        public static IEnumerable<string> Kinds => Lines.Values.SelectMany(l => l.Kinds.Concat(l.Answers.SelectMany(a => a))).Distinct();
+        public static IEnumerable<string> Kinds => KindsOf(Lines);
+
+        /// <summary>With the game's own lines.</summary>
+        public static CopVoices OfGame(Random random)
+        {
+            // Those the game has no line for are silent, and the rest repeat as the files do.
+            Dictionary<CopLine, VoiceLine> lines = Lines.ToDictionary(l => l.Key, l => GameLines.Of(l.Key, l.Value.Always));
+            return new CopVoices(KindsOf(lines), random, lines);
+        }
+
+        static IEnumerable<string> KindsOf(IReadOnlyDictionary<CopLine, VoiceLine> lines) => lines.Values.SelectMany(l => l.Kinds.Concat(l.Answers.SelectMany(a => a))).Distinct();
 
         /// <summary>Files that can play.</summary>
         public int Count => files.Values.Sum(f => f.Count);
@@ -160,13 +177,13 @@ namespace RivalCars.Heat
             }
             CopLine line = wanted.Keys.Max();
             wanted.Remove(line);
-            string file = Pick(Lines[line].Kinds);
+            string file = Pick(lines[line].Kinds);
             if (file != null)
             {
                 said[line] = now;
                 last = line;
                 answers.Clear();
-                foreach (string[] answer in Lines[line].Answers)
+                foreach (string[] answer in lines[line].Answers)
                 {
                     answers.Enqueue(answer);
                 }
@@ -175,7 +192,7 @@ namespace RivalCars.Heat
         }
 
         bool IsRepeat(CopLine line, int now, HeatConfig config) =>
-            !Lines[line].Always && said.TryGetValue(line, out int at) && now >= at && now - at < (line == CopLine.Order ? config.VoiceOrders : line == CopLine.Status ? config.VoiceStatus : config.VoiceRepeat) * 1000f;
+            !lines[line].Always && said.TryGetValue(line, out int at) && now >= at && now - at < (line == CopLine.Order ? config.VoiceOrders : line == CopLine.Status ? config.VoiceStatus : config.VoiceRepeat) * 1000f;
 
         /// <summary>One of any of the kinds, each file once before any comes again; null for no files.</summary>
         string Pick(string[] kinds)

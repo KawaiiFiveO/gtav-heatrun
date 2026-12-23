@@ -196,6 +196,75 @@ namespace RivalCars.Tests
             Assert.Equal(said, voices.Next(5000 + after, false, Config) != null);
         }
 
+        /// <summary>What's said for an event with the game's own lines, with its answers.</summary>
+        static List<string> SaidByGame(CopLine line, int seed = 1)
+        {
+            CopVoices voices = CopVoices.OfGame(new Random(seed));
+            var said = new List<string>();
+            voices.Want(5000, line);
+            for (int now = 5000; now < 20000; now += 1000)
+            {
+                string next = voices.Next(now, false, Config);
+                if (next != null)
+                {
+                    said.Add(next);
+                    voices.Next(now + 100, true, Config);
+                }
+            }
+            return said;
+        }
+
+        [Fact]
+        public void TheGamesLinesCoverTheMainEvents()
+        {
+            Assert.Equal(new[] { "SUSPECT_SPOTTED" }, SaidByGame(CopLine.Chase));
+            Assert.Equal(new[] { "SUSPECT_LOST" }, SaidByGame(CopLine.Lost));
+            Assert.Equal(new[] { "REQUEST_BACKUP", "UNIT_RESPONDING_DISPATCH" }, SaidByGame(CopLine.Backup));
+            Assert.Equal(new[] { "REQUEST_NOOSE", "UNIT_RESPONDING_DISPATCH" }, SaidByGame(CopLine.BackupStrong));
+            Assert.EndsWith("_MEGAPHONE", Assert.Single(SaidByGame(CopLine.Order)));
+            // The game has none.
+            Assert.All(new[] { CopLine.Status, CopLine.Race, CopLine.Roadblock, CopLine.GaveUp }, l => Assert.Empty(SaidByGame(l)));
+        }
+
+        [Fact]
+        public void TheGamesLinesVaryAndRepeatAsFilesDo()
+        {
+            Assert.True(Enumerable.Range(0, 20).SelectMany(seed => SaidByGame(CopLine.Order, seed)).Distinct().Count() > 1);
+            CopVoices voices = CopVoices.OfGame(new Random(1));
+            voices.Want(5000, CopLine.Rammed);
+            Assert.NotNull(voices.Next(5000, false, Config));
+            voices.Want(15000, CopLine.Rammed);
+            Assert.Null(voices.Next(15000, false, Config));
+            voices.Want(21000, CopLine.Rammed);
+            Assert.NotNull(voices.Next(21000, false, Config));
+        }
+
+        [Fact]
+        public void OfficersKeepTheirVoiceAndReportsHaveTheirOwn()
+        {
+            Assert.Equal(GameLines.VoiceOf("SUSPECT_LOST", 3), GameLines.VoiceOf("CRASH_GENERIC", 3));
+            Assert.Equal(GameLines.Voices.Count, Enumerable.Range(0, 30).Select(i => GameLines.VoiceOf("SUSPECT_LOST", i)).Distinct().Count());
+            Assert.Single(Enumerable.Range(0, 30).Select(i => GameLines.VoiceOf("UNIT_RESPONDING_DISPATCH", i)).Distinct());
+        }
+
+        [Theory]
+        [InlineData("SUSPECT_LOST", false, "SPEECH_PARAMS_FORCE_FRONTEND")]
+        [InlineData("STOP_VEHICLE_CAR_MEGAPHONE", false, "SPEECH_PARAMS_FORCE_MEGAPHONE")]
+        [InlineData("SPOT_SUSPECT_CHOPPER_MEGAPHONE", true, "SPEECH_PARAMS_FORCE_HELI")]
+        public void MegaphonesAreHeardFromTheirPlace(string kind, bool helicopter, string how)
+        {
+            Assert.Equal(helicopter, GameLines.IsHelicopter(kind));
+            Assert.Equal(how, GameLines.ParamsOf(kind));
+        }
+
+        [Theory]
+        [InlineData("", "Auto")]
+        [InlineData("Source = NFS", "Nfs")]
+        [InlineData("Source = game", "Game")]
+        [InlineData("Source = 7", "Auto")]
+        [InlineData("Source = other", "Auto")]
+        public void ReadsTheSource(string line, string source) => Assert.Equal(source, HeatSettings.From("[Voices]\n" + line + "\n").VoiceSource.ToString());
+
         [Fact]
         public void GoesOnAfterTheGamesTimeStartsOver()
         {
