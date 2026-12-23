@@ -40,6 +40,7 @@ namespace RadarDetector.Tests
                     Config read = Config.Load(shipped);
                     Assert.Equal(empty.Mode, read.Mode);
                     Assert.Equal(DetectorMode.Arcade, read.Mode);
+                    Assert.Equal(new[] { Placement.Adversarial, Placement.Adversarial }, new[] { empty.Placement, read.Placement });
                     Assert.Equal(empty.MuteKey, read.MuteKey);
                     Assert.Equal(empty.HideKey, read.HideKey);
                     Assert.Equal(Keys.Shift | Keys.F6, read.HideKey);

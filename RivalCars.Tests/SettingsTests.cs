@@ -84,7 +84,7 @@ namespace RivalCars.Tests
                     Assert.True(c.Advantage);
                     Assert.Equal(new[] { 0.02f, 0.16f, 0.5f }, new[] { c.AdvantageX, c.AdvantageY, c.AdvantageSize });
                     Assert.Equal(3, c.MaxRivals);
-                    Assert.Equal(60f, c.Interval);
+                    Assert.Equal(30f, c.Interval);
                     Assert.Equal(0.1f, c.OncomingChance, 4);
                     Assert.Equal(0.15f, c.GroupChance, 4);
                     Assert.Equal(1f, c.ChallengeChance);
