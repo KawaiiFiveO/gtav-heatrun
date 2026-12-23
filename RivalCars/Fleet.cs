@@ -70,6 +70,11 @@ namespace RivalCars
             return rival;
         }
 
+        /// <summary>Shows messages for the player in place of the game's notifications; null for those.</summary>
+        public Action<string> Messages { get; set; }
+
+        public void Say(string text) => (Messages ?? GameApi.Notify)(text);
+
         public Rival Nearest(Vector3 position) =>
             Rivals.Where(r => r.Car.Exists()).OrderBy(r => r.Car.Position.DistanceTo(position)).FirstOrDefault();
 

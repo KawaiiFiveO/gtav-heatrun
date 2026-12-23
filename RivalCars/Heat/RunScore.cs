@@ -54,6 +54,9 @@ namespace RivalCars.Heat
         /// <summary>seconds is the length of the chase.</summary>
         public int Escape(float seconds, int heat) => Add(config.Escape + seconds * config.EscapePerSecond, heat);
 
+        /// <summary>Past a roadblock, through its gap or its cars: no combo, and no Heat bonus.</summary>
+        public int Roadblock() => Add(config.Roadblock, 0);
+
         public int RivalWreck(int heat) => Add(config.RivalWreck, heat);
 
         /// <summary>Returns the points cashed out.</summary>

@@ -55,6 +55,8 @@ namespace RivalCars.Heat
         public bool Busy => On || calledAt >= 0;
 
         public Vector3 Goal => route.Goal;
+        /// <summary>Null with no race on.</summary>
+        public RaceRoute Route => On ? route : null;
         public int Place => race.Place;
         public int Field => race.Field;
         public bool Hot => race.Hot;
@@ -137,7 +139,7 @@ namespace RivalCars.Heat
             if (here.Count == 0)
             {
                 calledAt = -1;
-                GameApi.Notify("~b~HeatRun~w~: No rivals came");
+                fleet.Say("No rivals came");
                 return false;
             }
             if (now - calledAt < CallMs && !here.Any(r => r.Car.Position.DistanceTo(player.Position) < CallNear))

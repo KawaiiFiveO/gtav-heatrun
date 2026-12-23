@@ -7,7 +7,7 @@ using RivalCars.Heat;
 
 namespace RivalCars
 {
-    /// <summary>Drives RoadDriver on made-up roads with walls and traffic, and prints speed, hits, and stops. Arguments: v for each hit, quick for fewer runs, blind for a driver that sees no traffic; loop <roads file> for laps of the recorded loop; cars <roads file> <name:top km/h:accel:brake:grip>... for lap times; map <folder of roads.csv and roadmap.csv> <vehicles per km> <runs> <minutes> for drives over the road map, and unplanned to take the nearest recorded road, not the route's; follow <folder> [<gap, m>...] for rivals after a leader; chase <folder with HeatRun.ini> [<runs> <minutes> <leader's top km/h>] for police after a leader; shortcuts <folder> for drives over each shortcut, with cross traffic and people; learn <folder> <km> <vehicles per km> [<value>...] for what's learned of profiles from watching them; learnlaps <folder> <folder of recordings> <cars.csv> for what's learned from recorded laps; learndrive <folder> <player.csv> <cars.csv> [<learning.txt> <output folder>] for what's learned from the game's recording of the player, and with the game's learning.txt, that file with curves from the recording, and its profiles/player.ini, locked.</summary>
+    /// <summary>Drives RoadDriver on made-up roads with walls and traffic, and prints speed, hits, and stops. Arguments: v for each hit, quick for fewer runs, blind for a driver that sees no traffic; loop <roads file> for laps of the recorded loop; cars <roads file> <name:top km/h:accel:brake:grip>... for lap times; map <folder of roads.csv and roadmap.csv> <vehicles per km> <runs> <minutes> for drives over the road map, and unplanned to take the nearest recorded road, not the route's; follow <folder> [<gap, m>...] for rivals after a leader; chase <folder with HeatRun.ini> [<runs> <minutes> <leader's top km/h>] for police after a leader; block <folder with HeatRun.ini> for rivals and police at roadblocks; shortcuts <folder> for drives over each shortcut, with cross traffic and people; learn <folder> <km> <vehicles per km> [<value>...] for what's learned of profiles from watching them; learnlaps <folder> <folder of recordings> <cars.csv> for what's learned from recorded laps; learndrive <folder> <player.csv> <cars.csv> [<learning.txt> <output folder>] for what's learned from the game's recording of the player, and with the game's learning.txt, that file with curves from the recording, and its profiles/player.ini, locked.</summary>
     static partial class Program
     {
         sealed class Car
@@ -279,6 +279,13 @@ namespace RivalCars
             {
                 int at = Array.IndexOf(args, "learn");
                 Learn(args[at + 1], float.Parse(args[at + 2], CultureInfo.InvariantCulture), float.Parse(args[at + 3], CultureInfo.InvariantCulture), args.Skip(at + 4));
+                return;
+            }
+            if (args.Contains("block"))
+            {
+                string folder = args[Array.IndexOf(args, "block") + 1];
+                human = HumanRoads.Load(System.IO.Path.Combine(folder, "roads.csv"), System.IO.Path.Combine(folder, "shortcuts.csv"));
+                Blocks(RoadMap.Load(System.IO.Path.Combine(folder, "roadmap.csv"), human), HeatConfig.Load(System.IO.Path.Combine(folder, "HeatRun.ini")));
                 return;
             }
             if (args.Contains("chase") || args.Contains("follow") || args.Contains("shortcuts"))

@@ -30,6 +30,8 @@ namespace RivalCars
         const float ResetTime = 2.5f, ResetRange = 60f;
         /// <summary>Nudged vehicles' speed sideways, m/s.</summary>
         const float NudgeSpeed = 1.6f;
+        /// <summary>A vehicle this slow stands, m/s.</summary>
+        const float Standing = 2f;
         const float StuckSpeed = 20f / ToKmh, StuckTime = 10f;
         const int HitGapMs = 1000, PlanMs = 100, BrakeLightMs = 250;
         /// <summary>Oncoming cars close at over 100 m/s.</summary>
@@ -743,7 +745,13 @@ namespace RivalCars
                     continue;
                 }
                 Vector3 size = SizeOf(v);
-                traffic.Add(new Obstacle(v.Handle, v.Position, v.Velocity, size.X / 2f, size.Y / 2f, v != player && !GameApi.IsMissionEntity(v)));
+                (float halfWidth, float halfLength) = (size.X / 2f, size.Y / 2f);
+                if (v.Speed < Standing && Road?.Road != null)
+                {
+                    // Such as wrecks and roadblocks, which can be across the road.
+                    (halfWidth, halfLength) = Obstacle.Turned(halfWidth, halfLength, Flatland.Flat(v.ForwardVector), Flatland.Flat(Road.Road.TangentAt(Road.Road.Locate(v.Position).Along)));
+                }
+                traffic.Add(new Obstacle(v.Handle, v.Position, v.Velocity, halfWidth, halfLength, v != player && !GameApi.IsMissionEntity(v)));
             }
             traffic.AddRange(walls.Found);
             if (onMap && Planned.StreetAhead(StreetsNear))

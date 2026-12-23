@@ -23,6 +23,13 @@ namespace RivalCars
             HalfLength = halfLength;
             Nudgeable = nudgeable;
         }
+
+        /// <summary>Half of the width and length along a road that a standing vehicle takes up, by the way it faces; both ways are flat and of unit length.</summary>
+        public static (float HalfWidth, float HalfLength) Turned(float halfWidth, float halfLength, Vector3 facing, Vector3 way)
+        {
+            float along = Math.Abs(Vector3.Dot(facing, way)), across = Math.Abs(Vector3.Dot(facing, Flatland.Right(way)));
+            return (along * halfWidth + across * halfLength, along * halfLength + across * halfWidth);
+        }
     }
 
     /// <summary>Room to drive in between walls, as offsets to the right of the road's line, m.</summary>

@@ -517,6 +517,94 @@ namespace RivalCars.Tests
         }
     }
 
+    public class RoadblockTests
+    {
+        static readonly HeatConfig Config = HeatSettings.From("");
+
+        [Fact]
+        public void ThereIsAlwaysAGapOnTheLanes()
+        {
+            var sides = new System.Collections.Generic.HashSet<int>();
+            for (int seed = 0; seed < 400; seed++)
+            {
+                var random = new Random(seed);
+                int count = 2 + seed % 4;
+                Lanes lanes = seed % 3 == 0 ? Lanes.Two(count, 2f).Moved(-3f) : Lanes.OneWay(count);
+                float wanted = 5f + seed % 8;
+                BlockLayout block = RoadblockPlan.Make(lanes, wanted, random);
+                float left = lanes.First - Lanes.Width / 2f, right = lanes.Last + Lanes.Width / 2f, gap = block.GapRight - block.GapLeft;
+                Assert.True(gap >= Math.Min(wanted, count == 2 ? 6f : 7.8f) - 0.01f, $"gap {gap} of {wanted} on {count} lanes");
+                Assert.True(block.GapLeft >= left - 0.01f && block.GapRight <= right + 0.01f);
+                foreach (BlockCar car in block.Cars)
+                {
+                    float half = RoadblockPlan.WidthAt(car.Turn) / 2f;
+                    Assert.True(car.Side + half <= block.GapLeft + 0.01f || car.Side - half >= block.GapRight - 0.01f, $"a car in the gap, {count} lanes, seed {seed}");
+                    Assert.InRange(car.Side, left - 1f, right + 1f);
+                }
+                Assert.InRange(block.Cars.Count, 2, 6);
+                float middle = (block.GapLeft + block.GapRight) / 2f - (left + right) / 2f;
+                Assert.Equal(count == 2 ? Math.Sign(middle) : 0, block.GapSide);
+                Assert.True(count == 2 || Math.Abs(middle) < 2.6f, $"gap {middle} m from the middle of {count} lanes");
+                sides.Add(block.GapSide);
+            }
+            Assert.Equal(3, sides.Count);
+        }
+
+        [Fact]
+        public void TheUsualGapFitsTwoLanes()
+        {
+            BlockLayout block = RoadblockPlan.Make(Lanes.OneWay(2), Config.RoadblockGap, new Random(1));
+            Assert.InRange(block.GapRight - block.GapLeft, 6.5f, 7f);
+        }
+
+        static RoadNode Node(float along, float side = 0f, int lanes = 2, float height = 0f, bool highway = true) =>
+            new RoadNode(new Vector3(side, along, height), new Vector3(0f, 1f, 0f), highway ? RoadNode.HighwayFlag : 0).With(Lanes.OneWay(lanes));
+
+        [Fact]
+        public void ComesWhereThePlayerSeesItInTime()
+        {
+            Assert.Equal(550f, RoadblockPlan.Find(d => Node(d), 550f, 1050f));
+            // Past a bend that ends at 700 m, and past a hill at 450 m.
+            Assert.InRange(RoadblockPlan.Find(d => Node(d, d < 700f ? (700f - d) * (700f - d) / 1000f : 0f), 550f, 1050f).Value, 750f, 950f);
+            Assert.InRange(RoadblockPlan.Find(d => Node(d, height: d > 300f && d < 600f ? (float)Math.Sin((d - 300f) / 300f * Math.PI) * 12f : 0f), 550f, 1050f).Value, 700f, 850f);
+        }
+
+        [Fact]
+        public void NeedsLanesAndRoad()
+        {
+            Assert.Null(RoadblockPlan.Find(d => Node(d, lanes: 1), 550f, 1050f));
+            Assert.Null(RoadblockPlan.Find(d => Node(d, highway: false), 550f, 1050f));
+            Assert.Null(RoadblockPlan.Find(d => d > 500f ? (RoadNode?)null : Node(d), 550f, 1050f));
+            // Not where lanes end, at 660 m.
+            Assert.Equal(700f, RoadblockPlan.Find(d => Node(d, lanes: d < 660f ? 3 : 2), 650f, 1050f));
+        }
+
+        [Fact]
+        public void OneAtATimeWithTimeBetween()
+        {
+            var timer = new RoadblockTimer();
+            bool Due(float seconds, bool chase) => Enumerable.Range(0, (int)(seconds * 10f)).Select(i => timer.IsDue(0.1f, chase)).Last();
+            Assert.False(Due(100f, false));
+            Assert.False(Due(19f, true));
+            Assert.True(Due(2f, true));
+            timer.Done(60f);
+            Assert.False(Due(59f, true));
+            Assert.True(Due(2f, true));
+            timer.Reset();
+            Assert.False(Due(19f, true));
+        }
+
+        [Fact]
+        public void CarsAcrossTheRoadTakeUpMoreOfIt()
+        {
+            Vector3 north = new Vector3(0f, 1f, 0f), east = new Vector3(1f, 0f, 0f);
+            Assert.Equal((1f, 2.5f), Obstacle.Turned(1f, 2.5f, north, north));
+            Assert.Equal((2.5f, 1f), Obstacle.Turned(1f, 2.5f, -east, north));
+            (float width, _) = Obstacle.Turned(1f, 2.5f, Flatland.Flat(north + east), north);
+            Assert.Equal(2.475f, width, 2);
+        }
+    }
+
     public class HeliFlightTests
     {
         const float Dt = 1f / 60f, Top = 350f / 3.6f;

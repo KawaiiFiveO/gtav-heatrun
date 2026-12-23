@@ -57,6 +57,9 @@ namespace RivalCars
             return Function.Call<float>(Hash.GET_RENDERED_CHARACTER_HEIGHT, size, font) * LineSpacing;
         }
 
+        /// <summary>Share of the screen's height of a line's letters.</summary>
+        public static float HeightOf(float size) => Function.Call<float>(Hash.GET_RENDERED_CHARACTER_HEIGHT, size, Condensed);
+
         /// <summary>Share of the screen's width that a text takes up.</summary>
         public static float WidthOf(string text, float size)
         {

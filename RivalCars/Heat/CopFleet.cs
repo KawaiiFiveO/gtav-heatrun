@@ -76,6 +76,7 @@ namespace RivalCars.Heat
         readonly PoliceRadio radio;
         readonly SearchArea area;
         readonly Helicopter helicopter;
+        readonly Roadblock roadblock;
         readonly Action<string> log;
         int nextId = 1, nextTry, nextSpawn, loadStart;
         string carName;
@@ -97,9 +98,13 @@ namespace RivalCars.Heat
             area = new SearchArea(random);
             this.log = log;
             helicopter = new Helicopter(log);
+            roadblock = new Roadblock(random, log);
         }
 
         public HeliShift Heli { get; } = new HeliShift();
+
+        /// <summary>The way through a roadblock ahead; null for none.</summary>
+        public Fork? BlockGap => roadblock.Gap;
 
         public IEnumerable<Cop> All => cops;
 
@@ -108,12 +113,12 @@ namespace RivalCars.Heat
         /// <summary>Any of them sees the player, or the helicopter does.</summary>
         public bool PlayerSeen => helicopter.Sees || Active.Any(c => c.Sees);
 
-        /// <summary>For Radar Detector: the cars, those after the player first, and their number.</summary>
+        /// <summary>For Radar Detector: the cars, those after the player first, and their number; with a roadblock's at the end.</summary>
         public List<int> Handles(int now, out int chasing)
         {
             const float Lately = 0.5f;
             chasing = Active.Count(c => c.Chased(now, Lately));
-            return Active.OrderBy(c => c.Chased(now, Lately) ? 0 : 1).Select(c => c.Car.Handle).ToList();
+            return Active.OrderBy(c => c.Chased(now, Lately) ? 0 : 1).Select(c => c.Car.Handle).Concat(roadblock.Handles).ToList();
         }
 
         /// <summary>Distance to the nearest that can arrest the player, m; not those after rivals.</summary>
@@ -242,6 +247,21 @@ namespace RivalCars.Heat
                 Fill(now, target, state, config, heat);
             }
             return takedowns;
+        }
+
+        /// <summary>Roadblocks on the player's road ahead, a race's route or the road straight on. True in the frame the player gets past one.</summary>
+        public bool UpdateRoadblock(int now, float dt, Entity target, Pursuit state, RaceRoute route, HeatConfig config, int heat)
+        {
+            Func<float, RoadNode?> Ahead()
+            {
+                Vector3 way = Flatland.Flat(target.Velocity);
+                if (route != null)
+                {
+                    return route.Ahead(target.Position, way);
+                }
+                return fleet.Map.Find(target.Position, way, OnRoad, out MapRoad road, out float along) ? distance => fleet.Map.NodeAhead(road, along, distance) : (Func<float, RoadNode?>)null;
+            }
+            return roadblock.Update(now, dt, target, state == Pursuit.Chase && heat >= config.RoadblockFrom, PlayerSeen, Ahead, config, heat);
         }
 
         /// <summary>On its way to a place that the player still has in front of them.</summary>
@@ -393,6 +413,7 @@ namespace RivalCars.Heat
         void Reset()
         {
             helicopter.Remove("cleared");
+            roadblock.Reset();
             Heli.Reset();
             carName = null;
             meetUntil = -1;

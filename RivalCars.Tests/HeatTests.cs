@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Windows.Forms;
 using RivalCars.Heat;
 using Xunit;
@@ -37,6 +38,8 @@ namespace RivalCars.Tests
                 Assert.Equal(RunMode.Endless, c.Mode);
                 Assert.Equal(Keys.Control | Keys.F8, c.SwitchMode);
                 Assert.Equal(new[] { 5, 0, 4 }, new[] { c.Repairs, c.BestYolo, c.HeliFrom });
+                Assert.Equal(new[] { 5, 150 }, new[] { c.RoadblockFrom, c.Roadblock });
+                Assert.Equal(new[] { 60f, 7f }, new[] { c.RoadblockEvery, c.RoadblockGap });
                 Assert.Equal(new[] { 60f, 120f, 250f, 350f / 3.6f }, new[] { c.HeliTime, c.HeliEvery, c.HeliView, c.HeliSpeed });
                 Assert.Equal(60.0, c.PitSpin * 180.0 / Math.PI, 3);
                 Assert.Equal(new[] { 15f, 10f, 1f, 20f, 5f, 0.5f }, new[] { c.HeatTakedown, c.HeatTrap, c.HeatTrapPer10, c.HeatEscape, c.HeatEscapeTakedown, c.HeatChase });
@@ -44,7 +47,8 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { 1000, 500, 250 }, c.Races);
                 Assert.Equal(new[] { 200, 100, 10, 300, 10, 250, 0 }, new[] { c.Takedown, c.ComboStep, c.TrapPerKmh, c.Escape, c.EscapePerSecond, c.RivalWreck, c.Best });
                 Assert.Equal(new[] { 10f, 1.5f, 200f }, new[] { c.ComboTime, c.HotRace, c.TrapSpeed });
-                Assert.Equal(new[] { 0.02f, 0.3f, 0.5f }, new[] { c.HudX, c.HudY, c.HudSize });
+                Assert.Equal(new[] { 0.02f, 0.3f, 0.5f, 0.5f, 0.9f }, new[] { c.HudX, c.HudY, c.HudSize, c.MessagesX, c.MessagesY });
+                Assert.Equal(RunSounds.Defaults.OrderBy(s => s.Key), c.Sounds.OrderBy(s => s.Key));
                 Assert.Equal(new[] { 2, 3, 4, 4, 5, 6 }, c.Patrols);
                 Assert.Equal(new[] { 2, 3, 4, 5, 6, 8 }, c.Cops);
                 Assert.Equal(HeatMeter.MaxLevel + 1, c.Cars.Length);
@@ -109,6 +113,143 @@ namespace RivalCars.Tests
 
         [Fact]
         public void KeyCanBeTurnedOff() => Assert.Equal(Keys.None, HeatSettings.From("[HeatRun]\nStart = None\n").Start);
+    }
+
+    public class RunSoundsTests
+    {
+        [Fact]
+        public void EveryEventHasASoundThatCanBeSet()
+        {
+            RunSound[] events = Enum.GetValues(typeof(RunSound)).Cast<RunSound>().Where(s => s != RunSound.None).ToArray();
+            Assert.Equal(events, RunSounds.Defaults.Keys.OrderBy(s => s));
+            HeatConfig config = HeatSettings.From("[Sounds]\nTakedown = PICK_UP, HUD_FRONTEND_DEFAULT_SOUNDSET\nChase = None\n");
+            Assert.Equal(("PICK_UP", "HUD_FRONTEND_DEFAULT_SOUNDSET"), RunSounds.Parse(config.Sounds[RunSound.Takedown]));
+            Assert.Equal(((string)null, (string)null), RunSounds.Parse(config.Sounds[RunSound.Chase]));
+            Assert.Equal(("FRANKLIN_BIG_01", (string)null), RunSounds.Parse(config.Sounds[RunSound.CashOut]));
+            Assert.Empty(HeatSettings.From("[Sounds]\nOn = false\n").Sounds);
+        }
+
+        [Fact]
+        public void RacesEndWithTheGamesOwnSounds()
+        {
+            Assert.Equal(("MEDAL_UP", "HUD_MINI_GAME_SOUNDSET"), RunSounds.Parse(RunSounds.Defaults[RunSound.RaceWon]));
+            Assert.Equal(("RACE_PLACED", "HUD_AWARDS"), RunSounds.Parse(RunSounds.Defaults[RunSound.RacePlaced]));
+        }
+
+        [Fact]
+        public void TheMoreImportantPlaysFirstAndTheOtherAfterIt()
+        {
+            var sounds = new RunSounds();
+            sounds.Want(1000, RunSound.HeatUp);
+            sounds.Want(1000, RunSound.RacePlaced);
+            sounds.Want(1000, RunSound.Points);
+            Assert.Equal(RunSound.RacePlaced, sounds.Next(1000));
+            Assert.Equal(RunSound.None, sounds.Next(1500));
+            Assert.Equal(RunSound.HeatUp, sounds.Next(1700));
+            Assert.Equal(RunSound.None, sounds.Next(5000));
+            sounds.Want(6000, RunSound.Points);
+            Assert.Equal(RunSound.Points, sounds.Next(6000));
+        }
+
+        [Fact]
+        public void LateOnesAreLeftOut()
+        {
+            var sounds = new RunSounds();
+            sounds.Want(1000, RunSound.CashOut);
+            Assert.Equal(RunSound.None, sounds.Next(4000));
+            sounds.Want(5000, RunSound.CashOut);
+            sounds.Clear();
+            Assert.Equal(RunSound.None, sounds.Next(5000));
+        }
+
+        [Fact]
+        public void TicksFasterAsTheBustedMeterFills()
+        {
+            int Ticks(float level)
+            {
+                var sounds = new RunSounds();
+                return Enumerable.Range(0, 300).Count(i =>
+                {
+                    sounds.Tick(i * 10, level, true);
+                    return sounds.Next(i * 10) == RunSound.BustedTick;
+                });
+            }
+            Assert.InRange(Ticks(0.05f), 3, 5);
+            Assert.InRange(Ticks(0.95f), 8, 10);
+            var none = new RunSounds();
+            none.Tick(0, 0.5f, false);
+            Assert.Equal(RunSound.None, none.Next(0));
+        }
+    }
+
+    public class MessageBarTests
+    {
+        [Fact]
+        public void ShowsTheLatestFewForAShortTime()
+        {
+            var bar = new MessageBar();
+            for (int i = 0; i < 5; i++)
+            {
+                bar.Add(1000 + i * 100, "m" + i, "", MessageKind.Info);
+            }
+            Assert.Equal(new[] { "m2", "m3", "m4" }, bar.Rows(1700).Select(r => r.Message.Text));
+            Assert.Equal(new[] { "m4" }, bar.Rows(5350).Select(r => r.Message.Text));
+            Assert.Empty(bar.Rows(6000));
+        }
+
+        [Fact]
+        public void FadesInAndOut()
+        {
+            var bar = new MessageBar();
+            bar.Add(1000, "Takedown", "+200", MessageKind.Points);
+            float[] shown = new[] { 1000, 1100, 1500, 4900, 4990 }.Select(t => bar.Rows(t).Single().Shown).ToArray();
+            Assert.InRange(shown[0], 0f, 0.05f);
+            Assert.InRange(shown[1], 0.4f, 0.6f);
+            Assert.Equal(1f, shown[2]);
+            Assert.InRange(shown[3], 0.4f, 0.6f);
+            Assert.InRange(shown[4], 0f, 0.1f);
+        }
+
+        [Fact]
+        public void ForgetsMessagesWhenTheGamesTimeStartsOver()
+        {
+            var bar = new MessageBar();
+            bar.Add(900000, "old", "", MessageKind.Info);
+            Assert.Empty(bar.Rows(1000));
+        }
+    }
+
+    public class ArrowShapeTests
+    {
+        static bool Covers(int side, float x, float y) => ArrowShape.Of(side, 0f).Any(r => x >= r.X && x < r.X + r.Width && y >= r.Y && y < r.Y + ArrowShape.RowHeight(0f));
+
+        [Theory]
+        [InlineData(0, 0f, -0.45f)]
+        [InlineData(1, 0.3f, -0.3f)]
+        [InlineData(-1, -0.3f, -0.3f)]
+        public void PointsUpOrDiagonallyUp(int side, float x, float y)
+        {
+            // The tip, the middle, and the shaft's end; and nothing opposite the tip's sides.
+            Assert.True(Covers(side, x, y));
+            Assert.True(Covers(side, 0f, 0f));
+            Assert.True(Covers(side, -x, -y));
+            Assert.False(side != 0 && (Covers(side, -x, y) || Covers(side, x, -y)));
+        }
+
+        [Fact]
+        public void LeftIsRightMirroredAndTheOutlineIsLarger()
+        {
+            var left = ArrowShape.Of(-1, 0f);
+            var right = ArrowShape.Of(1, 0f);
+            Assert.Equal(right.Sum(r => r.Width), left.Sum(r => r.Width), 2);
+            Assert.True(right.Max(r => r.X + r.Width) > 0.25f && left.Min(r => r.X) < -0.25f);
+            Assert.All(new[] { -1, 0, 1 }, side =>
+            {
+                Assert.True(ArrowShape.Of(side, 0.055f).Sum(r => r.Width) * ArrowShape.RowHeight(0.055f) > ArrowShape.Of(side, 0f).Sum(r => r.Width) * ArrowShape.RowHeight(0f) * 1.3f);
+                // The game draws up to 399 rectangles in a frame.
+                Assert.True(ArrowShape.Of(side, 0.055f).Count + ArrowShape.Of(side, 0f).Count < 160);
+            });
+        }
     }
 
     public class RunRulesTests

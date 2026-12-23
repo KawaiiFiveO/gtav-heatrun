@@ -1,0 +1,46 @@
+using System;
+using System.Collections.Generic;
+
+namespace RivalCars.Heat
+{
+    enum MessageKind { Info, Points, Heat, Money, Police, Bad }
+
+    /// <summary>One message: text, and a value on its right, such as points; empty for none.</summary>
+    sealed class Message
+    {
+        public string Text, Value;
+        public MessageKind Kind;
+        public int At;
+    }
+
+    /// <summary>Messages of a run, in place of the game's notifications: the latest few, each for a short time. No game calls.</summary>
+    sealed class MessageBar
+    {
+        public const int MostRows = 3;
+        /// <summary>Time shown, and of fading in and out, ms.</summary>
+        const int ShownMs = 4000, FadeMs = 200;
+
+        readonly List<Message> messages = new List<Message>();
+
+        public void Add(int now, string text, string value, MessageKind kind)
+        {
+            messages.Add(new Message { Text = text, Value = value, Kind = kind, At = now });
+            if (messages.Count > MostRows)
+            {
+                messages.RemoveAt(0);
+            }
+        }
+
+        /// <summary>Those to show now, oldest first, each from 0 for faded out to 1.</summary>
+        public IEnumerable<(Message Message, float Shown)> Rows(int now)
+        {
+            // The game's time starts over when a save is loaded.
+            messages.RemoveAll(m => now - m.At >= ShownMs || now < m.At);
+            foreach (Message message in messages)
+            {
+                int age = now - message.At;
+                yield return (message, Math.Min(1f, Math.Min((age + 1f) / FadeMs, (ShownMs - age) / (float)FadeMs)));
+            }
+        }
+    }
+}

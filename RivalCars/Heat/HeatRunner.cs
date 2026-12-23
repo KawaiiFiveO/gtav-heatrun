@@ -42,6 +42,8 @@ namespace RivalCars.Heat
         readonly RoofTimer roof = new RoofTimer();
         readonly PlayerGuard guard = new PlayerGuard();
         readonly BigMessage message = new BigMessage();
+        readonly MessageBar messages = new MessageBar();
+        readonly RunSounds sounds = new RunSounds();
         readonly ResetScene scene;
         readonly StationBlips stationBlips = new StationBlips();
         readonly Fleet fleet;
@@ -56,6 +58,8 @@ namespace RivalCars.Heat
         RunCar car;
         int now, nextLog, nextRoad, nextShare, trapUntil;
         bool onHighway;
+        /// <summary>As of the last frame: a helicopter is there, and the way through a roadblock shows.</summary>
+        bool helicopter, blockShown;
         float onFoot;
 
         /// <summary>dir is scripts/RivalCars/; readSettings has Rival Cars read its settings again.</summary>
@@ -107,6 +111,11 @@ namespace RivalCars.Heat
             {
                 Guard("update", () => Drive(dt));
             }
+            if (!scene.On && !GameApi.IsHudHidden())
+            {
+                HeatHud.DrawMessages(config, messages, now);
+            }
+            PlaySound(sounds.Next(now));
         }
 
         /// <summary>Ends a run with nothing cashed out, and sets the game back to normal, as at a script stop or an error.</summary>
@@ -136,7 +145,7 @@ namespace RivalCars.Heat
             {
                 log.Error(during, e);
                 Stop("error");
-                Notify("Run ended by an error; see heat_events.log");
+                GameApi.Notify("~b~HeatRun~w~: Run ended by an error; see heat_events.log");
             }
         }
 
@@ -154,7 +163,7 @@ namespace RivalCars.Heat
                 }
                 else
                 {
-                    Notify("Escape first");
+                    Deny("Escape first");
                 }
             }
         }
@@ -163,13 +172,20 @@ namespace RivalCars.Heat
         {
             if (On)
             {
-                Notify("End the run first");
+                Deny("End the run first");
                 return;
             }
             config = HeatConfig.Load(iniPath);
             config.Mode = config.Mode == RunMode.Endless ? RunMode.Yolo : RunMode.Endless;
             string name = RunRules.NameOf(config.Mode);
-            Notify(Save("HeatRun", "Mode", name) ? "Mode: " + name : "Mode not saved to the INI");
+            if (Save("HeatRun", "Mode", name))
+            {
+                Say("Mode", MessageKind.Info, RunSound.Start, name);
+            }
+            else
+            {
+                Deny("Mode not saved to the INI");
+            }
         }
 
         bool Save(string section, string key, string value)
@@ -223,12 +239,23 @@ namespace RivalCars.Heat
                 Take(kind);
             }
             Entity target = (Entity)player.CurrentVehicle ?? player;
+            if (police.UpdateRoadblock(now, dt, target, pursuit.State, race.Route, config, heat.Level))
+            {
+                Gain("Roadblock", score.Roadblock(), false, RunSound.Points);
+            }
             TakeClocks();
             UpdatePursuit(dt, player, target);
             UpdateRivals(target);
             UpdateRace(dt, player.CurrentVehicle);
             UseStation(player);
+            float bustLevel = bust.Level;
             bool busted = bust.Update(dt, target.Speed * ToKmh, pursuit.State == Pursuit.Chase ? police.Nearest(target.Position) : float.MaxValue, config);
+            sounds.Tick(now, bust.Level, bust.Level > bustLevel);
+            if (police.Heli.On != helicopter)
+            {
+                helicopter = police.Heli.On;
+                Say(helicopter ? "Police helicopter" : "Helicopter left", MessageKind.Police, helicopter ? RunSound.Helicopter : RunSound.None);
+            }
             if (now >= nextShare)
             {
                 nextShare = now + ShareMs;
@@ -254,17 +281,39 @@ namespace RivalCars.Heat
                 if (race.On)
                 {
                     HeatHud.DrawRace(config, race.Place, race.Field, race.Left);
-                    if (race.Fork is Fork fork)
-                    {
-                        HeatHud.DrawFork(config, fork);
-                    }
                 }
+                DrawWay(target);
                 HeatHud.DrawHealth(config, police.Active, target.Position);
-                HeatHud.Draw(config, now, heat, score, rules, car.Health, player.IsInVehicle() ? 1f : guard.Life.Left, pursuit, police.Active.Count(), police.Heli, bust.Level);
+                HeatHud.DrawPanel(config, heat, score, rules, car.Health, player.IsInVehicle() ? 1f : guard.Life.Left);
+                HeatHud.DrawPursuit(config, pursuit, police.Active.Count(), police.Heli, bust.Level);
                 if (config.Overlay)
                 {
                     HeatHud.DrawPolice(police.All, target.Position);
                 }
+            }
+        }
+
+        /// <summary>The next thing to steer for: a fork on a race's route, or the gap in a roadblock.</summary>
+        void DrawWay(Entity target)
+        {
+            const float BlockTime = 8f, LeastRange = 300f;
+            Fork? block = police.BlockGap, fork = race.Fork;
+            if (block?.Distance > Math.Max(LeastRange, target.Speed * BlockTime))
+            {
+                block = null;
+            }
+            if (block.HasValue && !blockShown)
+            {
+                sounds.Want(now, RunSound.Roadblock);
+            }
+            blockShown = block.HasValue;
+            if (block.HasValue && !(fork?.Distance < block.Value.Distance))
+            {
+                HeatHud.DrawWay(config, block.Value, "Roadblock, gap ");
+            }
+            else if (fork.HasValue)
+            {
+                HeatHud.DrawWay(config, fork.Value, null);
             }
         }
 
@@ -277,6 +326,8 @@ namespace RivalCars.Heat
                 score.Lose();
             }
             End();
+            // The game has its own at a mission's start.
+            sounds.Clear();
         }
 
         void Start(Ped player)
@@ -288,7 +339,7 @@ namespace RivalCars.Heat
             }
             if (FreeRoam.Interruption() is string busy)
             {
-                Notify("No run during a " + busy);
+                Deny("No run during a " + busy);
                 return;
             }
             config = HeatConfig.Load(iniPath);
@@ -306,6 +357,8 @@ namespace RivalCars.Heat
             HeatLink.Blips = config.CopBlips;
             UseRunSettings();
             message.Load();
+            fleet.Messages = text => Say(text, MessageKind.Info, RunSound.None);
+            helicopter = blockShown = false;
             stations.Reset();
             rivalHits.Clear();
             if (config.StationBlips)
@@ -313,7 +366,8 @@ namespace RivalCars.Heat
                 stationBlips.Show(stations);
             }
             log.Event("run started in " + vehicle.DisplayName + ", " + RunRules.NameOf(rules.Mode));
-            Notify(rules.Mode == RunMode.Yolo ? I($"YOLO run started, {rules.RepairsLeft} repairs") : "Run started");
+            bool yolo = rules.Mode == RunMode.Yolo;
+            Say(yolo ? "YOLO run started" : "Run started", MessageKind.Info, RunSound.Start, yolo ? I($"{rules.RepairsLeft} repairs") : "");
         }
 
         /// <summary>Gives Rival Cars and Radar Detector their settings for the run.</summary>
@@ -367,7 +421,11 @@ namespace RivalCars.Heat
             score.CashOut();
             bool best = SaveBest();
             log.Event(I($"run ended: Heat {heat.Level}, winnings {score.Winnings}, best {score.Best}"));
-            Notify(I($"Run ended, winnings {score.Winnings:N0}, {(best ? "new best" : I($"best {score.Best:N0}"))}"));
+            Say(best ? "Run ended, new best" : "Run ended, winnings", MessageKind.Money, score.Winnings > 0 ? RunSound.CashOut : RunSound.Start, I($"{score.Winnings:N0}"));
+            if (!best && score.Best > 0)
+            {
+                Say("Best", MessageKind.Info, RunSound.None, I($"{score.Best:N0}"));
+            }
             Close();
         }
 
@@ -380,7 +438,7 @@ namespace RivalCars.Heat
                 Best = score.Best;
                 if (!Save("Score", rules.Mode == RunMode.Yolo ? "BestYolo" : "Best", score.Best.ToString(CultureInfo.InvariantCulture)))
                 {
-                    Notify("Best score not saved to the INI");
+                    Deny("Best score not saved to the INI");
                 }
             }
             return best;
@@ -396,11 +454,11 @@ namespace RivalCars.Heat
             }
             if (!race.Call(now, Game.Player.Character))
             {
-                Notify("Races start on the freeway");
+                Deny("Races start on the freeway");
                 return;
             }
             log.Event("race called");
-            Notify("Rivals are on their way");
+            Say("Rivals are on their way", MessageKind.Info, RunSound.Start);
         }
 
         void UpdateRace(float dt, Vehicle ride)
@@ -412,13 +470,13 @@ namespace RivalCars.Heat
                 {
                     log.Event("race over: on foot");
                     race.End();
-                    Notify("Race lost");
+                    Say("Race lost", MessageKind.Bad, RunSound.RaceLost);
                 }
                 return;
             }
             if (race.Look(now, dt, ride, config, !pursuit.Free))
             {
-                Notify(race.Hot ? "Hot race!" : "Race!");
+                Say(race.Hot ? "Hot race" : "Race", MessageKind.Info, RunSound.Race, Compass.Distance(race.Left));
             }
             if (!race.On)
             {
@@ -435,15 +493,15 @@ namespace RivalCars.Heat
             race.End();
             if (end != RaceEnd.Finished)
             {
-                Notify("Race lost");
+                Say("Race lost", MessageKind.Bad, RunSound.RaceLost);
             }
             else if (place <= config.Races.Length)
             {
-                Gain(Race.Ordinal(place) + " place", score.Race(place, hot, heat.Level), heat.Race(place));
+                Gain(Race.Ordinal(place) + " place", score.Race(place, hot, heat.Level), heat.Race(place), place == 1 ? RunSound.RaceWon : RunSound.RacePlaced);
             }
             else
             {
-                Notify(Race.Ordinal(place) + " place");
+                Say(Race.Ordinal(place) + " place", MessageKind.Info, RunSound.RacePlaced);
             }
         }
 
@@ -460,7 +518,7 @@ namespace RivalCars.Heat
                 if (rival.Wreck != null && rivalHits.TryGetValue(rival.Id, out int hit) && now - hit < RivalHitMs)
                 {
                     rivalHits.Remove(rival.Id);
-                    Gain("Rival wrecked", score.RivalWreck(heat.Level), false);
+                    Gain("Rival wrecked", score.RivalWreck(heat.Level), false, RunSound.Takedown);
                 }
             }
         }
@@ -486,7 +544,7 @@ namespace RivalCars.Heat
                 // Said once in each cooldown.
                 stations.Use(station, now);
                 repairs = false;
-                Notify("No repairs left");
+                Deny("No repairs left");
             }
             bool cashes = score.Stakes > 0 && pursuit.State != Pursuit.Chase && !police.PlayerSeen;
             if (repairs)
@@ -500,9 +558,18 @@ namespace RivalCars.Heat
                 return;
             }
             int points = cashes ? score.CashOut() : 0;
-            string cashed = I($"{points:N0} cashed out{(cashes && SaveBest() ? ", new best" : "")}");
-            log.Event(I($"{(stations.IsGarage(station) ? "garage" : "gas station")} {station + 1}: {(repairs ? "repaired, " : "")}{cashed}, stakes {score.Stakes}, winnings {score.Winnings}, {pursuit.State}"));
-            Notify(!repairs ? cashed : cashes ? "Repaired, " + cashed : score.Stakes > 0 ? "Repaired, no cashing out with police after you" : "Repaired");
+            bool best = cashes && SaveBest();
+            log.Event(I($"{(stations.IsGarage(station) ? "garage" : "gas station")} {station + 1}: {(repairs ? "repaired, " : "")}{points} cashed out, stakes {score.Stakes}, winnings {score.Winnings}, {pursuit.State}"));
+            if (cashes)
+            {
+                Say((repairs ? "Repaired, cashed out" : "Cashed out") + (best ? ", new best" : ""), MessageKind.Money, RunSound.CashOut, I($"{points:N0}"));
+                return;
+            }
+            Say("Repaired", MessageKind.Info, RunSound.Repair);
+            if (score.Stakes > 0)
+            {
+                Say("No cashing out with police after you", MessageKind.Police, RunSound.None);
+            }
         }
 
         void Take(TakedownKind kind)
@@ -510,7 +577,7 @@ namespace RivalCars.Heat
             if (kind == TakedownKind.Shot)
             {
                 pursuit.Takedown();
-                Gain("Police car destroyed", score.Shot(), heat.Takedown(false));
+                Gain("Police car destroyed", score.Shot(), heat.Takedown(false), RunSound.Takedown);
                 return;
             }
             bool clean = kind == TakedownKind.Clean;
@@ -518,7 +585,8 @@ namespace RivalCars.Heat
             {
                 pursuit.Takedown();
             }
-            Gain(clean ? "Clean takedown!" : "Takedown!", score.Takedown(now, heat.Level, clean), heat.Takedown(clean));
+            int points = score.Takedown(now, heat.Level, clean);
+            Gain((clean ? "Clean takedown" : "Takedown") + (score.Combo > 1 ? I($" x{score.Combo}") : ""), points, heat.Takedown(clean), RunSound.Takedown);
         }
 
         void Close()
@@ -531,6 +599,7 @@ namespace RivalCars.Heat
                 () => HeatLink.Active = false,
                 () => fleet.RunSettings = null,
                 readSettings,
+                () => fleet.Messages = null,
                 race.End,
                 stationBlips.Remove,
                 message.Release,
@@ -552,7 +621,7 @@ namespace RivalCars.Heat
                 police.Adopt(now, officer, config, heat.Level);
                 if (kmh >= config.TrapSpeed)
                 {
-                    Gain(I($"Speed trap, {kmh} km/h"), score.Trap(kmh, heat.Level), heat.Trap(kmh));
+                    Gain(I($"Speed trap, {kmh} km/h"), score.Trap(kmh, heat.Level), heat.Trap(kmh), RunSound.SpeedTrap);
                 }
             }
         }
@@ -584,7 +653,7 @@ namespace RivalCars.Heat
             if (heat.Offend())
             {
                 log.Event("first offense: " + offense);
-                Notify(I($"Heat {heat.Level}"));
+                SayHeat();
             }
         }
 
@@ -594,7 +663,7 @@ namespace RivalCars.Heat
             if (pursuit.State == Pursuit.Chase && heat.Chase(dt))
             {
                 log.Event(I($"Heat {heat.Level} by time in the chase"));
-                Notify(I($"Heat {heat.Level}"));
+                SayHeat();
             }
             if (change == PursuitChange.None)
             {
@@ -603,21 +672,25 @@ namespace RivalCars.Heat
             log.Event(I($"pursuit: {change}, Heat {heat.Level}, {pursuit.ChaseTime:0} s"));
             if (change == PursuitChange.Escaped)
             {
-                Gain("Escaped", score.Escape(pursuit.ChaseTime, heat.Level), heat.Escape(pursuit.Takedowns));
+                Gain("Escaped", score.Escape(pursuit.ChaseTime, heat.Level), heat.Escape(pursuit.Takedowns), RunSound.Escaped);
             }
             else if (change == PursuitChange.GaveUp)
             {
-                Notify("Police gave up the search");
+                Say("Police gave up the search", MessageKind.Police, RunSound.None);
+            }
+            else if (change == PursuitChange.Started || change == PursuitChange.Found)
+            {
+                sounds.Want(now, RunSound.Chase);
             }
         }
 
-        void Gain(string what, int points, bool levelUp)
+        void Gain(string what, int points, bool levelUp, RunSound sound)
         {
             log.Event(I($"{what} +{points}, Heat {heat.Level}, meter {heat.Meter:0}"));
-            Notify(I($"{what} +{points:N0}"));
+            Say(what, MessageKind.Points, sound, I($"+{points:N0}"));
             if (levelUp)
             {
-                Notify(I($"Heat {heat.Level}"));
+                SayHeat();
             }
         }
 
@@ -657,7 +730,7 @@ namespace RivalCars.Heat
             log.Event(I($"reset done: car {scene.Restored}, dead {player.IsDead}, at {player.Position.X:0}, {player.Position.Y:0}, game's blue {message.GameBlue.R} {message.GameBlue.G} {message.GameBlue.B}"));
             if (!scene.Restored)
             {
-                Notify("Car not created");
+                Deny("Car not created");
                 End();
             }
         }
@@ -676,7 +749,34 @@ namespace RivalCars.Heat
             }
         }
 
-        static void Notify(string message) => GameApi.Notify("~b~HeatRun~w~: " + message);
+        /// <summary>A message at the bottom of the screen, with a value on its right, and a sound.</summary>
+        void Say(string text, MessageKind kind, RunSound sound, string value = "")
+        {
+            messages.Add(now, text, value, kind);
+            sounds.Want(now, sound);
+        }
+
+        void SayHeat() => Say(I($"Heat {heat.Level}"), MessageKind.Heat, RunSound.HeatUp);
+
+        /// <summary>What the player wanted can't be done.</summary>
+        void Deny(string why) => Say(why, MessageKind.Bad, RunSound.Denied);
+
+        void PlaySound(RunSound sound)
+        {
+            if (sound == RunSound.None || !config.Sounds.TryGetValue(sound, out string text))
+            {
+                return;
+            }
+            (string name, string set) = RunSounds.Parse(text);
+            if (set != null)
+            {
+                Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, name, set, true);
+            }
+            else if (name != null)
+            {
+                Function.Call<bool>(Hash.PLAY_MISSION_COMPLETE_AUDIO, name);
+            }
+        }
 
         static string I(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
     }

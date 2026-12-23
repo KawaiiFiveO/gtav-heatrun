@@ -78,6 +78,26 @@ namespace RivalCars.Heat
             return next < 0 ? (Fork?)null : new Fork { Distance = forks[next].Distance - along.Value, Side = forks[next].Side };
         }
 
+        /// <summary>Gives the node a distance ahead on the route, m; null near the goal or past it. Null off the route.</summary>
+        public Func<float, RoadNode?> Ahead(Vector3 position, Vector3 way)
+        {
+            const float Finish = 200f;
+            if (!(Along(position, way) is float from))
+            {
+                return null;
+            }
+            return distance =>
+            {
+                float at = from + distance;
+                if (at < 0f || at > goalAlong - Finish)
+                {
+                    return null;
+                }
+                int road = starts.FindLastIndex(s => s <= at), node = Array.FindIndex(roads[road].Along, a => a >= at - starts[road]);
+                return roads[road].Nodes[node < 0 ? roads[road].Nodes.Length - 1 : node];
+            };
+        }
+
         /// <summary>From the first road's start, m; null off the route, or against it.</summary>
         float? Along(Vector3 position, Vector3 way) =>
             map.Find(position, Flatland.Flat(way), Reach, out MapRoad road, out float along, out _, r => roads.Contains(r)) ? starts[roads.IndexOf(road)] + along : (float?)null;

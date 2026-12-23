@@ -85,6 +85,21 @@ namespace RivalCars.Tests
         }
 
         [Fact]
+        public void GivesPlacesAheadUpToTheGoal()
+        {
+            foreach ((MapRoad road, RaceRoute route) in Routes().Take(20))
+            {
+                Func<float, RoadNode?> ahead = route.Ahead(road.Nodes[1].Position, road.Nodes[1].Direction);
+                RoadNode place = ahead(800f).Value;
+                float left = route.Left(place.Position, place.Direction).Value;
+                Assert.InRange(route.Length - left, 780f, 1000f);
+                Assert.Null(ahead(route.Length - 100f));
+                Assert.Null(ahead(route.Length + 500f));
+            }
+            Assert.Null(Routes().First().Route.Ahead(new Vector3(9000f, 9000f, 0f), new Vector3(1f, 0f, 0f)));
+        }
+
+        [Fact]
         public void ForkSideIsTheRoadsOwn()
         {
             var human = new HumanRoads();

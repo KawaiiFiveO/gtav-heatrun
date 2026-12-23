@@ -2,66 +2,130 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
+using System.Linq;
 using GTA.Math;
 using GTA.Native;
 
 namespace RivalCars.Heat
 {
-    /// <summary>The run on the HUD: Heat level and meter, points, health, the chase, and combo.</summary>
+    /// <summary>
+    /// The run on the HUD: a panel on the left with Heat, points, and the car; race, chase, and the way to steer at the top;
+    /// messages at the bottom; and the compass.
+    /// </summary>
     static class HeatHud
     {
-        static readonly Color Plain = Color.White, Quiet = Color.FromArgb(190, 190, 190), Hot = Color.FromArgb(255, 120, 60), Good = Color.FromArgb(150, 205, 255), Police = Color.FromArgb(90, 150, 255);
-        /// <summary>Shares of the screen's width and height at size 1.</summary>
-        const float BarWidth = 0.16f, BarHeight = 0.012f, BarSpace = 0.024f;
+        static readonly Color Plain = Color.White, Quiet = Color.FromArgb(190, 190, 190), Hot = Color.FromArgb(255, 120, 60), Good = Color.FromArgb(150, 205, 255), Police = Color.FromArgb(90, 150, 255),
+            Money = Color.FromArgb(120, 220, 120), Bad = Color.FromArgb(230, 50, 50), Back = Color.FromArgb(120, 0, 0, 0);
         /// <summary>Health shows in red under this.</summary>
         const float LowHealth = 0.3f;
+        /// <summary>Size setting the layout is made for; text sizes; and shares of the screen: a line, a bar, and space around.</summary>
+        const float UsualSize = 0.5f, Title = 0.7f, Text = 0.45f, Line = 0.024f, BarHeight = 0.007f, Pad = 0.006f;
 
-        public static void Draw(HeatConfig config, int now, HeatMeter heat, RunScore score, RunRules rules, float car, float life, PursuitState pursuit, int cops, HeliShift heli, float bust)
+        /// <summary>The panel: always the same lines, aside from winnings, best, and the player's health on foot.</summary>
+        public static void DrawPanel(HeatConfig config, HeatMeter heat, RunScore score, RunRules rules, float car, float life)
         {
-            float x = config.HudX, y = config.HudY, size = config.HudSize;
-            y += PlayerView.DrawText(I($"HEAT {heat.Level}"), x, y, size * 1.4f, heat.Level > 0 ? Hot : Plain, false);
-            y = Bar(x, y, size, heat.Meter / 100f, Hot);
-            y += PlayerView.DrawText(I($"Stakes {score.Stakes:N0}"), x, y, size, Plain, false);
+            const float Wide = 0.105f, Edge = 0.002f;
+            float size = config.HudSize / UsualSize, x = config.HudX, width = Wide * size, y = config.HudY;
+            var lines = new List<(string Name, string Value, Color Color)> { ("Stakes", I($"{score.Stakes:N0}"), Plain) };
             if (score.Winnings > 0)
             {
-                y += PlayerView.DrawText(I($"Winnings {score.Winnings:N0}"), x, y, size, Quiet, false);
+                lines.Add(("Winnings", I($"{score.Winnings:N0}"), Money));
             }
             if (score.CanBeatBest)
             {
-                y += PlayerView.DrawText(I($"Best {score.Best:N0}"), x, y, size, Good, false);
+                lines.Add(("Best", I($"{score.Best:N0}"), Good));
             }
-            y += PlayerView.DrawText(rules.CountsRepairs ? I($"Car   {rules.RepairsLeft} {(rules.RepairsLeft == 1 ? "repair" : "repairs")}") : "Car", x, y, size, Quiet, false);
-            y = Bar(x, y, size, car, car < LowHealth ? Color.Red : Good);
-            if (life < 1f)
+            bool onFoot = life < 1f;
+            float title = Line * 1.45f * size, line = Line * size, bar = (BarHeight * 2f + 0.002f) * size, height = title + bar + line * (lines.Count + 1) + bar + (onFoot ? line + bar : 0f);
+            Rect(x - Pad, y - Pad, width + Pad * 2f, height + Pad, Back);
+            Rect(x - Pad, y - Pad, Edge, height + Pad, heat.Level > 0 ? Hot : Quiet);
+            PlayerView.DrawText(I($"HEAT {heat.Level}"), x, y - 0.004f, Title * size, heat.Level > 0 ? Hot : Plain, false);
+            y += title;
+            Bar(x, y, width, BarHeight * size, heat.Meter / 100f, Hot);
+            y += bar;
+            foreach ((string name, string value, Color color) in lines)
             {
-                y += PlayerView.DrawText("You", x, y, size, Quiet, false);
-                y = Bar(x, y, size, life, life < LowHealth ? Color.Red : Good);
+                Pair(name, value, x, y, width, Text * size, color);
+                y += line;
             }
-            if (pursuit.State == Pursuit.Chase)
+            Pair("Car", rules.CountsRepairs ? I($"{rules.RepairsLeft} {(rules.RepairsLeft == 1 ? "repair" : "repairs")}") : "", x, y, width, Text * size, Plain);
+            y += line;
+            Bar(x, y, width, BarHeight * size, car, car < LowHealth ? Bad : Good);
+            y += bar;
+            if (onFoot)
             {
-                y += PlayerView.DrawText(I($"CHASE   {cops} police"), x, y, size, Police, false);
+                Pair("You", "", x, y, width, Text * size, Plain);
+                Bar(x, y + line, width, BarHeight * size, life, life < LowHealth ? Bad : Good);
             }
-            else if (pursuit.State == Pursuit.Escaping)
+        }
+
+        /// <summary>A name on the left, and its value on the right.</summary>
+        static void Pair(string name, string value, float x, float y, float width, float size, Color color)
+        {
+            PlayerView.DrawText(name, x, y, size, Quiet, false);
+            if (value.Length > 0)
             {
-                y += PlayerView.DrawText(I($"ESCAPING   {cops} police"), x, y, size, Police, false);
-                y = Bar(x, y, size, pursuit.Escape, Police);
+                PlayerView.DrawText(value, x + width - PlayerView.WidthOf(value, size), y, size, color, false);
             }
-            else if (pursuit.State == Pursuit.Searching)
+        }
+
+        /// <summary>The chase, an escape, or being busted, under the race's text; and the helicopter's time left.</summary>
+        public static void DrawPursuit(HeatConfig config, PursuitState pursuit, int cops, HeliShift heli, float bust)
+        {
+            const float Under = 0.075f, Height = 0.03f, Least = 0.13f, Size = 0.5f, Small = 0.38f;
+            string text = bust > 0f ? "BUSTED" : pursuit.State == Pursuit.Chase ? I($"CHASE   {cops} police") : pursuit.State == Pursuit.Escaping ? "ESCAPING" : pursuit.State == Pursuit.Searching ? "Police searching" : null;
+            if (text == null)
             {
-                y += PlayerView.DrawText("Police searching", x, y, size, Police, false);
+                return;
             }
-            if (heli.On)
+            Color color = bust > 0f ? Bad : Police;
+            float x = config.CompassX, y = config.CompassY + Under, width = Math.Max(Least, PlayerView.WidthOf(text, Size) + 0.02f);
+            Rect(x - width / 2f, y, width, Height, Back);
+            PlayerView.DrawText(text, x, y + (Height - PlayerView.HeightOf(Size)) / 2f - 0.003f, Size, color, true);
+            y += Height;
+            if (bust > 0f || pursuit.State == Pursuit.Escaping)
             {
-                y += PlayerView.DrawText(I($"Helicopter   {heli.Left:0} s"), x, y, size, Police, false);
+                Bar(x - width / 2f, y, width, 0.006f, bust > 0f ? bust : pursuit.Escape, color);
             }
-            if (bust > 0f)
+            else if (heli.On)
             {
-                y += PlayerView.DrawText("BUSTED", x, y, size, Color.Red, false);
-                y = Bar(x, y, size, bust, Color.Red);
+                PlayerView.DrawText(I($"Helicopter {heli.Left:0} s"), x, y + 0.002f, Small, Police, true);
             }
-            if (score.Combo > 1 && score.InCombo(now))
+        }
+
+        /// <summary>Messages at the bottom, the latest lowest.</summary>
+        public static void DrawMessages(HeatConfig config, MessageBar bar, int now)
+        {
+            const float Height = 0.032f, Apart = 0.036f, Least = 0.17f, Size = 0.5f, Edge = 0.003f, Side = 0.009f, Middle = 0.02f, Slide = 0.01f;
+            List<(Message Message, float Shown)> rows = bar.Rows(now).ToList();
+            float y = config.MessagesY - Apart * (rows.Count - 1);
+            foreach ((Message message, float shown) in rows)
             {
-                PlayerView.DrawText(I($"Combo x{score.Combo}"), x, y, size, Hot, false);
+                Color color = ColorOf(message.Kind), text = Color.FromArgb((int)(255 * shown), Plain);
+                bool pair = message.Value.Length > 0;
+                float value = pair ? PlayerView.WidthOf(message.Value, Size) : 0f, width = Math.Max(Least, PlayerView.WidthOf(message.Text, Size) + value + (pair ? Middle : 0f) + 2f * Side + Edge);
+                float x = config.MessagesX - width / 2f, top = y + Slide * (1f - shown), line = top + (Height - PlayerView.HeightOf(Size)) / 2f - 0.003f;
+                Rect(x, top, width, Height, Color.FromArgb((int)(165 * shown), Color.Black));
+                Rect(x, top, Edge, Height, Color.FromArgb((int)(255 * shown), color));
+                PlayerView.DrawText(message.Text, pair ? x + Edge + Side : config.MessagesX, line, Size, text, !pair);
+                if (pair)
+                {
+                    PlayerView.DrawText(message.Value, x + width - Side - value, line, Size, Color.FromArgb((int)(255 * shown), color), false);
+                }
+                y += Apart;
+            }
+        }
+
+        static Color ColorOf(MessageKind kind)
+        {
+            switch (kind)
+            {
+                case MessageKind.Points: return Flag;
+                case MessageKind.Heat: return Hot;
+                case MessageKind.Money: return Money;
+                case MessageKind.Police: return Police;
+                case MessageKind.Bad: return Bad;
+                default: return Quiet;
             }
         }
 
@@ -112,19 +176,21 @@ namespace RivalCars.Heat
             PlayerView.DrawText(I($"{Race.Ordinal(place)} of {field}   {Compass.Distance(left)}"), config.CompassX, config.CompassY + 0.04f, 0.6f, place == 1 ? Good : Plain, true);
         }
 
-        const string ArrowSet = "commonmenu", Arrow = "arrowright";
-
-        /// <summary>An arrow under the race's text to the road to take at a fork, and the distance to it.</summary>
-        public static void DrawFork(HeatConfig config, Fork fork)
+        /// <summary>An arrow to the road to take at a fork, or with gap, text, to the gap in a roadblock; and the distance to it.</summary>
+        public static void DrawWay(HeatConfig config, Fork fork, string gap)
         {
-            const float Height = 0.07f, Under = 0.115f, Turn = 45f, Up = -90f;
-            float y = config.CompassY + Under;
-            // Draws nothing until it's loaded.
-            Function.Call(Hash.REQUEST_STREAMED_TEXTURE_DICT, ArrowSet, false);
-            Function.Call(Hash.DRAW_SPRITE, ArrowSet, Arrow, config.CompassX, y, Height / Function.Call<float>(Hash.GET_ASPECT_RATIO, false), Height, Up + Turn * fork.Side,
-                (int)Flag.R, (int)Flag.G, (int)Flag.B, 255, false, 0);
-            string way = fork.Side < 0 ? "Keep left" : fork.Side > 0 ? "Keep right" : "Straight on";
-            PlayerView.DrawText(way + "   " + Compass.Distance(fork.Distance), config.CompassX, y + Height / 2f, 0.4f, Plain, true);
+            const float Height = 0.075f, Under = 0.175f, Outline = 0.055f, Size = 0.45f;
+            float x = config.CompassX, y = config.CompassY + Under, wide = Height / Function.Call<float>(Hash.GET_ASPECT_RATIO, false);
+            foreach ((float edge, Color color) in new[] { (Outline, Color.FromArgb(12, 16, 24)), (0f, Flag) })
+            {
+                float row = ArrowShape.RowHeight(edge) * Height;
+                foreach ((float left, float top, float width) in ArrowShape.Of(fork.Side, edge))
+                {
+                    Rect(x + left * wide, y + top * Height, width * wide, row, color);
+                }
+            }
+            string way = gap != null ? gap + (fork.Side < 0 ? "left" : fork.Side > 0 ? "right" : "in the middle") : fork.Side < 0 ? "Keep left" : fork.Side > 0 ? "Keep right" : "Straight on";
+            PlayerView.DrawText(way + "   " + Compass.Distance(fork.Distance), x, y + Height * 0.56f, Size, Plain, true);
         }
 
         /// <summary>A bar over each police car in view and close; empty when it's disabled.</summary>
@@ -162,13 +228,10 @@ namespace RivalCars.Heat
             }
         }
 
-        /// <summary>Returns the top of what comes under it.</summary>
-        static float Bar(float x, float y, float size, float share, Color color)
+        static void Bar(float x, float y, float width, float height, float share, Color color)
         {
-            float width = BarWidth * size, height = BarHeight * size;
             Rect(x, y, width, height, Color.FromArgb(150, 0, 0, 0));
             Rect(x, y, width * Math.Max(0f, Math.Min(1f, share)), height, color);
-            return y + BarSpace * size;
         }
 
         /// <summary>From its top left corner.</summary>

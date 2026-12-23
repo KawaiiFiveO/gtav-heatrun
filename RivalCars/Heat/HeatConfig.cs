@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Forms;
 using RadarDetector;
@@ -30,7 +31,7 @@ namespace RivalCars.Heat
 
         /// <summary>1st to 3rd place in a race.</summary>
         public int[] Races;
-        public int Takedown, CleanTakedown, ComboStep, TrapPerKmh, Escape, EscapePerSecond, RivalWreck;
+        public int Takedown, CleanTakedown, ComboStep, TrapPerKmh, Escape, EscapePerSecond, RivalWreck, Roadblock;
         /// <summary>s.</summary>
         public float ComboTime;
         /// <summary>Points factor of a race started during a chase.</summary>
@@ -69,6 +70,9 @@ namespace RivalCars.Heat
         /// <summary>Heat level from which a helicopter comes, over 5 for never; time it stays, and until the next one, s; how far it sees, m; and its top speed, m/s.</summary>
         public int HeliFrom;
         public float HeliTime, HeliEvery, HeliView, HeliSpeed;
+        /// <summary>Heat level from which roadblocks come, over 5 for never; time between them, s; and least width of the gap in them, m.</summary>
+        public int RoadblockFrom;
+        public float RoadblockEvery, RoadblockGap;
         /// <summary>km/h.</summary>
         public float TrapSpeed;
         /// <summary>Police lose the player after this long out of sight, s.</summary>
@@ -122,6 +126,12 @@ namespace RivalCars.Heat
         /// <summary>Top left corner of the HUD, 0 to 1 across and down the screen.</summary>
         public float HudX, HudY, HudSize;
 
+        /// <summary>Middle of the messages, and top of the lowest one, 0 to 1 across and down the screen.</summary>
+        public float MessagesX, MessagesY;
+
+        /// <summary>By event, a game sound's name and set, or the name of mission audio; empty for none.</summary>
+        public Dictionary<RunSound, string> Sounds;
+
         /// <summary>Debug features.</summary>
         public bool Log, Overlay;
 
@@ -155,6 +165,7 @@ namespace RivalCars.Heat
                 Escape = Points(ini, "Escape", 300),
                 EscapePerSecond = Points(ini, "EscapePerSecond", 10),
                 RivalWreck = Points(ini, "RivalWreck", 250),
+                Roadblock = Points(ini, "Roadblock", 150),
                 HotRace = Clamp(ini.GetValue("Score", "HotRace", 1.5f), 1f, 10f),
                 Best = Math.Max(0, ini.GetValue("Score", "Best", 0)),
                 BestYolo = Math.Max(0, ini.GetValue("Score", "BestYolo", 0)),
@@ -207,6 +218,9 @@ namespace RivalCars.Heat
                 HeliEvery = Clamp(ini.GetValue("Police", "HeliEvery", 120f), 15f, 3600f),
                 HeliView = Clamp(ini.GetValue("Police", "HeliView", 250f), 50f, 1000f),
                 HeliSpeed = Clamp(ini.GetValue("Police", "HeliSpeed", 350f), 100f, 500f) / 3.6f,
+                RoadblockFrom = (int)Clamp(ini.GetValue("Police", "RoadblockFrom", 5f), 0f, 6f),
+                RoadblockEvery = Clamp(ini.GetValue("Police", "RoadblockEvery", 60f), 10f, 3600f),
+                RoadblockGap = Clamp(ini.GetValue("Police", "RoadblockGap", 7f), 5f, 12f),
                 TrapSpeed = Clamp(ini.GetValue("Police", "TrapSpeed", 200f), 50f, 500f),
                 RaceDistance = Clamp(ini.GetValue("Race", "RaceDistance", 5f), 0.5f, 20f) * 1000f,
                 GoalRadius = Clamp(ini.GetValue("Race", "GoalRadius", 25f), 10f, 200f),
@@ -220,6 +234,9 @@ namespace RivalCars.Heat
                 ShowCompass = ini.GetValue("Hud", "Compass", true),
                 CompassX = Percent(ini, "Hud", "CompassX", 50f) / 100f,
                 CompassY = Percent(ini, "Hud", "CompassY", 3f) / 100f,
+                MessagesX = Percent(ini, "Hud", "MessagesX", 50f) / 100f,
+                MessagesY = Percent(ini, "Hud", "MessagesY", 90f) / 100f,
+                Sounds = ini.GetValue("Sounds", "On", true) ? RunSounds.Defaults.ToDictionary(s => s.Key, s => ini.GetValue("Sounds", s.Key.ToString(), s.Value)) : new Dictionary<RunSound, string>(),
                 HudX = Percent(ini, "Hud", "X", 2f) / 100f,
                 HudY = Percent(ini, "Hud", "Y", 30f) / 100f,
                 HudSize = Clamp(ini.GetValue("Hud", "Size", 0.5f), 0.2f, 2f),

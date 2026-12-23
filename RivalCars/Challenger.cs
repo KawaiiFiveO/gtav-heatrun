@@ -25,14 +25,16 @@ namespace RivalCars
 
         readonly Rival rival;
         readonly Challenge challenge;
-        readonly Action<string> log;
+        readonly Action<string> say, log;
         ChallengeStage last;
         Meeting meeting;
         int nextLook, signalStart, honked, lastHighway = -OffHighwayMs;
         bool lit, front;
 
-        public Challenger(Rival rival, Random random, float fastest, Action<string> log)
+        /// <summary>say shows a message to the player.</summary>
+        public Challenger(Rival rival, Random random, float fastest, Action<string> say, Action<string> log)
         {
+            this.say = say;
             this.rival = rival;
             this.log = log;
             challenge = new Challenge(random, fastest);
@@ -73,7 +75,7 @@ namespace RivalCars
                 front = meeting.Lead > 0f;
                 if (last == ChallengeStage.Holding)
                 {
-                    GameApi.Notify(rival.Name.Length > 0 ? "A new challenger: " + rival.Name + "!" : "A new challenger!");
+                    say(rival.Name.Length > 0 ? "A new challenger: " + rival.Name + "!" : "A new challenger!");
                 }
                 log(string.Format(CultureInfo.InvariantCulture, "{0}: challenge {1}, {2}{3}, lead {4:0} m, side {5:0.0} m, player {6:0} km/h, rival {7:0} km/h", rival.Label, challenge.Stage,
                     challenge.Way, challenge.Result.Length > 0 ? ", " + challenge.Result : "", meeting.Lead, meeting.Side, meeting.PlayerSpeed * Rival.ToKmh, rival.Kmh));
