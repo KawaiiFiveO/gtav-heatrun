@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using GTA.Math;
@@ -480,6 +481,7 @@ namespace RivalCars.Tests
             Run(heli, 16f, true);
             Assert.True(heli.On);
         }
+
     }
 
     public class BackupPlanTests
@@ -521,59 +523,109 @@ namespace RivalCars.Tests
     {
         static readonly HeatConfig Config = HeatSettings.From("");
 
-        [Fact]
-        public void ThereIsAlwaysAGapOnTheLanes()
+        static readonly CarSize Truck = new CarSize(8f, 2.9f), Van = new CarSize(6.3f, 2.4f);
+
+        /// <summary>Roads and places where laps drove, all widths a roadblock can be on.</summary>
+        static IEnumerable<((float Left, float Right) Road, (float From, float To) Driven, CarSize Front, BlockLayout Block)> Layouts()
         {
-            var sides = new System.Collections.Generic.HashSet<int>();
-            for (int seed = 0; seed < 400; seed++)
+            for (int seed = 0; seed < 600; seed++)
             {
                 var random = new Random(seed);
-                int count = 2 + seed % 4;
-                Lanes lanes = seed % 3 == 0 ? Lanes.Two(count, 2f).Moved(-3f) : Lanes.OneWay(count);
-                float wanted = 3.5f + seed % 9;
-                // Cars, and riot trucks.
-                (float length, float width) = seed % 2 == 0 ? (RoadblockPlan.CarLength, RoadblockPlan.CarWidth) : (7.2f, 2.9f);
-                BlockLayout block = RoadblockPlan.Make(lanes, wanted, random, length, width);
-                float left = lanes.First - Lanes.Width / 2f, right = lanes.Last + Lanes.Width / 2f, gap = block.GapRight - block.GapLeft;
-                Assert.True(gap >= Math.Min(wanted, count == 2 ? 6f : 7.8f) - 0.01f, $"gap {gap} of {wanted} on {count} lanes");
-                Assert.True(block.GapLeft >= left - 0.01f && block.GapRight <= right + 0.01f);
-                foreach (BlockCar car in block.Cars)
+                float wide = RoadblockPlan.LeastWide + (RoadblockPlan.MostWide - RoadblockPlan.LeastWide) * (float)random.NextDouble(), left = -wide * (0.3f + 0.4f * (float)random.NextDouble());
+                float from = left + wide * (0.3f + 0.2f * (float)random.NextDouble());
+                (float, float) road = (left, left + wide), driven = (from, from + wide * 0.2f);
+                CarSize front = new[] { RoadblockPlan.Usual, Van, Truck }[seed % 3];
+                yield return (road, driven, front, RoadblockPlan.Make(road, driven, Config.RoadblockGap, random, front, RoadblockPlan.Usual));
+            }
+        }
+
+        [Fact]
+        public void CarsStandOnBothSidesOfAGapWhereLapsDrove()
+        {
+            var sides = new HashSet<int>();
+            foreach (((float left, float right), (float from, float to), CarSize front, BlockLayout block) in Layouts())
+            {
+                if (block == null)
                 {
-                    float half = RoadblockPlan.WidthAt(car.Turn, length, width) / 2f;
-                    Assert.True(car.Side + half <= block.GapLeft + 0.01f || car.Side - half >= block.GapRight - 0.01f, $"a car in the gap, {count} lanes, seed {seed}");
-                    Assert.InRange(car.Side, left - 1f, right + 1f);
+                    Assert.NotEqual(RoadblockPlan.Usual.Length, front.Length);
+                    continue;
                 }
-                Assert.InRange(block.Cars.Count, 2, 10);
-                // Both rows are there.
-                Assert.Equal(2, block.Cars.Select(c => c.Past).Distinct().Count());
-                float middle = (block.GapLeft + block.GapRight) / 2f - (left + right) / 2f;
-                Assert.Equal(count == 2 ? Math.Sign(middle) : 0, block.GapSide);
-                Assert.True(count == 2 || Math.Abs(middle) < 2.6f, $"gap {middle} m from the middle of {count} lanes");
+                string where = $"{front.Length} m cars, road {left} to {right}, gap {block.GapLeft} to {block.GapRight}";
+                Assert.True(block.Gap >= Config.RoadblockGap - 0.01f && block.Gap <= Config.RoadblockGap + 1.51f, where);
+                Assert.InRange((block.GapLeft + block.GapRight) / 2f, from - 3.01f, to + 3.01f);
+                foreach ((List<BlockPart> row, CarSize size) in new[] { (block.Front, front), (block.Back, RoadblockPlan.Usual) })
+                {
+                    Assert.Contains(row, c => c.Side < block.GapLeft);
+                    Assert.Contains(row, c => c.Side > block.GapRight);
+                    foreach (BlockPart car in row)
+                    {
+                        float half = RoadblockPlan.WidthAt(car.Turn, size) / 2f;
+                        Assert.True(car.Side + half <= block.GapLeft + 0.01f || car.Side - half >= block.GapRight - 0.01f, "a car in the gap, " + where);
+                        Assert.True(car.Side - half >= left - 0.01f && car.Side + half <= right + 0.01f, "a car off the road, " + where);
+                    }
+                }
+                Assert.All(block.Cones.Concat(block.Barriers), c => Assert.True((c.Side < block.GapLeft || c.Side > block.GapRight) && c.Past < 0f, where));
                 sides.Add(block.GapSide);
             }
             Assert.Equal(3, sides.Count);
         }
 
         [Fact]
-        public void TheUsualGapIsACarAndSomeAndTheRestIsBlocked()
+        public void TheWholeRoadIsClosedAsideFromTheGap()
         {
-            for (int count = 2; count <= 5; count++)
+            // Of a car.
+            const float Wide = 1.8f, Step = 0.1f;
+            int closed = 0, all = 0;
+            foreach (((float left, float right), _, CarSize front, BlockLayout block) in Layouts().Where(l => l.Block != null))
             {
-                Lanes lanes = Lanes.OneWay(count);
-                BlockLayout block = RoadblockPlan.Make(lanes, Config.RoadblockGap, new Random(count));
-                Assert.Equal(4.5f, block.GapRight - block.GapLeft, 2);
-                float left = lanes.First - Lanes.Width / 2f, right = lanes.Last + Lanes.Width / 2f;
-                // Nothing as wide as a car gets through elsewhere.
-                for (float x = left; x + 1.9f <= right; x += 0.1f)
+                bool open = false;
+                for (float x = left; x + Wide <= right; x += Step)
                 {
-                    bool inGap = x + 1.9f > block.GapLeft && x < block.GapRight;
-                    Assert.True(inGap || block.Cars.Any(c => Math.Abs(c.Side - (x + 0.95f)) < RoadblockPlan.WidthAt(c.Turn) / 2f + 0.95f), $"open at {x} on {count} lanes");
+                    bool inGap = x + Wide > block.GapLeft && x < block.GapRight;
+                    open |= !inGap && !block.Front.Any(c => Math.Abs(c.Side - (x + Wide / 2f)) < (RoadblockPlan.WidthAt(c.Turn, front) + Wide) / 2f);
                 }
+                Assert.True(!open || block.Open > 0f, $"open, {front.Length} m cars, road {left} to {right}, gap {block.GapLeft} to {block.GapRight}");
+                closed += open ? 0 : 1;
+                all++;
             }
+            Assert.True(closed > all * 0.9f, $"{closed} of {all}");
         }
 
-        static RoadNode Node(float along, float side = 0f, int lanes = 2, float height = 0f, bool highway = true) =>
+        [Fact]
+        public void ConesLeadToTheGap()
+        {
+            BlockLayout block = RoadblockPlan.Make((-11f, 11f), (-1f, 1f), Config.RoadblockGap, new Random(1), RoadblockPlan.Usual, RoadblockPlan.Usual);
+            List<BlockPart> left = block.Cones.Where(c => c.Side < block.GapLeft).OrderBy(c => c.Past).ToList();
+            Assert.Equal(6, left.Count);
+            Assert.True(left.Zip(left.Skip(1), (far, near) => far.Side < near.Side).All(closer => closer));
+            Assert.Equal(12, block.Cones.Count);
+            Assert.Equal(block.Front.Count, block.Barriers.Count);
+        }
+
+        static RoadNode Node(float along, float side = 0f, int lanes = 3, float height = 0f, bool highway = true) =>
             new RoadNode(new Vector3(side, along, height), new Vector3(0f, 1f, 0f), highway ? RoadNode.HighwayFlag : 0).With(Lanes.OneWay(lanes));
+
+        /// <summary>On a road recorded 3 m to the right of the node, by a lap at 1 m and the computed line.</summary>
+        static RoadNode Recorded(float along, float left, float right)
+        {
+            var course = new Course
+            {
+                Step = 5f, Names = new[] { "FXX", "computed" }, Grips = new[] { 20f, 0f }, Points = new[] { new Vector3(3f, along, 0f) }, Ways = new[] { new Vector3(0f, 1f, 0f) },
+                Left = new[] { left }, Right = new[] { right }, TwoWay = new[] { false }, Side = new[] { new[] { 1f }, new[] { 5f } }, Speed = new[] { new float[1], new float[1] }, Slide = new[] { new float[1], new float[1] },
+            };
+            return Node(along, lanes: 2).On(course, 0);
+        }
+
+        [Fact]
+        public void KnowsTheEdgesFromLapsOrLanes()
+        {
+            Assert.Equal((-7f, 14f), RoadblockPlan.EdgesAt(Recorded(0f, -10f, 11f)));
+            Assert.Equal((4f, 4f), RoadblockPlan.DrivenAt(Recorded(0f, -10f, 11f)));
+            (float left, float right) = RoadblockPlan.EdgesAt(Node(0f, lanes: 2)).Value;
+            Assert.Equal(new[] { -7.4f, 7.4f }, new[] { left, right });
+            Assert.Null(RoadblockPlan.EdgesAt(Node(0f, lanes: 1)));
+            Assert.Null(RoadblockPlan.EdgesAt(Node(0f).With(Lanes.Two(3, 2f))));
+        }
 
         [Fact]
         public void ComesWhereThePlayerSeesItInTime()
@@ -586,13 +638,16 @@ namespace RivalCars.Tests
         }
 
         [Fact]
-        public void NeedsLanesAndRoad()
+        public void NeedsARoadOfTheSameWidth()
         {
             Assert.Null(RoadblockPlan.Find(d => Node(d, lanes: 1), 550f, 1050f));
             Assert.Null(RoadblockPlan.Find(d => Node(d, highway: false), 550f, 1050f));
             Assert.Null(RoadblockPlan.Find(d => d > 500f ? (RoadNode?)null : Node(d), 550f, 1050f));
-            // Not where lanes end, at 660 m.
-            Assert.Equal(700f, RoadblockPlan.Find(d => Node(d, lanes: d < 660f ? 3 : 2), 650f, 1050f));
+            Assert.Null(RoadblockPlan.Find(d => Recorded(d, -6f, 6f), 550f, 1050f));
+            Assert.Null(RoadblockPlan.Find(d => Recorded(d, -20f, 20f), 550f, 1050f));
+            // Not where a lane ends, or an exit does, at 660 m.
+            Assert.Equal(700f, RoadblockPlan.Find(d => Node(d, lanes: d < 660f ? 4 : 3), 650f, 1050f));
+            Assert.Equal(700f, RoadblockPlan.Find(d => Recorded(d, -9f, d < 660f ? 17f : 9f), 650f, 1050f));
         }
 
         [Fact]

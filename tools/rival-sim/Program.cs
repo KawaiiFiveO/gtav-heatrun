@@ -287,7 +287,7 @@ namespace RivalCars
                 string folder = args[at + 1];
                 float Size(int place, float usual) => args.Length > at + place ? float.Parse(args[at + place], CultureInfo.InvariantCulture) : usual;
                 human = HumanRoads.Load(System.IO.Path.Combine(folder, "roads.csv"), System.IO.Path.Combine(folder, "shortcuts.csv"));
-                Blocks(RoadMap.Load(System.IO.Path.Combine(folder, "roadmap.csv"), human), HeatConfig.Load(System.IO.Path.Combine(folder, "HeatRun.ini")), Size(2, RoadblockPlan.CarLength), Size(3, RoadblockPlan.CarWidth));
+                Blocks(RoadMap.Load(System.IO.Path.Combine(folder, "roadmap.csv"), human), HeatConfig.Load(System.IO.Path.Combine(folder, "HeatRun.ini")), new CarSize(Size(2, RoadblockPlan.Usual.Length), Size(3, RoadblockPlan.Usual.Width)));
                 return;
             }
             if (args.Contains("chase") || args.Contains("follow") || args.Contains("shortcuts"))

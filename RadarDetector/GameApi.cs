@@ -225,6 +225,21 @@ namespace RadarDetector
             return vehicle;
         }
 
+        /// <summary>Creates a prop that can move from a loaded model, not on the ground yet; null when the game has no room for it.</summary>
+        public static Prop CreateProp(Model model, Vector3 position, float heading)
+        {
+            if (!model.IsLoaded)
+            {
+                return null;
+            }
+            var prop = Entity.FromHandle(Function.Call<int>(Hash.CREATE_OBJECT_NO_OFFSET, model.Hash, position.X, position.Y, position.Z, false, false, true)) as Prop;
+            if (prop != null)
+            {
+                prop.Heading = heading;
+            }
+            return prop;
+        }
+
         /// <summary>Creates a cop from a loaded model, driving vehicle, who stays put until let go.</summary>
         public static Ped CreateCop(Vehicle vehicle, Model model)
         {
