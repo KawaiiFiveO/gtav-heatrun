@@ -17,6 +17,8 @@ namespace RadarDetector
         public const string CopsKey = "HeatRun.Cops";
         /// <summary>From HeatRun: bool, police are on the map.</summary>
         public const string BlipsKey = "HeatRun.Blips";
+        /// <summary>From HeatRun: Dictionary of string and string, settings of Radar Detector during the run, by name.</summary>
+        public const string SettingsKey = "HeatRun.RadarDetector";
 
         public static bool Active
         {
@@ -27,6 +29,7 @@ namespace RadarDetector
                 AppDomain.CurrentDomain.SetData(ClocksKey, null);
                 AppDomain.CurrentDomain.SetData(CopsKey, null);
                 AppDomain.CurrentDomain.SetData(BlipsKey, null);
+                AppDomain.CurrentDomain.SetData(SettingsKey, null);
             }
         }
 
@@ -34,6 +37,13 @@ namespace RadarDetector
         {
             get => AppDomain.CurrentDomain.GetData(BlipsKey) is bool on && on;
             set => AppDomain.CurrentDomain.SetData(BlipsKey, value);
+        }
+
+        /// <summary>Null for none.</summary>
+        public static Dictionary<string, string> Settings
+        {
+            get => AppDomain.CurrentDomain.GetData(SettingsKey) as Dictionary<string, string>;
+            set => AppDomain.CurrentDomain.SetData(SettingsKey, value);
         }
 
         /// <summary>chasing is the number of the first cars that chase the player.</summary>

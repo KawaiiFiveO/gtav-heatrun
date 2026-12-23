@@ -33,6 +33,7 @@ namespace RivalCars.Heat
         const float MostOnFoot = 15f;
 
         readonly string iniPath;
+        readonly Action readSettings;
         readonly HeatLog log;
         readonly CopFleet police;
         readonly StationList stations;
@@ -57,9 +58,10 @@ namespace RivalCars.Heat
         bool onHighway;
         float onFoot;
 
-        /// <summary>dir is scripts/RivalCars/.</summary>
-        public HeatRunner(string iniPath, string dir, Fleet fleet, Spawner spawner)
+        /// <summary>dir is scripts/RivalCars/; readSettings has Rival Cars read its settings again.</summary>
+        public HeatRunner(string iniPath, string dir, Fleet fleet, Spawner spawner, Action readSettings)
         {
+            this.readSettings = readSettings;
             this.iniPath = iniPath;
             this.fleet = fleet;
             log = new HeatLog(dir);
@@ -302,6 +304,7 @@ namespace RivalCars.Heat
             PoliceOff.Start();
             HeatLink.Active = true;
             HeatLink.Blips = config.CopBlips;
+            UseRunSettings();
             message.Load();
             stations.Reset();
             rivalHits.Clear();
@@ -311,6 +314,35 @@ namespace RivalCars.Heat
             }
             log.Event("run started in " + vehicle.DisplayName + ", " + RunRules.NameOf(rules.Mode));
             Notify(rules.Mode == RunMode.Yolo ? I($"YOLO run started, {rules.RepairsLeft} repairs") : "Run started");
+        }
+
+        /// <summary>Gives Rival Cars and Radar Detector their settings for the run.</summary>
+        void UseRunSettings()
+        {
+            string heatRun = TextOf(iniPath), folder = Path.GetDirectoryName(iniPath);
+            RunSettings rivals = RunSettings.ForRivalCars(heatRun, TextOf(Path.Combine(folder, "RivalCars.ini"))),
+                radar = RunSettings.ForRadarDetector(heatRun, TextOf(Path.Combine(folder, "RadarDetector.ini")));
+            foreach ((string mod, RunSettings settings) in new[] { ("Rival Cars", rivals), ("Radar Detector", radar) })
+            {
+                log.Event("settings of " + mod + ": " + string.Join(", ", settings.Values.Select(v => v.Key + " = " + v.Value)));
+                settings.Problems.ForEach(p => log.Event("settings of " + mod + ": " + p));
+            }
+            HeatLink.Settings = radar.Values;
+            fleet.RunSettings = rivals.Values;
+            readSettings();
+        }
+
+        /// <summary>Empty when it can't be read.</summary>
+        static string TextOf(string path)
+        {
+            try
+            {
+                return File.ReadAllText(path);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                return "";
+            }
         }
 
         /// <summary>Of the run's mode.</summary>
@@ -497,6 +529,8 @@ namespace RivalCars.Heat
             Cleanup.Run(e => log.Error("cleanup", e),
                 PoliceOff.End,
                 () => HeatLink.Active = false,
+                () => fleet.RunSettings = null,
+                readSettings,
                 race.End,
                 stationBlips.Remove,
                 message.Release,

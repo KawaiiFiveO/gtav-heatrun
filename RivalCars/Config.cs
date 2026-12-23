@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Forms;
 using RadarDetector;
@@ -63,19 +64,20 @@ namespace RivalCars
         /// <summary>Debug features.</summary>
         public bool TestKeys, Overlay, Lines, Log;
 
-        public static Config Load(string path)
+        /// <summary>given are values used in place of the INI's, by name; null for none.</summary>
+        public static Config Load(string path, IReadOnlyDictionary<string, string> given = null)
         {
-            IniFile ini = IniFile.Load(path);
+            IniFile ini = IniFile.Load(path, given);
             string profile = ini.GetValue("Rivals", "Profile", "Random").Trim();
             return new Config
             {
                 On = ini.GetValue("Rivals", "On", true),
                 Power = KeyName.TryParse(ini.GetValue("Rivals", "Power", ""), out Keys power) ? power : Keys.None,
                 MaxRivals = Math.Max(1, Math.Min(6, ini.GetValue("Rivals", "MaxRivals", 3))),
-                Interval = Clamp(ini.GetValue("Rivals", "Interval", 30f), 10f, 3600f),
+                Interval = Clamp(ini.GetValue("Rivals", "Interval", 60f), 10f, 3600f),
                 OncomingChance = Share(ini, "Rivals", "OncomingChance", 10f),
                 GroupChance = Share(ini, "Rivals", "GroupChance", 15f),
-                ChallengeChance = Share(ini, "Rivals", "ChallengeChance", 100f),
+                ChallengeChance = Share(ini, "Rivals", "ChallengeChance", 75f),
                 ChallengeMaxSpeed = Clamp(ini.GetValue("Rivals", "ChallengeMaxSpeed", 200f), 100f, 500f),
                 AheadSpeed = Clamp(ini.GetValue("Rivals", "AheadSpeed", 70f), 40f, 95f) / 100f,
                 DetectorChance = Share(ini, "Rivals", "DetectorChance", 50f),

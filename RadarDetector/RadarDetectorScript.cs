@@ -65,8 +65,8 @@ namespace RadarDetector
         StreamWriter debugLog;
         readonly string logPath;
         DisplayMode shownMode;
-        /// <summary>HeatRun's police chase the player.</summary>
-        bool chased;
+        /// <summary>HeatRun's police chase the player; and a run is on, as of the last settings.</summary>
+        bool chased, inRun;
         bool detectorOn, missingReported, hidden, searching, starReported;
         int spotsReported, eventsWritten;
         /// <summary>Null until the mod sets it.</summary>
@@ -155,6 +155,12 @@ namespace RadarDetector
             ReportAudio();
 
             bool heat = HeatLink.Active;
+            if (heat != inRun)
+            {
+                inRun = heat;
+                ReloadConfig();
+                LogEvent("run " + (heat ? "started, settings: " + string.Join(", ", (HeatLink.Settings ?? new Dictionary<string, string>()).Select(s => s.Key + " = " + s.Value)) : "ended"));
+            }
             // HeatRun clears the wanted level itself.
             int wanted = heat ? 0 : GameApi.WantedLevel();
             wantedTime = wanted > 0 ? wantedTime + dt : 0f;
@@ -288,7 +294,7 @@ namespace RadarDetector
             GameApi.Notify(powered ? "~b~Radar Detector~w~: on." : "~b~Radar Detector~w~: off.");
         }
 
-        /// <summary>Reads the INI again; settings stay as they are if it can't be opened.</summary>
+        /// <summary>Reads the INI again, with HeatRun's settings in a run; settings stay as they are if it can't be opened.</summary>
         void ReloadConfig()
         {
             try
@@ -297,7 +303,7 @@ namespace RadarDetector
                 using (new StreamReader(iniPath))
                 {
                 }
-                config = Config.Load(iniPath);
+                config = Config.Load(iniPath, HeatLink.Settings);
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {

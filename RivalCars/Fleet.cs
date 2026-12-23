@@ -42,6 +42,8 @@ namespace RivalCars
 
         public List<Rival> Rivals { get; } = new List<Rival>();
         public Config Config { get; private set; }
+        /// <summary>Settings of a run of HeatRun, used in place of the INI's from the next LoadSettings on; null for none.</summary>
+        public IReadOnlyDictionary<string, string> RunSettings { get; set; }
         public Style[] Styles { get; private set; } = Style.Presets;
         public List<RivalName> Names { get; private set; } = new List<RivalName>();
         public HumanRoads Human { get; private set; } = new HumanRoads();
@@ -141,7 +143,7 @@ namespace RivalCars
                 using (new StreamReader(iniPath))
                 {
                 }
-                Config = Config.Load(iniPath);
+                Config = Config.Load(iniPath, RunSettings);
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {

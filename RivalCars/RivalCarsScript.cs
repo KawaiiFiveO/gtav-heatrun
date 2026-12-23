@@ -77,7 +77,7 @@ namespace RivalCars
             chase = new ChaseTest(fleet, log.Event);
             laps = new LapRecorder(dir, log.Event);
             meter = new CarMeter(dir, log.Event);
-            heat = new HeatRunner(Path.Combine(BaseDirectory, "HeatRun.ini"), dir, fleet, spawner);
+            heat = new HeatRunner(Path.Combine(BaseDirectory, "HeatRun.ini"), dir, fleet, spawner, ReadSettings);
             Tick += OnTick;
             KeyDown += OnKeyDown;
             Aborted += OnAborted;

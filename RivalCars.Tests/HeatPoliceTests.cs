@@ -1026,11 +1026,14 @@ namespace RivalCars.Tests
             Assert.True(RadarDetector.HeatLink.Next(out int kmh, out int car));
             Assert.Equal(new[] { 215, 7 }, new[] { kmh, car });
             RadarDetector.HeatLink.Blips = true;
+            RadarDetector.HeatLink.Settings = new System.Collections.Generic.Dictionary<string, string> { ["Placement"] = "Adversarial" };
+            Assert.Equal("Adversarial", RadarDetector.HeatLink.Settings["Placement"]);
             RadarDetector.HeatLink.ShareCops(2, new[] { 11, 12, 13 });
             Assert.Equal(new[] { 11, 12, 13 }, RadarDetector.HeatLink.Cops(out int chasing));
             Assert.Equal(2, chasing);
             RadarDetector.HeatLink.Active = false;
             Assert.False(RadarDetector.HeatLink.Active || RadarDetector.HeatLink.Blips);
+            Assert.Null(RadarDetector.HeatLink.Settings);
             Assert.Empty(RadarDetector.HeatLink.Cops(out chasing));
             Assert.Equal(0, chasing);
             Assert.False(RadarDetector.HeatLink.Next(out _, out _));

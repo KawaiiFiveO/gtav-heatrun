@@ -40,7 +40,12 @@ namespace RadarDetector.Tests
                     Config read = Config.Load(shipped);
                     Assert.Equal(empty.Mode, read.Mode);
                     Assert.Equal(DetectorMode.Arcade, read.Mode);
-                    Assert.Equal(new[] { Placement.Adversarial, Placement.Adversarial }, new[] { empty.Placement, read.Placement });
+                    Assert.Equal(new[] { Placement.Shifts, Placement.Shifts }, new[] { empty.Placement, read.Placement });
+                    var run = new System.Collections.Generic.Dictionary<string, string> { ["Placement"] = "Adversarial", ["MovingChance"] = "12.5" };
+                    Config given = Config.Load(shipped, run);
+                    Assert.Equal(Placement.Adversarial, given.Placement);
+                    Assert.Equal(0.125f, given.MovingChance, 4);
+                    Assert.Equal(read.TrapRange, given.TrapRange);
                     Assert.Equal(empty.MuteKey, read.MuteKey);
                     Assert.Equal(empty.HideKey, read.HideKey);
                     Assert.Equal(Keys.Shift | Keys.F6, read.HideKey);

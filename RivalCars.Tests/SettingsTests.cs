@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
 using GTA.Math;
+using RivalCars.Heat;
 using Xunit;
 
 namespace RivalCars.Tests
@@ -54,6 +55,56 @@ namespace RivalCars.Tests
         }
     }
 
+    public class RunSettingsTests
+    {
+        static string Shipped(string name) => File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, name));
+
+        [Fact]
+        public void ShippedOnesAreForRunsOnly()
+        {
+            RunSettings rivals = RunSettings.ForRivalCars(Shipped("HeatRun.ini"), Shipped("RivalCars.ini")), radar = RunSettings.ForRadarDetector(Shipped("HeatRun.ini"), Shipped("RadarDetector.ini"));
+            Assert.Equal(new[] { "ChallengeChance = 100", "Interval = 30" }, rivals.Values.Select(v => v.Key + " = " + v.Value).OrderBy(v => v));
+            Assert.Equal(new[] { "Placement = Adversarial" }, radar.Values.Select(v => v.Key + " = " + v.Value));
+            Assert.Empty(rivals.Problems.Concat(radar.Problems));
+            Culture.Run("pt-BR", () =>
+            {
+                string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "RivalCars.ini");
+                Config own = Config.Load(path), run = Config.Load(path, rivals.Values);
+                Assert.Equal(new[] { 60f, 0.75f, 30f, 1f }, new[] { own.Interval, own.ChallengeChance, run.Interval, run.ChallengeChance });
+                Assert.Equal(new[] { own.MaxRivals, own.Range, own.Speed }, new[] { run.MaxRivals, run.Range, run.Speed });
+            });
+        }
+
+        [Fact]
+        public void ReadsItsSectionOnlyAndLeavesOutEmptyOnes()
+        {
+            RunSettings settings = RunSettings.ForRivalCars("Interval = 1\n[Police]\nRange = 3\n[rivalcars]\n; Speed = 50\nSpeed = 87.5\r\nModels = \nCarChoice=Random\n[Debug]\nLog = true\n", "[Rivals]\nSpeed = 100\nModels =\nCarChoice = Match\n");
+            Assert.Equal(new[] { "CarChoice=Random", "Speed=87.5" }, settings.Values.Select(v => v.Key + "=" + v.Value).OrderBy(v => v));
+            Assert.Empty(settings.Problems);
+        }
+
+        [Fact]
+        public void KeepsSomeSettingsAndReportsWrongNames()
+        {
+            RunSettings settings = RunSettings.ForRivalCars("[RivalCars]\nOn = false\nrelearn = true\nIntervall = 20\n", "[Rivals]\nOn = true\nInterval = 60\n[RivalProfile]\nRelearn = false\n");
+            Assert.Equal(new[] { "Intervall" }, settings.Values.Keys);
+            Assert.Equal(3, settings.Problems.Count);
+            Assert.Contains("Intervall isn't in RivalCars.ini", settings.Problems);
+            Assert.Empty(RunSettings.ForRadarDetector("[RadarDetector]\nMute = F1\nOn = false\n", "").Values);
+        }
+
+        /// <summary>A run's settings have no section.</summary>
+        [Theory]
+        [InlineData("RivalCars.ini")]
+        [InlineData("RadarDetector.ini")]
+        public void NamesAreInOneSectionOnly(string ini)
+        {
+            string[] names = RunSettings.Lines(Shipped(ini)).Select(l => l.Name).ToArray();
+            Assert.True(names.Length > 20);
+            Assert.Equal(names.Length, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        }
+    }
+
     public class ConfigTests
     {
         [Fact]
@@ -84,10 +135,10 @@ namespace RivalCars.Tests
                     Assert.True(c.Advantage);
                     Assert.Equal(new[] { 0.02f, 0.16f, 0.5f }, new[] { c.AdvantageX, c.AdvantageY, c.AdvantageSize });
                     Assert.Equal(3, c.MaxRivals);
-                    Assert.Equal(30f, c.Interval);
+                    Assert.Equal(60f, c.Interval);
                     Assert.Equal(0.1f, c.OncomingChance, 4);
                     Assert.Equal(0.15f, c.GroupChance, 4);
-                    Assert.Equal(1f, c.ChallengeChance);
+                    Assert.Equal(0.75f, c.ChallengeChance);
                     Assert.Equal(0.5f, c.DetectorChance);
                     Assert.Equal(130f, c.SlowSpeed);
                     Assert.Equal(200f, c.ChallengeMaxSpeed);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Windows.Forms;
 
 namespace RadarDetector
@@ -66,9 +67,10 @@ namespace RadarDetector
         public readonly float[] ClassChance = new float[ClassCount];
         public bool DebugAlwaysDetector, DebugAlwaysAllBogeys, DebugSpotsTransmit, DebugOverlay, DebugLog, DebugTrapBlips, DebugMarkSpots;
 
-        public static Config Load(string path)
+        /// <summary>given are values used in place of the INI's, by name; null for none.</summary>
+        public static Config Load(string path, IReadOnlyDictionary<string, string> given = null)
         {
-            IniFile ini = IniFile.Load(path);
+            IniFile ini = IniFile.Load(path, given);
             var c = new Config
             {
                 MuteKey = GetKey(ini, "Mute", Keys.F6),
@@ -112,7 +114,7 @@ namespace RadarDetector
                 ClockTraffic = ini.GetValue("Radar", "ClockTraffic", true),
                 DropWantedAfter = Clamp(ini.GetValue("Radar", "DropWantedAfter", 30f), 0f, 600f),
                 DropWantedSpeed = Clamp(ini.GetValue("Radar", "DropWantedSpeed", 200f), 50f, 400f),
-                Placement = Enum.TryParse(ini.GetValue("Traps", "Placement", "Adversarial").Trim(), true, out Placement placement) ? placement : Placement.Adversarial,
+                Placement = Enum.TryParse(ini.GetValue("Traps", "Placement", "Shifts").Trim(), true, out Placement placement) ? placement : Placement.Shifts,
                 ShiftTraps = new[]
                 {
                     Math.Max(0, ini.GetValue("Traps", "DayTraps", 6)),
