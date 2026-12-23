@@ -1,3 +1,5 @@
+using System;
+
 namespace RivalCars.Heat
 {
     /// <summary>Tells when a police car is out of the chase, and whether the player did it. No game calls.</summary>
@@ -10,8 +12,8 @@ namespace RivalCars.Heat
         /// <summary>Stopped after a crash, on the roof, and driving on after a crash, s.</summary>
         const float StoppedTime = 3f, RoofTime = 1f, RecoverTime = 2f;
 
-        float lastBody, stopped, onRoof, moving;
-        bool crashed, broken;
+        float lastBody, stopped, onRoof, moving, rammed, shot;
+        bool crashed, broken, contact, armed, officerShot;
         float sinceContact = float.MaxValue;
 
         public CopCondition(float body)
@@ -24,8 +26,16 @@ namespace RivalCars.Heat
         /// <summary>Out at the next update, as after a very hard crash.</summary>
         public void Break() => broken = true;
 
-        /// <summary>The player hit the car, or the officer.</summary>
-        public void Contact() => sinceContact = 0f;
+        /// <summary>The player hit the car or the officer since the last update, with a weapon or with their own car.</summary>
+        public void Contact(bool weapon)
+        {
+            sinceContact = 0f;
+            contact = true;
+            armed = weapon;
+        }
+
+        /// <summary>The player's weapons did more of the damage than their car, or killed the officer.</summary>
+        public bool ByWeapon => officerShot || shot > rammed || (shot == rammed && armed);
 
         /// <summary>
         /// True once, when the car is disabled. holding is for a car that has a reason to stand still: beside the player, or
@@ -41,7 +51,15 @@ namespace RivalCars.Heat
             {
                 sinceContact += dt;
             }
-            crashed |= lastBody - body >= CrashLoss;
+            float loss = Math.Max(0f, lastBody - body);
+            if (contact)
+            {
+                shot += armed ? loss : 0f;
+                rammed += armed ? 0f : loss;
+                officerShot |= armed && officerDead && body > 0f;
+                contact = false;
+            }
+            crashed |= loss >= CrashLoss;
             lastBody = body;
             onRoof = upsideDown ? onRoof + dt : 0f;
             if (speed > Moving)

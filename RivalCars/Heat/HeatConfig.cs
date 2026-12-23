@@ -31,7 +31,7 @@ namespace RivalCars.Heat
         public float ComboTime;
         /// <summary>Points factor of a race started during a chase.</summary>
         public float HotRace;
-        /// <summary>Most points banked in a run; saved by the mod.</summary>
+        /// <summary>Most winnings of a run; saved by the mod.</summary>
         public int Best;
 
         // By Heat level.
@@ -39,8 +39,8 @@ namespace RivalCars.Heat
         public int[] Patrols, Cops;
         /// <summary>Model names.</summary>
         public string[][] Cars;
-        /// <summary>Damage factor of police cars; power added, as a share; how far they see, m; time to escape, s.</summary>
-        public float[] Damage, CopPower, Sight, Cooldown;
+        /// <summary>Damage factor of police cars; power added, and added on top while behind the player, as shares; how far they see, m; time to escape, s.</summary>
+        public float[] Damage, CopPower, CatchPower, Sight, EscapeTime;
 
         /// <summary>At Heat 0, police start a chase over these, on streets and highways, km/h.</summary>
         public float SpeedLimit, HighwayLimit;
@@ -49,16 +49,16 @@ namespace RivalCars.Heat
         public float[] AttackEvery;
         /// <summary>Speed over the player's while catching up, km/h per 100 m behind.</summary>
         public float CatchUp;
-        /// <summary>Police attack from this close, m.</summary>
+        /// <summary>Police catch up from farther than this, and hold or attack from closer, m.</summary>
         public float RamRange;
         /// <summary>Names of rivals' profiles police drive with.</summary>
         public string[] CopProfiles;
         /// <summary>km/h.</summary>
         public float TrapSpeed;
-        /// <summary>A cooldown starts after this long out of sight, s.</summary>
+        /// <summary>Police lose the player after this long out of sight, s.</summary>
         public float LostAfter;
-        /// <summary>A police car this far behind, out of view, is moved closer, m.</summary>
-        public float LeaveBehind;
+        /// <summary>A police car this far behind, out of view, is moved closer, and how far behind the player police come from, m.</summary>
+        public float LeaveBehind, ComeFrom;
         /// <summary>Share of the damage left for a police car that drives into a slow player.</summary>
         public float RammedDamage;
         /// <summary>Police cars' health shows over them this close, m; 0 for not at all.</summary>
@@ -131,15 +131,17 @@ namespace RivalCars.Heat
                 Cars = DefaultCars.Select((cars, level) => Names(ini.GetValue("Police", "Cars" + level, cars))).ToArray(),
                 Damage = Levels(ini, "Damage", 0.1f, 20f, 4f, 3.8f, 3.6f, 3.4f, 3.2f, 3f),
                 CopPower = Levels(ini, "CopPower", 0f, 200f, 10, 20, 30, 40, 50, 60).Select(p => p / 100f).ToArray(),
+                CatchPower = Levels(ini, "CatchPower", 0f, 300f, 30, 40, 50, 65, 80, 100).Select(p => p / 100f).ToArray(),
                 Sight = Levels(ini, "Sight", 20f, 500f, 150, 175, 200, 225, 250, 300),
-                Cooldown = Levels(ini, "Cooldown", 1f, 300f, 8, 10, 13, 16, 20, 25),
+                EscapeTime = Levels(ini, "EscapeTime", 1f, 300f, 6, 6, 6.5f, 7, 7.5f, 8),
                 Attackers = Levels(ini, "Attackers", 0f, 12f, 1, 1, 1, 2, 2, 3).Select(n => (int)n).ToArray(),
                 AttackEvery = Levels(ini, "AttackEvery", 0.5f, 60f, 8, 7, 6, 5, 4, 3),
                 CatchUp = Clamp(ini.GetValue("Police", "CatchUp", 40f), 0f, 200f),
                 RamRange = Clamp(ini.GetValue("Police", "RamRange", 50f), 20f, 150f),
                 CopProfiles = Names(ini.GetValue("Police", "CopProfiles", "fast, fast-straights, reckless")),
                 LostAfter = Clamp(ini.GetValue("Police", "LostAfter", 3f), 0.5f, 30f),
-                LeaveBehind = Clamp(ini.GetValue("Police", "LeaveBehind", 400f), 250f, 1000f),
+                LeaveBehind = Clamp(ini.GetValue("Police", "LeaveBehind", 250f), 150f, 1000f),
+                ComeFrom = Clamp(ini.GetValue("Police", "ComeFrom", 120f), 60f, 140f),
                 RammedDamage = Percent(ini, "Police", "RammedDamage", 25f) / 100f,
                 CopHealth = Clamp(ini.GetValue("Police", "CopHealth", 80f), 0f, 300f),
                 WreckHealth = Clamp(ini.GetValue("Police", "WreckHealth", 400f), 0f, 990f),
@@ -157,10 +159,10 @@ namespace RivalCars.Heat
                 Log = ini.GetValue("Debug", "Log", false),
                 Overlay = ini.GetValue("Debug", "Overlay", false),
                 TrapSpeed = Clamp(ini.GetValue("Police", "TrapSpeed", 200f), 50f, 500f),
-                RaceDistance = Clamp(ini.GetValue("Race", "RaceDistance", 3f), 0.5f, 20f) * 1000f,
+                RaceDistance = Clamp(ini.GetValue("Race", "RaceDistance", 5f), 0.5f, 20f) * 1000f,
                 GoalRadius = Clamp(ini.GetValue("Race", "GoalRadius", 25f), 10f, 200f),
                 RaceLeave = Clamp(ini.GetValue("Race", "RaceLeave", 1000f), 100f, 10000f),
-                RaceTimeout = Clamp(ini.GetValue("Race", "RaceTimeout", 240f), 30f, 3600f),
+                RaceTimeout = Clamp(ini.GetValue("Race", "RaceTimeout", 400f), 30f, 3600f),
                 Waypoint = ini.GetValue("Race", "Waypoint", true),
                 StationSpeed = Clamp(ini.GetValue("Stations", "StationSpeed", 60f), 5f, 300f),
                 StationCooldown = Clamp(ini.GetValue("Stations", "StationCooldown", 180f), 0f, 3600f),

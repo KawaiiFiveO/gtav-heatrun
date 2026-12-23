@@ -41,6 +41,13 @@ namespace RivalCars
         public CarLimits Scaled(float scale) =>
             new CarLimits { Top = Top * scale, Accel = Accel * scale * scale, Brake = Brake * scale * scale, Grip = Grip * scale * scale };
 
+        /// <summary>With share more acceleration, and a part of it more top speed.</summary>
+        public CarLimits Boosted(float share)
+        {
+            const float TopPart = 0.15f, MostTop = 125f;
+            return new CarLimits { Top = Math.Max(Top, Math.Min(MostTop, Top * (1f + TopPart * share))), Accel = Accel * (1f + share), Brake = Brake, Grip = Grip };
+        }
+
         /// <summary>With less grip: curves at scale times the speed, and braking in step with it. Top speed and acceleration stay.</summary>
         public CarLimits InCurves(float scale) =>
             new CarLimits { Top = Top, Accel = Accel, Brake = Brake * scale * scale, Grip = Grip * scale * scale };

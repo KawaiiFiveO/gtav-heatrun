@@ -29,7 +29,7 @@ namespace RivalCars.Tests
                 Assert.True(c.On);
                 Assert.Equal(Keys.F8, c.Start);
                 Assert.Equal(Keys.Shift | Keys.F8, c.Race);
-                Assert.Equal(new[] { 3000f, 25f, 1000f, 240f }, new[] { c.RaceDistance, c.GoalRadius, c.RaceLeave, c.RaceTimeout });
+                Assert.Equal(new[] { 5000f, 25f, 1000f, 400f }, new[] { c.RaceDistance, c.GoalRadius, c.RaceLeave, c.RaceTimeout });
                 Assert.Equal(new[] { 60f, 180f, 0.5f, 0.03f }, new[] { c.StationSpeed, c.StationCooldown, c.CompassX, c.CompassY });
                 Assert.True(c.Waypoint && c.StationBlips && c.ShowCompass);
                 Assert.Equal(new[] { 1.5f, 0.05f }, new[] { c.FlipAfter, c.MostDent });
@@ -49,8 +49,9 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { 0.25f, 80f, 3f }, new[] { c.RammedDamage, c.CopHealth, c.LostAfter });
                 Assert.Equal(new[] { 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f }, c.CopPower);
                 Assert.Equal(new[] { 150f, 175f, 200f, 225f, 250f, 300f }, c.Sight);
-                Assert.Equal(new[] { 8f, 10f, 13f, 16f, 20f, 25f }, c.Cooldown);
-                Assert.Equal(new[] { 400f, 400f, 10f, 100f, 150f }, new[] { c.LeaveBehind, c.WreckHealth, c.TakedownWindow, c.SpeedLimit, c.HighwayLimit });
+                Assert.Equal(new[] { 0.3f, 0.4f, 0.5f, 0.65f, 0.8f, 1f }, c.CatchPower);
+                Assert.Equal(new[] { 6f, 6f, 6.5f, 7f, 7.5f, 8f }, c.EscapeTime);
+                Assert.Equal(new[] { 250f, 120f, 400f, 10f, 100f, 150f }, new[] { c.LeaveBehind, c.ComeFrom, c.WreckHealth, c.TakedownWindow, c.SpeedLimit, c.HighwayLimit });
                 Assert.Equal(new[] { 15f, 10f, 4f, 0.6f }, new[] { c.BustSpeed, c.BustRange, c.BustTime, c.PlayerDamage });
                 Assert.Equal(new[] { 1, 1, 1, 2, 2, 3 }, c.Attackers);
                 Assert.Equal(new[] { 8f, 7f, 6f, 5f, 4f, 3f }, c.AttackEvery);
@@ -185,7 +186,7 @@ namespace RivalCars.Tests
             RunScore score = New();
             Assert.Equal(1000, score.Race(1, false, 0));
             Assert.Equal(2000, score.Race(1, false, 2));
-            Assert.Equal(3000, score.AtRisk);
+            Assert.Equal(3000, score.Stakes);
         }
 
         [Fact]
@@ -221,18 +222,43 @@ namespace RivalCars.Tests
         }
 
         [Fact]
-        public void BankingKeepsPointsAndLosingDoesNot()
+        public void CashingOutKeepsPointsAndLosingDoesNot()
         {
             RunScore score = New("[Score]\nBest = 1200\n");
             score.Race(1, false, 0);
-            Assert.Equal(1000, score.Bank());
-            Assert.Equal(new[] { 0, 1000, 1200 }, new[] { score.AtRisk, score.Banked, score.Best });
+            Assert.Equal(1000, score.CashOut());
+            Assert.Equal(new[] { 0, 1000, 1200 }, new[] { score.Stakes, score.Winnings, score.Best });
             score.Race(2, false, 0);
             Assert.Equal(500, score.Lose());
-            Assert.Equal(new[] { 0, 1000, 1200 }, new[] { score.AtRisk, score.Banked, score.Best });
+            Assert.Equal(new[] { 0, 1000, 1200 }, new[] { score.Stakes, score.Winnings, score.Best });
             score.Race(2, false, 0);
-            score.Bank();
-            Assert.Equal(new[] { 0, 1500, 1500 }, new[] { score.AtRisk, score.Banked, score.Best });
+            score.CashOut();
+            Assert.Equal(new[] { 0, 1500, 1500 }, new[] { score.Stakes, score.Winnings, score.Best });
+        }
+
+        [Fact]
+        public void TellsWhenCashingOutBeatsTheBest()
+        {
+            RunScore score = New("[Score]\nBest = 1200\n"), first = New();
+            score.Race(1, false, 0);
+            Assert.False(score.CanBeatBest);
+            score.Race(2, false, 0);
+            Assert.True(score.CanBeatBest);
+            score.CashOut();
+            score.Race(2, false, 0);
+            Assert.False(score.CanBeatBest);
+            first.Race(1, false, 0);
+            Assert.False(first.CanBeatBest);
+        }
+
+        [Fact]
+        public void WeaponsEarnBasePointsAndNoCombo()
+        {
+            RunScore score = New();
+            Assert.Equal(400, score.Takedown(1000, 2));
+            Assert.Equal(200, score.Shot());
+            Assert.Equal(1, score.Combo);
+            Assert.Equal(600, score.Takedown(2000, 2));
         }
 
         [Fact]

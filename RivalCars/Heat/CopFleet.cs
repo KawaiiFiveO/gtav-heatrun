@@ -16,8 +16,6 @@ namespace RivalCars.Heat
         const int LookMs = 200, TryMs = 250, LoadMs = 10000, SpawnGapMs = 2500, KeepWreckMs = 20000;
         /// <summary>Patrols start this far away, and are removed past PatrolEnd, m.</summary>
         const float PatrolNear = 300f, PatrolFar = 600f, PatrolEnd = 800f;
-        /// <summary>In a chase, cars start this far behind the player, and are moved to at least MovedNear behind, m.</summary>
-        const float BehindNear = 150f, BehindFar = 300f, MovedNear = 200f;
         /// <summary>Free of vehicles around a new car; to the right of a road node; a wreck is kept this close, m.</summary>
         const float Clear = 9f, LaneOffset = 3f, WreckRange = 150f;
         /// <summary>Officers get out this close to a player on foot; a place searched counts as reached, m.</summary>
@@ -28,6 +26,10 @@ namespace RivalCars.Heat
         const float Beside = 15f;
         /// <summary>Crashes this close to the player do the Heat level's damage, m.</summary>
         const float NearRange = 25f;
+        /// <summary>The player's own car can do damage from this close; from farther, it's a weapon, m.</summary>
+        const float RamReach = 7f;
+        /// <summary>A rival farther than this from the player isn't chased, m.</summary>
+        const float RivalRange = 500f;
         /// <summary>Above this speed, m/s, patrols start ahead of the player, within AheadAngle to each side, rad.</summary>
         const float FastPlayer = 20f, AheadAngle = 0.9f;
         /// <summary>An officer handed over keeps the player in sight this long, ms.</summary>
@@ -59,11 +61,11 @@ namespace RivalCars.Heat
         /// <summary>Any of them sees the player.</summary>
         public bool PlayerSeen => Active.Any(c => c.Sees);
 
-        /// <summary>Distance to the nearest that can arrest the player, m.</summary>
-        public float Nearest(Vector3 player) => Active.Select(c => c.Body.Position.DistanceTo(player)).DefaultIfEmpty(float.MaxValue).Min();
+        /// <summary>Distance to the nearest that can arrest the player, m; not those after rivals.</summary>
+        public float Nearest(Vector3 player) => Active.Where(c => c.Prey == null).Select(c => c.Body.Position.DistanceTo(player)).DefaultIfEmpty(float.MaxValue).Min();
 
-        /// <summary>Returns the takedowns since the last frame.</summary>
-        public int Update(int now, float dt, Ped player, Pursuit state, HeatConfig config, int heat)
+        /// <summary>racing are the rivals of a race. Returns the takedowns since the last frame: by the player's car, and with weapons.</summary>
+        public (int Rammed, int Shot) Update(int now, float dt, Ped player, Pursuit state, IReadOnlyList<Rival> racing, HeatConfig config, int heat)
         {
             Vehicle ride = player.CurrentVehicle;
             Entity target = (Entity)ride ?? player;
@@ -83,26 +85,35 @@ namespace RivalCars.Heat
             {
                 nextMap = now + LookMs;
                 playerOnMap = ride != null && CopDriver.OnMap(fleet, ride);
+                ShareRivals(state, racing, target.Position);
                 foreach (Cop cop in Active)
                 {
                     cop.OnMap = CopDriver.OnMap(fleet, cop.Car);
+                    cop.PreyOnMap = cop.Prey != null && CopDriver.OnMap(fleet, cop.Prey.Car);
                 }
             }
             float weather = fleet.Config.InRain(Function.Call<float>(Hash.GET_RAIN_LEVEL));
-            int takedowns = 0, slot = 0;
+            int rammed = 0, shot = 0, slot = 0;
             foreach (Cop cop in Active.OrderBy(c => c.Car.Position.DistanceToSquared(target.Position)).ToList())
             {
-                takedowns += CheckCondition(cop, now, dt, player, target, config) ? 1 : 0;
+                if (CheckCondition(cop, now, dt, player, target, config))
+                {
+                    rammed += cop.Condition.ByWeapon ? 0 : 1;
+                    shot += cop.Condition.ByWeapon ? 1 : 0;
+                }
                 if (!cop.Condition.Disabled)
                 {
                     cop.Update(dt);
                     cop.SetDamage(now, target, NearRange);
                     Look(cop, now, target, config.Sight[heat]);
-                    if (state == Pursuit.Chase && ride != null && cop.TakesRoad(now, dt, ride, playerOnMap))
+                    Rival prey = cop.Prey;
+                    Vehicle chased = prey?.Car ?? ride;
+                    // One car after a rival can always attack.
+                    bool attacker = prey != null || cop.Attacking || cops.Count(c => c.Prey == null && c.Attacking) < config.Attackers[heat];
+                    if (state == Pursuit.Chase && chased != null && cop.TakesRoad(now, dt, chased, prey != null ? cop.PreyOnMap : playerOnMap))
                     {
-                        bool attacker = cop.Attacking || cops.Count(c => c.Attacking) < config.Attackers[heat];
                         bool started = cop.Task != CopTask.Road;
-                        cop.DriveRoad(now, dt, ride, fleet, config, heat, attacker, slot++, weather, log);
+                        cop.DriveRoad(now, dt, chased, fleet, config, heat, attacker, prey != null ? 0 : slot++, weather, log);
                         if (started)
                         {
                             cop.SetSiren(true, true);
@@ -111,11 +122,10 @@ namespace RivalCars.Heat
                     else
                     {
                         cop.LeaveRoad();
-                        if (state == Pursuit.Chase && ride != null)
+                        if (state == Pursuit.Chase && chased != null)
                         {
                             CopTask before = cop.Task;
-                            bool attacker = cop.Attacking || cops.Count(c => c.Attacking) < config.Attackers[heat];
-                            cop.ChaseSlow(now, dt, player, ride, config, heat, attacker, random);
+                            cop.ChaseSlow(now, dt, prey?.Driver ?? player, chased, config, heat, attacker, random);
                             if (before == CopTask.None || before == CopTask.Patrol || before == CopTask.Search)
                             {
                                 cop.SetSiren(true, true);
@@ -140,7 +150,38 @@ namespace RivalCars.Heat
                 Clean(now, target, state, config);
                 Fill(now, target, state, config, heat);
             }
-            return takedowns;
+            return (rammed, shot);
+        }
+
+        /// <summary>In a race with a chase on, one police car goes after each rival, and at least one stays with the player.</summary>
+        void ShareRivals(Pursuit state, IReadOnlyList<Rival> racing, Vector3 player)
+        {
+            List<Rival> rivals = state == Pursuit.Chase ? racing.Where(r => r.Car.Position.DistanceTo(player) < RivalRange).ToList() : new List<Rival>();
+            foreach (Cop cop in cops.Where(c => c.Prey != null))
+            {
+                if (!rivals.Contains(cop.Prey) || !cop.Driving || cop.Stuck > StuckTime || cop.Car.Position.DistanceTo(cop.Prey.Car.Position) > RivalChase.Lost)
+                {
+                    log(I($"cop {cop.Id} leaves rival {cop.Prey.Id}"));
+                    cop.Prey = null;
+                }
+            }
+            List<Cop> own = Active.Where(c => c.Prey == null).ToList();
+            if (own.Count == 0)
+            {
+                Cop back = Active.OrderBy(c => c.Car.Position.DistanceTo(player)).FirstOrDefault();
+                if (back != null)
+                {
+                    back.Prey = null;
+                }
+                return;
+            }
+            List<Cop> free = own.Where(c => c.Driving && !c.Attacking).ToList();
+            List<Rival> alone = rivals.Where(r => !cops.Any(c => c.Prey == r)).ToList();
+            foreach ((int cop, int rival) in RivalChase.Share(free.Select(c => c.Car.Position).ToList(), alone.Select(r => r.Car.Position).ToList(), own.Count - 1))
+            {
+                free[cop].Prey = alone[rival];
+                log(I($"cop {free[cop].Id} goes after rival {alone[rival].Id}"));
+            }
         }
 
         /// <summary>Deletes every car.</summary>
@@ -187,10 +228,14 @@ namespace RivalCars.Heat
 
         bool CheckCondition(Cop cop, int now, float dt, Ped player, Entity target, HeatConfig config)
         {
-            if (HitBy(cop.Car, target) || HitBy(cop.Car, player) || HitBy(cop.Officer, player))
+            if (HitBy(cop.Car, target, true) || HitBy(cop.Car, player, true) || HitBy(cop.Officer, player, true))
             {
-                cop.Condition.Contact();
-                cop.Hit();
+                bool weapon = IsWeapon(cop, player, target);
+                cop.Condition.Contact(weapon);
+                if (!weapon)
+                {
+                    cop.Hit();
+                }
                 Function.Call(Hash.CLEAR_ENTITY_LAST_DAMAGE_ENTITY, cop.Car.Handle);
                 Function.Call(Hash.CLEAR_ENTITY_LAST_DAMAGE_ENTITY, cop.Officer.Handle);
             }
@@ -200,7 +245,7 @@ namespace RivalCars.Heat
                 return false;
             }
             bool takedown = cop.Condition.IsTakedown(config);
-            log(I($"cop {cop.Id} disabled{(takedown ? ", takedown" : "")}: body {cop.Car.BodyHealth:0}, engine {cop.Car.EngineHealth:0}, {cop.Car.Speed * ToKmh:0} km/h, officer dead {cop.Officer.IsDead}"));
+            log(I($"cop {cop.Id} disabled{(takedown ? cop.Condition.ByWeapon ? ", takedown with a weapon" : ", takedown" : "")}: body {cop.Car.BodyHealth:0}, engine {cop.Car.EngineHealth:0}, {cop.Car.Speed * ToKmh:0} km/h, officer dead {cop.Officer.IsDead}"));
             cop.Disable(now);
             if (takedown && config.Explode)
             {
@@ -209,8 +254,19 @@ namespace RivalCars.Heat
             return takedown;
         }
 
-        static bool HitBy(Entity victim, Entity attacker) =>
-            Function.Call<bool>(Hash.HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY, victim.Handle, attacker.Handle, true);
+        /// <summary>orCar counts damage by the attacker's car, too.</summary>
+        static bool HitBy(Entity victim, Entity attacker, bool orCar) =>
+            Function.Call<bool>(Hash.HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY, victim.Handle, attacker.Handle, orCar);
+
+        /// <summary>Whether the player's hit was a weapon's, and not their car's.</summary>
+        static bool IsWeapon(Cop cop, Ped player, Entity target)
+        {
+            if (!(target is Vehicle) || cop.Car.Position.DistanceTo(target.Position) > RamReach)
+            {
+                return true;
+            }
+            return !Function.Call<bool>(Hash.IS_ENTITY_TOUCHING_ENTITY, cop.Car.Handle, target.Handle) && (HitBy(cop.Car, player, false) || HitBy(cop.Officer, player, false));
+        }
 
         static void Look(Cop cop, int now, Entity target, float range)
         {
@@ -251,7 +307,7 @@ namespace RivalCars.Heat
             }
         }
 
-        /// <summary>Removes far patrols and old wrecks, and moves cars left behind in a chase.</summary>
+        /// <summary>Removes far patrols and old wrecks, and moves cars left behind in a chase, while any sees the player.</summary>
         void Clean(int now, Entity target, Pursuit state, HeatConfig config)
         {
             foreach (Cop cop in cops.ToList())
@@ -266,11 +322,11 @@ namespace RivalCars.Heat
                 }
                 else if (state == Pursuit.Chase && cop.Driving)
                 {
-                    bool late = distance > config.LeaveBehind || (cop.Stuck > StuckTime && distance > StuckRange);
-                    if (late && !PlayerView.Sees(cop.Car.Position) && Behind(target, MovedNear, BehindFar, out Vector3 position, out float heading))
+                    bool late = cop.Prey == null && PlayerSeen && (distance > config.LeaveBehind || (cop.Stuck > StuckTime && distance > StuckRange));
+                    if (late && !PlayerView.Sees(cop.Car.Position) && Behind(target, config.ComeFrom, config.LeaveBehind, out Vector3 position, out float heading))
                     {
                         log(I($"cop {cop.Id} moved closer: {distance:0} m to {position.DistanceTo(target.Position):0} m, {cop.Car.Speed * ToKmh:0} km/h"));
-                        cop.MoveTo(position, heading, StartSpeed(target));
+                        cop.MoveTo(position, heading, CopTactics.StartSpeed(target.Speed));
                     }
                 }
                 else if (distance > PatrolEnd && !PlayerView.Sees(cop.Car.Position))
@@ -280,15 +336,15 @@ namespace RivalCars.Heat
             }
         }
 
-        /// <summary>Creates a car when there are too few: on patrol, around the player; in a chase, behind. None during cooldown.</summary>
+        /// <summary>Creates a car when there are too few: on patrol, around the player; in a chase, behind, while any sees the player.</summary>
         void Fill(int now, Entity target, Pursuit state, HeatConfig config, int heat)
         {
-            int wanted = state == Pursuit.Patrol ? config.Patrols[heat] : state == Pursuit.Chase ? config.Cops[heat] : 0;
+            int wanted = state == Pursuit.Patrol ? config.Patrols[heat] : state == Pursuit.Chase && PlayerSeen ? config.Cops[heat] : 0;
             if (now < nextSpawn || Active.Count() >= wanted || !Load(now, config.Cars[heat]))
             {
                 return;
             }
-            bool found = state == Pursuit.Chase ? Behind(target, BehindNear, BehindFar, out Vector3 position, out float heading) : Around(target, out position, out heading);
+            bool found = state == Pursuit.Chase ? Behind(target, config.ComeFrom, config.LeaveBehind, out Vector3 position, out float heading) : Around(target, out position, out heading);
             if (!found)
             {
                 return;
@@ -303,7 +359,7 @@ namespace RivalCars.Heat
             GameApi.Claim(car);
             GameApi.Claim(officer);
             var cop = new Cop(nextId++, car, officer, config, heat);
-            car.Velocity = car.ForwardVector * (state == Pursuit.Chase ? StartSpeed(target) : 10f);
+            car.Velocity = car.ForwardVector * (state == Pursuit.Chase ? CopTactics.StartSpeed(target.Speed) : 10f);
             cops.Add(cop);
             log(I($"cop {cop.Id} created: {carName}, {state}, {position.DistanceTo(target.Position):0} m away"));
             carName = null;
@@ -380,9 +436,6 @@ namespace RivalCars.Heat
         }
 
         static bool IsFree(Vector3 place) => World.GetNearbyVehicles(place, Clear).Length == 0 && !PlayerView.Sees(place);
-
-        /// <summary>m/s.</summary>
-        static float StartSpeed(Entity target) => Math.Max(10f, Math.Min(60f, target.Speed));
 
         void Remove(Cop cop, string why, bool delete)
         {

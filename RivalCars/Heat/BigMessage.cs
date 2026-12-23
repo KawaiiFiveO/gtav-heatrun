@@ -21,12 +21,12 @@ namespace RivalCars.Heat
             }
         }
 
-        /// <summary>color is a HUD color, and tints the title.</summary>
-        public void Show(string title, int color)
+        /// <summary>text comes under the title; color is a HUD color, and tints the title.</summary>
+        public void Show(string title, string text, int color)
         {
             Function.Call<bool>(Hash.BEGIN_SCALEFORM_MOVIE_METHOD, handle, Method);
             AddText((color == Red ? "~r~" : "~b~") + title);
-            AddText("");
+            AddText(text);
             Function.Call(Hash.SCALEFORM_MOVIE_METHOD_ADD_PARAM_INT, color);
             Function.Call(Hash.END_SCALEFORM_MOVIE_METHOD);
         }
@@ -38,7 +38,7 @@ namespace RivalCars.Heat
         {
             if (handle != 0)
             {
-                var movie = new OutputArgument(handle);
+                var movie = OutputArgument.Init(handle);
                 Function.Call(Hash.SET_SCALEFORM_MOVIE_AS_NO_LONGER_NEEDED, movie);
                 handle = 0;
             }

@@ -9,21 +9,21 @@ namespace RivalCars.Tests
 {
     public class PursuitStateTests
     {
-        const float Dt = 0.1f, LostAfter = 1f, CooldownTime = 8f;
+        const float Dt = 0.1f, LostAfter = 1f, EscapeTime = 8f;
 
         static PursuitChange Run(PursuitState pursuit, float seconds, bool seen)
         {
             var last = PursuitChange.None;
             for (int i = 0; i < (int)Math.Round(seconds / Dt); i++)
             {
-                PursuitChange change = pursuit.Update(Dt, seen, LostAfter, CooldownTime);
+                PursuitChange change = pursuit.Update(Dt, seen, LostAfter, EscapeTime);
                 last = change == PursuitChange.None ? last : change;
             }
             return last;
         }
 
         [Fact]
-        public void SightStartsAChaseAndLosingItACooldown()
+        public void SightStartsAChaseAndLosingItAnEscape()
         {
             var pursuit = new PursuitState();
             Assert.Equal(PursuitChange.None, Run(pursuit, 5f, false));
@@ -32,18 +32,18 @@ namespace RivalCars.Tests
             Assert.Equal(PursuitChange.None, Run(pursuit, 0.8f, false));
             Assert.Equal(Pursuit.Chase, pursuit.State);
             Assert.Equal(PursuitChange.Lost, Run(pursuit, 0.5f, false));
-            Assert.Equal(Pursuit.Cooldown, pursuit.State);
+            Assert.Equal(Pursuit.Escaping, pursuit.State);
         }
 
         [Fact]
-        public void EscapesAfterTheWholeCooldownOnly()
+        public void EscapesAfterTheWholeTimeOnly()
         {
             var pursuit = new PursuitState();
             Run(pursuit, 10f, true);
             Run(pursuit, 6f, false);
-            Assert.InRange(pursuit.Cooldown, 0.5f, 0.75f);
+            Assert.InRange(pursuit.Escape, 0.5f, 0.75f);
             Assert.Equal(PursuitChange.Found, Run(pursuit, 0.1f, true));
-            Assert.Equal(0f, pursuit.Cooldown);
+            Assert.Equal(0f, pursuit.Escape);
             Assert.Equal(PursuitChange.Lost, Run(pursuit, 8f, false));
             Assert.Equal(PursuitChange.Escaped, Run(pursuit, 1.5f, false));
             Assert.Equal(Pursuit.Patrol, pursuit.State);
@@ -122,7 +122,7 @@ namespace RivalCars.Tests
         public void LowBodyHealthDisablesOnce()
         {
             var cop = new CopCondition(1000f);
-            cop.Contact();
+            cop.Contact(false);
             Assert.False(Run(cop, 1f, 410f, 30f));
             Assert.True(Run(cop, 0.1f, 390f, 30f));
             Assert.True(cop.IsTakedown(Config));
@@ -133,13 +133,47 @@ namespace RivalCars.Tests
         public void CountsOnlySoonAfterThePlayersHit()
         {
             var late = new CopCondition(1000f);
-            late.Contact();
+            late.Contact(false);
             Run(late, 11f, 1000f, 30f);
             Assert.True(Run(late, 0.1f, 0f, 30f));
             Assert.False(late.IsTakedown(Config));
             var alone = new CopCondition(1000f);
             Assert.True(Run(alone, 0.1f, 0f, 30f));
             Assert.False(alone.IsTakedown(Config));
+        }
+
+        [Theory]
+        [InlineData(700f, 300f, false)]
+        [InlineData(300f, 700f, true)]
+        public void TheLargerPartOfTheDamageDecidesWhatDidIt(float rammed, float shot, bool weapon)
+        {
+            var cop = new CopCondition(1000f);
+            cop.Contact(false);
+            Run(cop, 0.1f, 1000f - rammed * 0.9f, 30f);
+            cop.Contact(true);
+            Run(cop, 0.1f, 1000f - rammed * 0.9f - shot, 30f);
+            Assert.Equal(weapon, cop.ByWeapon);
+        }
+
+        [Fact]
+        public void DamageOfItsOwnIsNobodys()
+        {
+            var cop = new CopCondition(1000f);
+            cop.Contact(false);
+            Run(cop, 0.1f, 950f, 30f);
+            Run(cop, 0.1f, 300f, 30f);
+            Assert.False(cop.ByWeapon);
+        }
+
+        [Fact]
+        public void AnOfficerShotIsByWeapon()
+        {
+            var cop = new CopCondition(1000f);
+            cop.Contact(false);
+            Run(cop, 0.1f, 600f, 30f);
+            cop.Contact(true);
+            Assert.True(cop.Update(0.1f, 600f, 30f, false, false, true, Config));
+            Assert.True(cop.ByWeapon);
         }
 
         [Fact]
@@ -390,8 +424,21 @@ namespace RivalCars.Tests
         [Fact]
         public void AttacksFromCloseOnly()
         {
-            Assert.False(Rested(5, View(-40f)).Attacking);
-            Assert.True(Rested(5, View(-20f)).Attacking);
+            Assert.False(Rested(5, View(-45f)).Attacking);
+            Assert.True(Rested(5, View(-30f)).Attacking);
+        }
+
+        [Fact]
+        public void AcceleratesHarderFartherBackAndWhileAttacking()
+        {
+            var cop = new CopTactics(Config, 3, new Random(1));
+            cop.Update(Dt, View(-12f, attacker: false));
+            float close = cop.Boost;
+            cop.Update(Dt, View(-200f, attacker: false));
+            Assert.Equal(Config.CatchPower[3], cop.Boost);
+            Assert.InRange(close, 0.01f, cop.Boost / 2f);
+            Assert.Equal(Config.CatchPower[5], Rested(5, View(-20f)).Boost);
+            Assert.Equal(0f, CopTactics.BoostAt(Config, 3, -30f));
         }
 
         [Fact]
@@ -508,9 +555,11 @@ namespace RivalCars.Tests
             var choice = new RoadChoice();
             Assert.False(Run(choice, 0.1f));
             Assert.True(Run(choice, 0.5f));
-            Assert.True(Run(choice, 0.5f, player: false));
+            Assert.True(Run(choice, 2f, player: false));
             Assert.True(Run(choice, 0.1f));
-            Assert.False(Run(choice, 1.2f, player: false));
+            Assert.False(Run(choice, 3f, player: false));
+            Run(choice, 1f);
+            Assert.False(Run(choice, 1.2f, cop: false));
         }
 
         [Fact]
@@ -548,11 +597,41 @@ namespace RivalCars.Tests
         }
 
         [Fact]
+        public void BoostRaisesAccelerationMoreThanTopSpeed()
+        {
+            CarLimits usual = new CarLimits { Top = 80f, Accel = 8f, Brake = 18f, Grip = 21f }, car = usual.Boosted(1f), fastest = new CarLimits { Top = 125f }.Boosted(1f);
+            Assert.Equal(new[] { 92f, 16f, 18f, 21f }, new[] { car.Top, car.Accel, car.Brake, car.Grip });
+            Assert.True(car.AccelAt(60f) > 2f * usual.AccelAt(60f));
+            Assert.Equal(125f, fastest.Top);
+            Assert.Equal(8f, usual.Boosted(0f).Accel);
+        }
+
+        [Fact]
         public void PowerRaisesTheCarsLimits()
         {
             CarLimits car = CopStyle.Limits(new CarLimits { Top = 60f, Accel = 8f, Brake = 18f, Grip = 21f }, 0.5f);
             Assert.Equal(new[] { 90f, 12f, 21f, 24.5f }, new[] { car.Top, car.Accel, car.Brake, car.Grip });
         }
+    }
+
+    public class RivalChaseTests
+    {
+        static Vector3[] At(params float[] along) => along.Select(y => new Vector3(0f, y, 0f)).ToArray();
+
+        [Fact]
+        public void TheClosestGoesAfterEachRival() =>
+            Assert.Equal(new[] { (2, 0), (1, 1) }, RivalChase.Share(At(0f, 50f, 100f), At(110f, 30f), 2).OrderBy(s => s.Rival));
+
+        [Fact]
+        public void LeavesTheRestToThePlayer()
+        {
+            Assert.Single(RivalChase.Share(At(0f, 50f), At(10f, 60f, 90f), 1));
+            Assert.Empty(RivalChase.Share(At(0f), At(10f), 0));
+            Assert.Equal(2, RivalChase.Share(At(0f, 10f, 20f, 30f), At(10f, 60f), 3).Count);
+        }
+
+        [Fact]
+        public void FarRivalsGetNone() => Assert.Empty(RivalChase.Share(At(0f), At(RivalChase.Range + 1f), 5));
     }
 
     public class OffenseTests

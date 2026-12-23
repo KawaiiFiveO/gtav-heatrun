@@ -2,24 +2,28 @@ using System;
 
 namespace RivalCars.Heat
 {
-    /// <summary>Points of a run: at risk until banked. No game calls.</summary>
+    /// <summary>Points of a run: stakes, lost when busted or wasted, until they are cashed out as winnings. No game calls.</summary>
     sealed class RunScore
     {
         readonly HeatConfig config;
+        readonly int oldBest;
         int comboEnd;
 
         public RunScore(HeatConfig config)
         {
             this.config = config;
-            Best = config.Best;
+            Best = oldBest = config.Best;
         }
 
-        public int AtRisk { get; private set; }
+        public int Stakes { get; private set; }
 
-        public int Banked { get; private set; }
+        public int Winnings { get; private set; }
 
-        /// <summary>Most banked in a run, this one included.</summary>
+        /// <summary>Most winnings of a run, this one included.</summary>
         public int Best { get; private set; }
+
+        /// <summary>Cashing out now makes this run the best.</summary>
+        public bool CanBeatBest => oldBest > 0 && Winnings <= oldBest && Winnings + Stakes > oldBest;
 
         /// <summary>Takedowns in the last combo.</summary>
         public int Combo { get; private set; }
@@ -40,6 +44,9 @@ namespace RivalCars.Heat
             return Add(config.Takedown + (Combo - 1) * config.ComboStep, heat);
         }
 
+        /// <summary>A police car taken down with weapons: no combo, and no Heat bonus.</summary>
+        public int Shot() => Add(config.Takedown, 0);
+
         public int Trap(float kmh, int heat) => Add(Math.Max(0f, kmh - config.TrapSpeed) * config.TrapPerKmh, heat);
 
         /// <summary>seconds is the length of the chase.</summary>
@@ -47,21 +54,21 @@ namespace RivalCars.Heat
 
         public int RivalWreck(int heat) => Add(config.RivalWreck, heat);
 
-        /// <summary>Returns the points banked.</summary>
-        public int Bank()
+        /// <summary>Returns the points cashed out.</summary>
+        public int CashOut()
         {
-            int points = AtRisk;
-            AtRisk = 0;
-            Banked += points;
-            Best = Math.Max(Best, Banked);
+            int points = Stakes;
+            Stakes = 0;
+            Winnings += points;
+            Best = Math.Max(Best, Winnings);
             return points;
         }
 
         /// <summary>Returns the points lost.</summary>
         public int Lose()
         {
-            int points = AtRisk;
-            AtRisk = 0;
+            int points = Stakes;
+            Stakes = 0;
             Combo = 0;
             return points;
         }
@@ -69,7 +76,7 @@ namespace RivalCars.Heat
         int Add(float points, int heat)
         {
             int added = (int)Math.Round(points * (1f + config.HeatBonus * heat));
-            AtRisk += added;
+            Stakes += added;
             return added;
         }
     }

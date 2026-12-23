@@ -28,6 +28,7 @@ namespace RivalCars.Heat
         readonly BigMessage message;
         Stage stage;
         bool busted, restored, titled, banded;
+        string text;
         Vector3 place;
         float heading;
 
@@ -43,8 +44,10 @@ namespace RivalCars.Heat
         /// <summary>The run car is in place at the end; otherwise it couldn't be created.</summary>
         public bool Restored => restored;
 
-        public void Start(bool busted, Vector3 place)
+        /// <summary>text comes under the title.</summary>
+        public void Start(bool busted, string text, Vector3 place)
         {
+            this.text = text;
             this.busted = busted;
             this.place = place;
             restored = titled = false;
@@ -77,7 +80,7 @@ namespace RivalCars.Heat
                         banded = message.Ready;
                         if (banded)
                         {
-                            message.Show(busted ? "BUSTED" : "WASTED", busted ? BigMessage.Blue : BigMessage.Red);
+                            message.Show(busted ? "BUSTED" : "WASTED", text, busted ? BigMessage.Blue : BigMessage.Red);
                         }
                     }
                     if (banded)

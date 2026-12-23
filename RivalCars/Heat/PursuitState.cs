@@ -2,7 +2,7 @@ using System;
 
 namespace RivalCars.Heat
 {
-    enum Pursuit { Patrol, Chase, Cooldown }
+    enum Pursuit { Patrol, Chase, Escaping }
 
     enum PursuitChange { None, Started, Lost, Found, Escaped }
 
@@ -14,7 +14,7 @@ namespace RivalCars.Heat
         public Pursuit State { get; private set; }
 
         /// <summary>0 to 1; full is an escape.</summary>
-        public float Cooldown { get; private set; }
+        public float Escape { get; private set; }
 
         /// <summary>Time in sight since the chase started, s; kept after an escape until the next chase.</summary>
         public float ChaseTime { get; private set; }
@@ -22,13 +22,13 @@ namespace RivalCars.Heat
         /// <summary>In this chase; kept as ChaseTime is.</summary>
         public int Takedowns { get; private set; }
 
-        /// <summary>A cooldown starts after lostAfter with no one seeing the player, s; cooldownTime is the Heat level's, s.</summary>
-        public PursuitChange Update(float dt, bool seen, float lostAfter, float cooldownTime)
+        /// <summary>An escape starts after lostAfter with no one seeing the player, s, and takes escapeTime, s.</summary>
+        public PursuitChange Update(float dt, bool seen, float lostAfter, float escapeTime)
         {
             if (seen)
             {
                 Pursuit before = State;
-                unseen = Cooldown = 0f;
+                unseen = Escape = 0f;
                 if (before == Pursuit.Patrol)
                 {
                     ChaseTime = 0f;
@@ -36,7 +36,7 @@ namespace RivalCars.Heat
                 }
                 State = Pursuit.Chase;
                 ChaseTime += dt;
-                return before == Pursuit.Patrol ? PursuitChange.Started : before == Pursuit.Cooldown ? PursuitChange.Found : PursuitChange.None;
+                return before == Pursuit.Patrol ? PursuitChange.Started : before == Pursuit.Escaping ? PursuitChange.Found : PursuitChange.None;
             }
             switch (State)
             {
@@ -47,11 +47,11 @@ namespace RivalCars.Heat
                     {
                         return PursuitChange.None;
                     }
-                    State = Pursuit.Cooldown;
+                    State = Pursuit.Escaping;
                     return PursuitChange.Lost;
-                case Pursuit.Cooldown:
-                    Cooldown = Math.Min(1f, Cooldown + dt / Math.Max(0.1f, cooldownTime));
-                    if (Cooldown < 1f)
+                case Pursuit.Escaping:
+                    Escape = Math.Min(1f, Escape + dt / Math.Max(0.1f, escapeTime));
+                    if (Escape < 1f)
                     {
                         return PursuitChange.None;
                     }
@@ -73,7 +73,7 @@ namespace RivalCars.Heat
         public void End()
         {
             State = Pursuit.Patrol;
-            unseen = Cooldown = 0f;
+            unseen = Escape = 0f;
         }
     }
 }

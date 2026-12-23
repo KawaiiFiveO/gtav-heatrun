@@ -97,6 +97,10 @@ namespace RivalCars
         public bool NoRoad { get; private set; }
         /// <summary>Roads of a race, kept to; null for none.</summary>
         public IReadOnlyList<MapRoad> RaceRoads;
+        /// <summary>As RoadDriver's.</summary>
+        public float Boost;
+        /// <summary>Whose road it takes at forks; null for the player's.</summary>
+        public Vehicle Followed;
         /// <summary>A vehicle driven into, not around; null for none.</summary>
         public Vehicle RamTarget;
         /// <summary>Null when it doesn't challenge the player.</summary>
@@ -352,7 +356,7 @@ namespace RivalCars
         /// <summary>Takes the player's road at a fork, by FollowChance.</summary>
         void FollowPlayer(Vector3 position)
         {
-            Vehicle player = Game.Player.Character.CurrentVehicle;
+            Vehicle player = Followed ?? Game.Player.Character.CurrentVehicle;
             Detour way = player == null || player.Speed < FollowSpeed || Vector3.Dot(Flatland.Flat(player.Velocity), Car.ForwardVector) < -0.5f
                 ? null : Planned.WayTo(player.Position, player.Velocity, position);
             if (way == null)
@@ -439,6 +443,7 @@ namespace RivalCars
                 return;
             }
             Road.Cap = Cap;
+            Road.Boost = Boost;
             Road.InLineWith = InLineWith;
             pressed = Math.Max(0f, Math.Min(1f, pressed + (PlayerBehind() ? dt : -dt) / PressedTime));
             Road.Pressed = pressed;

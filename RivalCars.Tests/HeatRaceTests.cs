@@ -12,13 +12,15 @@ namespace RivalCars.Tests
     {
         static readonly RoadMap Map = RoadMap.Load(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "roadmap.csv"), new HumanRoads());
 
+        static readonly HeatConfig Config = HeatSettings.From("");
+
         /// <summary>Starts all over the freeways, with a route from each.</summary>
         static IEnumerable<(MapRoad Road, RaceRoute Route)> Routes()
         {
             var random = new Random(5);
             foreach (MapRoad road in Map.Roads.Where(r => r.Highway && !r.Street && !r.LaneChange && r.Length > 250f))
             {
-                yield return (road, RaceRoute.Make(Map, road.Nodes[1].Position, road.Nodes[1].Direction, 3000f, random));
+                yield return (road, RaceRoute.Make(Map, road.Nodes[1].Position, road.Nodes[1].Direction, Config.RaceDistance, random));
             }
         }
 
@@ -28,7 +30,7 @@ namespace RivalCars.Tests
             foreach ((MapRoad road, RaceRoute route) in Routes())
             {
                 Assert.True(route != null, "no route from road " + road.Index);
-                Assert.InRange(route.Length, 2999f, 5500f);
+                Assert.InRange(route.Length, 4999f, 7500f);
                 Assert.Equal(route.Roads.Count, route.Roads.Distinct().Count());
                 for (int i = 1; i < route.Roads.Count; i++)
                 {
@@ -118,7 +120,7 @@ namespace RivalCars.Tests
             Assert.Equal(RaceEnd.None, new Race(Config, 0, false).Update(1f, At(2500f), 900f, none));
             Assert.Equal(RaceEnd.Left, new Race(Config, 0, false).Update(1f, At(2500f), 1100f, none));
             Assert.Equal(RaceEnd.None, new Race(Config, 0, false).Update(1f, At(800f), 1100f, none));
-            Assert.Equal(RaceEnd.Late, new Race(Config, 0, false).Update(241f, At(2500f), 0f, none));
+            Assert.Equal(RaceEnd.Late, new Race(Config, 0, false).Update(401f, At(2500f), 0f, none));
         }
 
         [Theory]

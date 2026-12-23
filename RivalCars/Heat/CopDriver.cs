@@ -52,6 +52,8 @@ namespace RivalCars.Heat
             tactics.Update(dt, View(player, attacker, slot));
             driver.Weather = weather;
             driver.SlowTo = tactics.Speed * Rival.ToKmh;
+            driver.Boost = tactics.Boost;
+            driver.Followed = player;
             driver.RamTarget = tactics.Hitting ? player : null;
             driver.InLineWith = tactics.Aim is float aim ? player.Position + Flatland.Right(WayOf(player)) * aim : (Vector3?)null;
             driver.Update(now, dt);

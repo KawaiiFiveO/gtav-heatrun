@@ -35,9 +35,10 @@ namespace RivalCars.Heat
         /// <summary>Between the cars' middles while pulling up, and along the road to start a swipe, m; and room needed there.</summary>
         const float BesideSide = 3.2f, SwipeFrom = 3f, BesideRoom = 4.4f;
         /// <summary>Attacks start from at most this far behind, m.</summary>
-        const float AttackFrom = 26f;
+        const float AttackFrom = 40f;
         /// <summary>In front by this, m, a car blocks: slower than the player by BlockSpeed, m/s.</summary>
         const float InFront = 6f, BlockRange = 45f, BlockSpeed = 7f;
+        const float FullBoost = 60f;
         /// <summary>Longest time of each move, s.</summary>
         const float RamTime = 9f, PullUpTime = 12f, SwipeTime = 2f, BlockTime = 4f;
         /// <summary>Chance of a ram; otherwise it pulls up.</summary>
@@ -64,6 +65,9 @@ namespace RivalCars.Heat
 
         /// <summary>Highest speed now, m/s.</summary>
         public float Speed { get; private set; }
+
+        /// <summary>More acceleration to keep up, as a share: in full from FullBoost, m, behind and while attacking.</summary>
+        public float Boost { get; private set; }
 
         /// <summary>To the right of the player's middle, m; null for its own line.</summary>
         public float? Aim { get; private set; }
@@ -118,6 +122,7 @@ namespace RivalCars.Heat
                     break;
             }
             Speed = Math.Max(5f, Speed);
+            Boost = BoostAt(config, heat, Attacking ? FullBoost : -view.Ahead);
         }
 
         CopMove Choose(CopView view)
@@ -153,6 +158,12 @@ namespace RivalCars.Heat
             return !room || random.NextDouble() < RamChance ? CopMove.Ram : CopMove.PullUp;
         }
 
+        /// <summary>By distance behind the player, m.</summary>
+        public static float BoostAt(HeatConfig config, int heat, float behind) => config.CatchPower[heat] * Math.Max(0f, Math.Min(1f, behind / FullBoost));
+
+        /// <summary>Of a car put behind the player, by the player's speed, m/s.</summary>
+        public static float StartSpeed(float player) => Math.Max(10f, Math.Min(85f, player + 3f));
+
         static bool HasRoom(CopView view, int side) => (side > 0 ? view.RightRoom : view.LeftRoom) >= BesideRoom;
 
         /// <summary>A share of a gap, m, as speed, from -slower to faster, m/s.</summary>
@@ -166,8 +177,8 @@ namespace RivalCars.Heat
         const float StartKmh = 60f, StayKmh = 40f;
         /// <summary>Player at most this far behind the police car, which can't turn around, m.</summary>
         const float MostBehind = 40f;
-        /// <summary>Time for a change, s.</summary>
-        const float ToRoad = 0.3f, ToGame = 0.8f;
+        /// <summary>Time for a change, s; OffMap when only the player is off the map, often for a moment beside the road.</summary>
+        const float ToRoad = 0.3f, ToGame = 0.8f, OffMap = 2.5f;
         float changing;
 
         public bool Road { get; private set; }
@@ -175,9 +186,9 @@ namespace RivalCars.Heat
         /// <summary>playerAhead is along the police car's way, m; sameWay is the cosine between both ways.</summary>
         public bool Update(float dt, bool copOnMap, bool playerOnMap, float playerKmh, float playerAhead, float sameWay)
         {
-            bool road = copOnMap && playerOnMap && playerKmh > (Road ? StayKmh : StartKmh) && playerAhead > -MostBehind && sameWay > 0.2f;
+            bool drives = copOnMap && playerKmh > (Road ? StayKmh : StartKmh) && playerAhead > -MostBehind && sameWay > 0.2f, road = drives && playerOnMap;
             changing = road != Road ? changing + dt : 0f;
-            if (changing > (road ? ToRoad : ToGame))
+            if (changing > (road ? ToRoad : drives ? OffMap : ToGame))
             {
                 Set(road);
             }

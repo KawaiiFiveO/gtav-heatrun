@@ -24,6 +24,8 @@ namespace RivalCars.Heat
         const float OwnDamage = 0.5f;
         /// <summary>After driving into the player, damage stays low for this long, ms: cars hit more than once in a crash.</summary>
         const int RamMs = 700;
+        /// <summary>Highest engine power factor in the game's chase.</summary>
+        const float MostPower = 2f;
         /// <summary>Changes of the damage factor smaller than this are left out.</summary>
         const float DamageStep = 0.1f;
 
@@ -43,8 +45,11 @@ namespace RivalCars.Heat
         readonly RoadChoice choice = new RoadChoice();
         /// <summary>Closing speeds toward each other before a hit, m/s.</summary>
         float playerClosing, copClosing;
-        /// <summary>The player's car's, m/s.</summary>
+        /// <summary>The chased car's, m/s.</summary>
         float rideSpeed;
+        /// <summary>More engine power to catch up in the game's chase, as a share.</summary>
+        float boost;
+        Rival prey;
 
         public Cop(int id, Vehicle car, Ped officer, HeatConfig config, int heat)
         {
@@ -87,7 +92,27 @@ namespace RivalCars.Heat
         public bool Exists => Car.Exists() && Officer.Exists();
 
         /// <summary>For the log and the overlay.</summary>
-        public string Doing => road != null ? "Road:" + road.Move : Task.ToString();
+        public string Doing => (prey != null ? "Rival:" : "") + (road != null ? "Road:" + road.Move : Task.ToString());
+
+        /// <summary>A rival it chases in place of the player; null for none.</summary>
+        public Rival Prey
+        {
+            get => prey;
+            set
+            {
+                if (value != prey)
+                {
+                    prey = value;
+                    slow?.Stop();
+                    LeaveRoad();
+                    // The next order is given even if it's the same task.
+                    Task = CopTask.None;
+                }
+            }
+        }
+
+        /// <summary>Prey is on a road of the map, at the last look.</summary>
+        public bool PreyOnMap { get; set; }
 
         /// <summary>In an attack.</summary>
         public bool Attacking => road != null ? road.Attacking : slow != null && slow.Attacking;
@@ -142,7 +167,7 @@ namespace RivalCars.Heat
             }
             if (Task != CopTask.Patrol)
             {
-                Function.Call(Hash.SET_VEHICLE_CHEAT_POWER_INCREASE, Car.Handle, 1f + power);
+                Function.Call(Hash.SET_VEHICLE_CHEAT_POWER_INCREASE, Car.Handle, Math.Min(MostPower, 1f + power + boost));
             }
             Stuck = Car.Speed < StuckSpeed ? Stuck + dt : 0f;
             KeepGear();
@@ -183,18 +208,23 @@ namespace RivalCars.Heat
             }
         }
 
-        /// <summary>One frame of the game's chase, with attacks near a slow player.</summary>
+        /// <summary>One frame of the game's chase, with attacks near a slow player. player is the ped driving ride.</summary>
         public void ChaseSlow(int now, float dt, Ped player, Vehicle ride, HeatConfig config, int heat, bool attacker, Random random)
         {
             slow = slow ?? new SlowTactics(config, random);
             bool touching = Function.Call<bool>(Hash.IS_ENTITY_TOUCHING_ENTITY, Car.Handle, ride.Handle);
             slow.Update(dt, ride.Speed * 3.6f, Car.Position.DistanceTo(ride.Position), attacker && Driving, touching, heat);
             rideSpeed = ride.Speed;
+            boost = CopTactics.BoostAt(config, heat, Car.Position.DistanceTo(ride.Position));
             Order(slow.Move == SlowMove.Ram ? CopTask.Ram : slow.Move == SlowMove.Block ? CopTask.Block : CopTask.Chase, player, Vector3.Zero, now);
         }
 
         /// <summary>No chase now.</summary>
-        public void StopAttack() => slow?.Stop();
+        public void StopAttack()
+        {
+            slow?.Stop();
+            boost = 0f;
+        }
 
         /// <summary>The game's tasks drive again.</summary>
         public void LeaveRoad()
@@ -308,6 +338,7 @@ namespace RivalCars.Heat
         /// <summary>Stops the car for good.</summary>
         public void Disable(int now)
         {
+            Prey = null;
             LeaveRoad();
             DisabledAt = now;
             Sees = false;

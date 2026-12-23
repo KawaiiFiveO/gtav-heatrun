@@ -24,6 +24,7 @@
     <Compile Include="../../RivalCars/RoadMap.cs" Link="RoadMap.cs" />
     <Compile Include="../../RivalCars/RoutePlan.cs" Link="RoutePlan.cs" />
     <Compile Include="../../RivalCars/Heat/CopTactics.cs" Link="CopTactics.cs" />
+    <Compile Include="../../RivalCars/Heat/PlayerTrail.cs" Link="PlayerTrail.cs" />
     <Compile Include="../../RivalCars/Heat/HeatConfig.cs" Link="HeatConfig.cs" />
     <Compile Include="../../RadarDetector/GameApi.cs" Link="GameApi.cs" />
     <Compile Include="../../RadarDetector/IniFile.cs" Link="IniFile.cs" />

@@ -224,6 +224,8 @@ namespace RivalCars
 
         /// <summary>Factor for its speeds in curves, such as in rain; it brakes sooner for them.</summary>
         public float Pacing = 1f;
+        /// <summary>More acceleration and top speed, as a share, for police that catch up.</summary>
+        public float Boost;
         /// <summary>Highest speed set from outside, m/s, such as while braking for radar.</summary>
         public float Cap = float.MaxValue;
         /// <summary>The player is close behind, 0 to 1.</summary>
@@ -338,7 +340,7 @@ namespace RivalCars
         bool Look(double now, IReadOnlyList<RoadNode> nodes, Vector3 position, Vector3 velocity, Func<Vector3, Vector3, Lanes, float, Room> measure, bool planned, out Spot here)
         {
             here = default;
-            car = unpaced.InCurves(Pacing);
+            car = unpaced.InCurves(Pacing).Boosted(Boost);
             if (!planned)
             {
                 Course course = human.Find(position, Flatland.Flat(velocity), out int place);

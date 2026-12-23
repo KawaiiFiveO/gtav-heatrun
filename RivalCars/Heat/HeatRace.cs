@@ -54,6 +54,9 @@ namespace RivalCars.Heat
         /// <summary>To the goal, m.</summary>
         public float Left { get; private set; }
 
+        /// <summary>Those still driving; none with no race on.</summary>
+        public IReadOnlyList<Rival> Rivals => rivals.Where(IsDriving).ToList();
+
         /// <summary>Has rivals come from behind for a race. False off the freeway, or with one on.</summary>
         public bool Call(int now, Ped player)
         {
@@ -151,7 +154,7 @@ namespace RivalCars.Heat
             Left = Math.Max(0f, own.Left);
             foreach (Rival rival in rivals)
             {
-                bool gone = !rival.Car.Exists() || rival.Wreck != null || !fleet.Rivals.Contains(rival);
+                bool gone = !IsDriving(rival);
                 Racer racer = gone ? new Racer { Left = float.MaxValue, ToGoal = float.MaxValue, Out = true } : Of(rival.Car.Position, CopDriver.WayOf(rival.Car));
                 racer.Out |= racer.Left - own.Left > fleet.Config.Range;
                 field.Add(racer);
@@ -199,6 +202,8 @@ namespace RivalCars.Heat
             }
             nextWaypoint = 0;
         }
+
+        bool IsDriving(Rival rival) => rival.Car.Exists() && rival.Wreck == null && fleet.Rivals.Contains(rival);
 
         Racer Of(Vector3 position, Vector3 way)
         {

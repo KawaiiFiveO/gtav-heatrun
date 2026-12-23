@@ -9,7 +9,7 @@ namespace RivalCars.Heat
     /// <summary>With Log: heat_events.log, and heat.csv, each police car twice a second. Files are opened at the first line.</summary>
     sealed class HeatLog : IDisposable
     {
-        const string Header = "time,state,heat,cooldown,bust,life,car,player_kmh,cop,model,task,distance,kmh,sees,body,engine,disabled,stuck,x,y,z";
+        const string Header = "time,state,heat,escape,bust,life,car,player_kmh,cop,model,task,distance,kmh,sees,body,engine,disabled,stuck,x,y,z";
         readonly string dir;
         StreamWriter events, cars;
 

@@ -97,7 +97,7 @@ namespace RivalCars.Heat
             }
         }
 
-        /// <summary>Ends a run with nothing banked, and sets the game back to normal, as at a script stop or an error.</summary>
+        /// <summary>Ends a run with nothing cashed out, and sets the game back to normal, as at a script stop or an error.</summary>
         public void Stop(string why)
         {
             if (On)
@@ -180,11 +180,12 @@ namespace RivalCars.Heat
                 log.Event(I($"car flipped back, health {car.Health:0.00}"));
                 car.Flip();
             }
-            int takedowns = police.Update(now, dt, player, pursuit.State, config, heat.Level);
-            for (int i = 0; i < takedowns; i++)
+            (int rammed, int shot) = police.Update(now, dt, player, pursuit.State, race.Rivals, config, heat.Level);
+            for (int i = 0; i < rammed + shot; i++)
             {
                 pursuit.Takedown();
-                Gain("Takedown!", score.Takedown(now, heat.Level), heat.Takedown());
+                bool weapon = i >= rammed;
+                Gain(weapon ? "Police car destroyed" : "Takedown!", weapon ? score.Shot() : score.Takedown(now, heat.Level), heat.Takedown());
             }
             Entity target = (Entity)player.CurrentVehicle ?? player;
             TakeClocks();
@@ -222,7 +223,7 @@ namespace RivalCars.Heat
             }
         }
 
-        /// <summary>Banks points outside a chase only, as ending the run does.</summary>
+        /// <summary>Stakes are cashed out outside a chase, as when the player ends the run, and lost in one.</summary>
         void Interrupt(string why)
         {
             log.Event("interrupted by " + why);
@@ -252,6 +253,7 @@ namespace RivalCars.Heat
             pursuit.End();
             bust.Clear();
             car = new RunCar(vehicle, config.PlayerDamage, config.CosmeticDamage, config.MostDent);
+            car.Repair();
             guard.Start(player);
             PoliceOff.Start();
             HeatLink.Active = true;
@@ -268,17 +270,17 @@ namespace RivalCars.Heat
 
         void End()
         {
-            score.Bank();
+            score.CashOut();
             bool best = SaveBest();
-            log.Event(I($"run ended: Heat {heat.Level}, banked {score.Banked}, best {score.Best}"));
-            Notify(I($"Run ended, {score.Banked:N0} banked{(best ? ", new best" : "")}"));
+            log.Event(I($"run ended: Heat {heat.Level}, winnings {score.Winnings}, best {score.Best}"));
+            Notify(I($"Run ended, winnings {score.Winnings:N0}, {(best ? "new best" : I($"best {score.Best:N0}"))}"));
             Close();
         }
 
-        /// <summary>True when this run's bank is the most so far.</summary>
+        /// <summary>True when this run's winnings are the most so far.</summary>
         bool SaveBest()
         {
-            bool best = score.Banked > config.Best;
+            bool best = score.Winnings > config.Best;
             if (best)
             {
                 config.Best = score.Best;
@@ -373,25 +375,25 @@ namespace RivalCars.Heat
             }
         }
 
-        /// <summary>Repairs the run car and banks points at a gas station, driven through slowly with no police looking.</summary>
+        /// <summary>Repairs the run car and cashes out the stakes at a gas station, driven through slowly with no police looking.</summary>
         void UseStation(Ped player)
         {
-            bool safe = pursuit.State == Pursuit.Patrol || (pursuit.State == Pursuit.Cooldown && !police.PlayerSeen);
+            bool safe = pursuit.State == Pursuit.Patrol || (pursuit.State == Pursuit.Escaping && !police.PlayerSeen);
             if (!safe || !car.IsUsable || !player.IsInVehicle(car.Car) || car.Car.Speed * ToKmh > config.StationSpeed)
             {
                 return;
             }
             int station = stations.At(car.Car.Position, StationReach);
-            if (station < 0 || !stations.IsReady(station, now, config.StationCooldown) || (score.AtRisk == 0 && car.Health > 0.995f))
+            if (station < 0 || !stations.IsReady(station, now, config.StationCooldown) || (score.Stakes == 0 && car.Health > 0.995f))
             {
                 return;
             }
             stations.Use(station, now);
             car.Repair();
-            int banked = score.Bank();
-            SaveBest();
-            log.Event(I($"gas station {station + 1}: {banked} banked, {score.Banked} in all"));
-            Notify(banked > 0 ? I($"Repaired, {banked:N0} banked") : "Repaired");
+            int points = score.CashOut();
+            bool best = SaveBest();
+            log.Event(I($"gas station {station + 1}: {points} cashed out, winnings {score.Winnings}"));
+            Notify(points > 0 ? I($"Repaired, {points:N0} cashed out{(best ? ", new best" : "")}") : "Repaired");
         }
 
         void Close()
@@ -459,7 +461,7 @@ namespace RivalCars.Heat
 
         void UpdatePursuit(float dt, Ped player, Entity target)
         {
-            PursuitChange change = pursuit.Update(dt, IsPursued(player, target), config.LostAfter, config.Cooldown[heat.Level]);
+            PursuitChange change = pursuit.Update(dt, IsPursued(player, target), config.LostAfter, config.EscapeTime[heat.Level]);
             if (pursuit.State == Pursuit.Chase && heat.Chase(dt))
             {
                 log.Event(I($"Heat {heat.Level} by time in the chase"));
@@ -496,7 +498,7 @@ namespace RivalCars.Heat
             Vector3 place = stations.Nearest(at) ?? (GameApi.TrafficHeading(at, out _, out Vector3 node) ? node : at);
             log.Event(I($"{(busted ? "busted" : "wasted")}: {lost} lost, car {car.Health:0.00}, life {guard.Life.Left:0.00}, dead {player.IsDead}, on fire {car.OnFire}, at {at.X:0}, {at.Y:0}, to {place.X:0}, {place.Y:0}"));
             driveBy.Reset("before the reset", now);
-            scene.Start(busted, place);
+            scene.Start(busted, lost > 0 ? I($"Stakes lost: {lost:N0}") : "", place);
         }
 
         /// <summary>The screen is faded out.</summary>
@@ -527,7 +529,7 @@ namespace RivalCars.Heat
                 return;
             }
             nextLog = now + LogMs;
-            string run = I($"{pursuit.State},{heat.Level},{pursuit.Cooldown:0.00},{bust.Level:0.00},{guard.Life.Left:0.00},{car.Health:0.00},{target.Speed * ToKmh:0}");
+            string run = I($"{pursuit.State},{heat.Level},{pursuit.Escape:0.00},{bust.Level:0.00},{guard.Life.Left:0.00},{car.Health:0.00},{target.Speed * ToKmh:0}");
             foreach (Cop cop in police.All)
             {
                 log.Cop(run, cop, target);

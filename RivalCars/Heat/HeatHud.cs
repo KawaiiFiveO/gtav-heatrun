@@ -21,8 +21,15 @@ namespace RivalCars.Heat
             float x = config.HudX, y = config.HudY, size = config.HudSize;
             y += PlayerView.DrawText(I($"HEAT {heat.Level}"), x, y, size * 1.4f, heat.Level > 0 ? Hot : Plain, false);
             y = Bar(x, y, size, heat.Meter / 100f, Hot);
-            y += PlayerView.DrawText(I($"At risk {score.AtRisk:N0}"), x, y, size, Plain, false);
-            y += PlayerView.DrawText(I($"Banked {score.Banked:N0}   Best {score.Best:N0}"), x, y, size, Quiet, false);
+            y += PlayerView.DrawText(I($"Stakes {score.Stakes:N0}"), x, y, size, Plain, false);
+            if (score.Winnings > 0)
+            {
+                y += PlayerView.DrawText(I($"Winnings {score.Winnings:N0}"), x, y, size, Quiet, false);
+            }
+            if (score.CanBeatBest)
+            {
+                y += PlayerView.DrawText(I($"Best {score.Best:N0}"), x, y, size, Good, false);
+            }
             y += PlayerView.DrawText("Car", x, y, size, Quiet, false);
             y = Bar(x, y, size, car, car < LowHealth ? Color.Red : Good);
             if (life < 1f)
@@ -34,10 +41,10 @@ namespace RivalCars.Heat
             {
                 y += PlayerView.DrawText(I($"CHASE   {cops} police"), x, y, size, Police, false);
             }
-            else if (pursuit.State == Pursuit.Cooldown)
+            else if (pursuit.State == Pursuit.Escaping)
             {
-                y += PlayerView.DrawText(I($"COOLDOWN   {cops} police"), x, y, size, Police, false);
-                y = Bar(x, y, size, pursuit.Cooldown, Police);
+                y += PlayerView.DrawText(I($"ESCAPING   {cops} police"), x, y, size, Police, false);
+                y = Bar(x, y, size, pursuit.Escape, Police);
             }
             if (bust > 0f)
             {
@@ -100,7 +107,7 @@ namespace RivalCars.Heat
         /// <summary>A bar over each police car in view and close; empty when it's disabled.</summary>
         public static void DrawHealth(HeatConfig config, IEnumerable<Cop> police, Vector3 player)
         {
-            const float Width = 0.045f, Height = 0.006f, Edge = 0.0015f, Over = 1.5f, SmallAt = 60f, Smallest = 0.4f;
+            const float Width = 0.045f, Height = 0.0028f, Edge = 0.001f, Over = 1.5f, SmallAt = 60f, Smallest = 0.4f;
             foreach (Cop cop in police)
             {
                 Vector3 at = cop.Car.Position;
@@ -110,10 +117,10 @@ namespace RivalCars.Heat
                     continue;
                 }
                 float left = Math.Max(0f, Math.Min(1f, (cop.Car.BodyHealth - config.WreckHealth) / (1000f - config.WreckHealth)));
-                float size = Math.Max(Smallest, 1f - distance / SmallAt * (1f - Smallest)), width = Width * size, height = Height * size;
+                float size = Math.Max(Smallest, 1f - distance / SmallAt * (1f - Smallest)), width = Width * size;
                 x -= width / 2f;
-                Rect(x - Edge / 2f, y - Edge, width + Edge, height + Edge * 2f, Color.FromArgb(170, 0, 0, 0));
-                Rect(x, y, width * left, height, left < LowHealth ? Color.Red : left < 0.6f ? Color.Orange : Color.LimeGreen);
+                Rect(x - Edge / 2f, y - Edge, width + Edge, Height + Edge * 2f, Color.FromArgb(170, 0, 0, 0));
+                Rect(x, y, width * left, Height, left < LowHealth ? Color.Red : left < 0.6f ? Color.Orange : Color.LimeGreen);
             }
         }
 
