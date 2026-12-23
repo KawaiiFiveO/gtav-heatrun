@@ -67,6 +67,69 @@ namespace RivalCars.Tests
             Assert.Equal(5, played.Skip(5).Distinct().Count());
         }
 
+        /// <summary>Files played for count events, each long after the last.</summary>
+        static List<string> Play(CopVoices voices, CopLine line, int count)
+        {
+            var played = new List<string>();
+            for (int i = 1; i <= count; i++)
+            {
+                voices.Want(i * 100000, line);
+                played.Add(voices.Next(i * 100000, false, Config));
+            }
+            return played;
+        }
+
+        [Fact]
+        public void FilesHeardInEarlierRunsWaitForTheRest()
+        {
+            var heard = new HashSet<string>();
+            string[] files = Files("bESCALATION", 12);
+            var all = new List<string>();
+            // Runs of 4, each with voices of its own.
+            for (int run = 0; run < 6; run++)
+            {
+                all.AddRange(Play(new CopVoices(files, new Random(run), heard), CopLine.HeatUp, 4));
+            }
+            Assert.Equal(files.OrderBy(f => f), all.Take(12).OrderBy(f => f));
+            Assert.Equal(files.OrderBy(f => f), all.Skip(12).OrderBy(f => f));
+            Assert.NotEqual(files, all.Take(12));
+        }
+
+        [Fact]
+        public void ANewRoundDoesntStartWithTheLastFile()
+        {
+            for (int seed = 0; seed < 50; seed++)
+            {
+                List<string> played = Play(new CopVoices(Files("bESCALATION", 2), new Random(seed)), CopLine.HeatUp, 20);
+                Assert.True(played.Zip(played.Skip(1), (a, b) => a != b).All(other => other));
+            }
+            Assert.Equal(3, Play(new CopVoices(Files("bESCALATION", 1), new Random(1)), CopLine.HeatUp, 3).Count(f => f != null));
+        }
+
+        [Fact]
+        public void HeardFilesAreKeptInAFile()
+        {
+            using (var dir = new TempDir())
+            {
+                string path = dir.File("voices_heard.txt", "bESCALATION_Track #1\n");
+                string[] files = Files("bESCALATION", 3);
+                var problems = new List<string>();
+                var played = new List<string>();
+                for (int run = 0; run < 3; run++)
+                {
+                    var heard = new HeardVoices(path, problems.Add);
+                    played.AddRange(Play(new CopVoices(files, new Random(run), heard.Names), CopLine.HeatUp, 1));
+                    heard.Save(played.Last());
+                    Assert.Equal(heard.Names.OrderBy(n => n), System.IO.File.ReadAllLines(path).OrderBy(n => n));
+                }
+                // The first was heard before; after the other two, all start over.
+                Assert.Equal(files.Skip(1), played.Take(2).OrderBy(f => f));
+                Assert.Equal(played.Skip(2), System.IO.File.ReadAllLines(path));
+                Assert.Empty(problems);
+                Assert.Empty(new HeardVoices(System.IO.Path.Combine(path, "not there"), problems.Add).Names);
+            }
+        }
+
         [Fact]
         public void KindsWithMoreFilesComeMoreOften()
         {

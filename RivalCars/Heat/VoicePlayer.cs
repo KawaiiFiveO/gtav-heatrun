@@ -16,6 +16,7 @@ namespace RivalCars.Heat
         const int CloseMs = 1000;
 
         readonly CopVoices voices;
+        readonly HeardVoices heard;
         readonly ScriptAudio audio = new ScriptAudio("");
         readonly Action<string> log;
         /// <summary>Null for no file.</summary>
@@ -25,11 +26,13 @@ namespace RivalCars.Heat
         SoundVoice playing;
         string file;
 
-        public VoicePlayer(string path, Random random, Action<string> log)
+        /// <summary>heardPath is a file with the lines heard so far.</summary>
+        public VoicePlayer(string path, string heardPath, Random random, Action<string> log)
         {
             this.log = log;
+            heard = new HeardVoices(heardPath, log);
             pack = Open(path, log);
-            voices = new CopVoices(pack == null ? Enumerable.Empty<string>() : pack.Entries.Where(e => e.Name.EndsWith(Extension, StringComparison.OrdinalIgnoreCase)).Select(e => Path.GetFileNameWithoutExtension(e.Name)), random);
+            voices = new CopVoices(pack == null ? Enumerable.Empty<string>() : pack.Entries.Where(e => e.Name.EndsWith(Extension, StringComparison.OrdinalIgnoreCase)).Select(e => Path.GetFileNameWithoutExtension(e.Name)), random, heard.Names);
         }
 
         /// <summary>Files that can play.</summary>
@@ -52,6 +55,7 @@ namespace RivalCars.Heat
                 audio.Stop(playing, FadeTime);
                 playing = null;
                 file = next;
+                heard.Save(next);
                 reading = Task.Run(() => Read(next));
             }
             if (reading?.IsCompleted == true)

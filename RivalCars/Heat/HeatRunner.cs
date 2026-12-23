@@ -42,7 +42,7 @@ namespace RivalCars.Heat
         const int StrongFrom = 4;
         const float FarWave = 15f;
 
-        readonly string iniPath, voicePath;
+        readonly string iniPath, voicePath, heardPath;
         readonly Action readSettings;
         readonly HeatLog log;
         readonly CopFleet police;
@@ -93,6 +93,7 @@ namespace RivalCars.Heat
             this.iniPath = iniPath;
             this.fleet = fleet;
             voicePath = Path.Combine(dir, "voices.zip");
+            heardPath = Path.Combine(dir, "voices_heard.txt");
             log = new HeatLog(dir);
             police = new CopFleet(fleet, log.Event);
             stations = StationList.Load(Path.Combine(dir, "stations.csv"));
@@ -623,7 +624,7 @@ namespace RivalCars.Heat
         {
             if (config.VoiceSource != VoiceSource.Game)
             {
-                var files = new VoicePlayer(voicePath, fleet.Random, log.Event);
+                var files = new VoicePlayer(voicePath, heardPath, fleet.Random, log.Event);
                 if (files.Count > 0 || config.VoiceSource == VoiceSource.Nfs)
                 {
                     return files;

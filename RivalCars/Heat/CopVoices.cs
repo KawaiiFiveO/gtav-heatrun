@@ -75,8 +75,10 @@ namespace RivalCars.Heat
             [CopLine.Busted] = new VoiceLine(Of("bBUSTED"), Of("bPURSUIT_END_SURRENDER")) { Always = true },
         };
 
-        /// <summary>By kind, its files, and those not played yet in this round, in a random order.</summary>
-        readonly Dictionary<string, List<string>> files, left;
+        /// <summary>By kind.</summary>
+        readonly Dictionary<string, List<string>> files;
+        readonly ISet<string> heard;
+        string latest;
         readonly IReadOnlyDictionary<CopLine, VoiceLine> lines;
         readonly Random random;
         /// <summary>By line, game time it was wanted at, and last said at, ms.</summary>
@@ -87,18 +89,18 @@ namespace RivalCars.Heat
         bool wasPlaying;
         int free;
 
-        /// <summary>names are those of the files there, without their extension.</summary>
-        public CopVoices(IEnumerable<string> names, Random random) : this(names, random, Lines)
+        /// <summary>names are those of the files there, without their extension; heard has those played already, and is kept up to date.</summary>
+        public CopVoices(IEnumerable<string> names, Random random, ISet<string> heard = null) : this(names, random, Lines, heard)
         {
         }
 
-        CopVoices(IEnumerable<string> names, Random random, IReadOnlyDictionary<CopLine, VoiceLine> lines)
+        CopVoices(IEnumerable<string> names, Random random, IReadOnlyDictionary<CopLine, VoiceLine> lines, ISet<string> heard)
         {
             this.random = random;
+            this.heard = heard ?? new HashSet<string>();
             this.lines = lines;
             var used = new HashSet<string>(KindsOf(lines));
             files = names.GroupBy(KindOf).Where(g => used.Contains(g.Key)).ToDictionary(g => g.Key, g => g.ToList());
-            left = files.Keys.ToDictionary(k => k, k => new List<string>());
         }
 
         /// <summary>Every kind of file that's used.</summary>
@@ -109,7 +111,7 @@ namespace RivalCars.Heat
         {
             // Those the game has no line for are silent, and the rest repeat as the files do.
             Dictionary<CopLine, VoiceLine> lines = Lines.ToDictionary(l => l.Key, l => GameLines.Of(l.Key, l.Value.Always));
-            return new CopVoices(KindsOf(lines), random, lines);
+            return new CopVoices(KindsOf(lines), random, lines, null);
         }
 
         static IEnumerable<string> KindsOf(IReadOnlyDictionary<CopLine, VoiceLine> lines) => lines.Values.SelectMany(l => l.Kinds.Concat(l.Answers.SelectMany(a => a))).Distinct();
@@ -194,25 +196,23 @@ namespace RivalCars.Heat
         bool IsRepeat(CopLine line, int now, HeatConfig config) =>
             !lines[line].Always && said.TryGetValue(line, out int at) && now >= at && now - at < (line == CopLine.Order ? config.VoiceOrders : line == CopLine.Status ? config.VoiceStatus : config.VoiceRepeat) * 1000f;
 
-        /// <summary>One of any of the kinds, each file once before any comes again; null for no files.</summary>
+        /// <summary>One of any of the kinds, at random of those not heard yet; once all were, they start over. Null for no files.</summary>
         string Pick(string[] kinds)
         {
-            List<string> there = kinds.Where(files.ContainsKey).ToList();
-            if (there.Count == 0)
+            List<string> all = kinds.Where(files.ContainsKey).SelectMany(k => files[k]).ToList(), rest = all.Where(f => !heard.Contains(f)).ToList();
+            if (all.Count == 0)
             {
                 return null;
             }
-            // Kinds with more files come more often.
-            int at = random.Next(there.Sum(k => files[k].Count));
-            string kind = there.First(k => (at -= files[k].Count) < 0);
-            List<string> rest = left[kind];
             if (rest.Count == 0)
             {
-                rest.AddRange(files[kind].OrderBy(f => random.Next()));
+                heard.ExceptWith(all);
+                // Not the same one twice in a row.
+                rest = all.Count > 1 ? all.Where(f => f != latest).ToList() : all;
             }
-            string file = rest[rest.Count - 1];
-            rest.RemoveAt(rest.Count - 1);
-            return file;
+            latest = rest[random.Next(rest.Count)];
+            heard.Add(latest);
+            return latest;
         }
     }
 }
