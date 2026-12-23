@@ -339,6 +339,33 @@ namespace RivalCars
             return lengths.ContainsKey(to.Index) ? WayTo(from, to, before) : null;
         }
 
+        /// <summary>
+        /// The way over the map, without streets, from a place on a road, m along it, to the one from where a destination is
+        /// reached best: each m left to it, straight, counts as much as offCost m of the way. at is m along the last road.
+        /// </summary>
+        public List<MapRoad> Toward(MapRoad from, float along, Vector3 to, float offCost, out float at)
+        {
+            Dictionary<int, float> lengths = Reach(from, out Dictionary<int, int> before);
+            MapRoad best = from;
+            at = along;
+            float least = float.MaxValue;
+            foreach (int r in lengths.Keys)
+            {
+                MapRoad road = Roads[r];
+                for (int i = 0; i < road.Nodes.Length; i++)
+                {
+                    float way = lengths[r] + road.Along[i] - along, cost = way + offCost * Flatland.Flatten(road.Nodes[i].Position - to).Length();
+                    if (way >= 0f && cost < least)
+                    {
+                        least = cost;
+                        best = road;
+                        at = road.Along[i];
+                    }
+                }
+            }
+            return WayTo(from, best, before);
+        }
+
         List<MapRoad> WayTo(MapRoad from, MapRoad to, Dictionary<int, int> before)
         {
             var way = new List<MapRoad> { to };

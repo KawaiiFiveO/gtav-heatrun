@@ -63,6 +63,9 @@ namespace RivalCars.Heat
         readonly Dictionary<int, int> rivalHits = new Dictionary<int, int>();
         readonly DriveByWatch driveBy;
         readonly MapZoom zoom = new MapZoom();
+        readonly WaypointGuide guide = new WaypointGuide();
+        /// <summary>The player's own, outside a race; null for none.</summary>
+        Vector3? waypoint;
         HeatConfig config;
         HeatMeter heat;
         RunScore score;
@@ -336,9 +339,10 @@ namespace RivalCars.Heat
             else if (!GameApi.IsHudHidden())
             {
                 race.DrawSpots(target.Position);
+                FindWaypoint(target);
                 if (config.ShowCompass)
                 {
-                    HeatHud.DrawCompass(config, stations, now, target.Position, GameplayCamera.Rotation.Z, race.On ? race.Goal : NearestSpot(target.Position));
+                    HeatHud.DrawCompass(config, stations, now, target.Position, GameplayCamera.Rotation.Z, race.On ? race.Goal : NearestSpot(target.Position), waypoint);
                 }
                 if (race.On)
                 {
@@ -374,6 +378,22 @@ namespace RivalCars.Heat
             HeatHud.DrawRivals(config, fleet.Config.AdvantageX, fleet.Config.AdvantageY, RivalRow.Shown(race.Standings, near, Most));
         }
 
+        /// <summary>The player's own waypoint, and the way over the freeways toward it; a race has its own.</summary>
+        void FindWaypoint(Entity target)
+        {
+            waypoint = !race.On && Game.IsWaypointActive ? World.WaypointPosition : (Vector3?)null;
+            guide.Update(now, fleet.Map, target.Position, WayOf(target), waypoint);
+        }
+
+        static Vector3 WayOf(Entity target) => target is Vehicle car ? CopDriver.WayOf(car) : target.ForwardVector;
+
+        /// <summary>On the way to the player's waypoint, as close as a race's forks show.</summary>
+        Fork? NextFork(Entity target)
+        {
+            Fork? next = config.ForkArrow > 0f ? guide.NextFork(target.Position, WayOf(target)) : null;
+            return next?.Distance < HeatRace.ForkRange(target.Speed, config) ? next : null;
+        }
+
         /// <summary>The round map, in place of the game's.</summary>
         void DrawMap(float dt, Entity target)
         {
@@ -396,7 +416,8 @@ namespace RivalCars.Heat
                 Heading = target.Heading,
                 View = GameplayCamera.Rotation.Z,
                 Range = zoom.Update(dt, target.Speed, config.MapNear, config.MapFar),
-                Way = race.WayLine,
+                Way = race.On ? race.WayLine : guide.Line,
+                Own = !race.On,
                 Chase = chase || pursuit.State == Pursuit.Escaping,
                 Flash = now / FlashMs % 2 == 0,
                 Street = street,
@@ -405,6 +426,10 @@ namespace RivalCars.Heat
             if (searched)
             {
                 (scene.SearchMiddle, scene.SearchRadius) = police.SearchPlace;
+            }
+            if (waypoint is Vector3 own)
+            {
+                scene.Marks.Add(new MapMark { Kind = MapMarkKind.Waypoint, Place = own, OnEdge = true });
             }
             int nearest = 0;
             foreach (int station in stations.Nearby(at, Stations))
@@ -447,7 +472,7 @@ namespace RivalCars.Heat
         void DrawWay(Entity target)
         {
             const float BlockTime = 8f, LeastRange = 300f;
-            Fork? block = police.BlockGap, fork = race.Fork;
+            Fork? block = police.BlockGap, fork = race.On ? race.Fork : NextFork(target);
             if (block?.Distance > Math.Max(LeastRange, target.Speed * BlockTime))
             {
                 block = null;

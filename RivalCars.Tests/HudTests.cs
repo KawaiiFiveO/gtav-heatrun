@@ -124,7 +124,7 @@ namespace RivalCars.Tests
             var draw = new RecordingDraw(config, Usual, true);
             Show(draw, () =>
             {
-                HeatHud.DrawCompass(config, Stations(), 0, Vector3.Zero, 20f, new Vector3(1200f, 900f, 0f));
+                HeatHud.DrawCompass(config, Stations(), 0, Vector3.Zero, 20f, new Vector3(1200f, 900f, 0f), new Vector3(-300f, 1500f, 0f));
                 HeatHud.DrawScore(config, new HeatMeter(config), new RunScore(config, 0));
                 DrawMap(config, false);
                 HeatHud.DrawCar(config, new RunRules(RunMode.Endless, 0), 0.9f, 1f, true);
@@ -156,6 +156,10 @@ namespace RivalCars.Tests
             {
                 scene.SearchMiddle = Ahead(80f, 60f);
                 scene.SearchRadius = 170f;
+                Vector3 station = Stations().Middle(4);
+                scene.Own = true;
+                scene.Way = RaceRoute.Toward(Roads, at.Position, at.Direction, station).Line(250);
+                scene.Marks.Add(new MapMark { Kind = MapMarkKind.Waypoint, Place = station, OnEdge = true });
                 scene.Marks.Add(new MapMark { Kind = MapMarkKind.Spot, Place = at.Position + new Vector3(900f, 1200f, 0f), OnEdge = true });
                 scene.Marks.AddRange(new[] { new Vector3(120f, 90f, 0f), new Vector3(-60f, 150f, 0f) }.Select(d => new MapMark { Kind = MapMarkKind.Police, Place = at.Position + d }));
             }

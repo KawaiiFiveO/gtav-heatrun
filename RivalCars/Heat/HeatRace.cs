@@ -332,6 +332,9 @@ namespace RivalCars.Heat
             return true;
         }
 
+        /// <summary>From how far a fork shows, m; speed is m/s.</summary>
+        public static float ForkRange(float speed, HeatConfig config) => Math.Max(LeastForkRange, speed * config.ForkArrow);
+
         /// <summary>One frame of a race.</summary>
         public RaceEnd Update(int now, float dt, Vehicle player, HeatConfig config)
         {
@@ -341,7 +344,7 @@ namespace RivalCars.Heat
             Racer own = Of(way, at, facing);
             Left = Math.Max(0f, own.Left);
             Fork? next = config.ForkArrow > 0f ? way.NextFork(at, facing) : null;
-            Fork = next.HasValue && next.Value.Distance < Math.Max(LeastForkRange, player.Speed * config.ForkArrow) ? next : null;
+            Fork = next.HasValue && next.Value.Distance < ForkRange(player.Speed, config) ? next : null;
             if (now > waitUntil)
             {
                 waiting.Clear();

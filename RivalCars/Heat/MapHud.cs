@@ -6,7 +6,7 @@ using GTA.Math;
 
 namespace RivalCars.Heat
 {
-    enum MapMarkKind { Station, Garage, Spot, Goal, Police, Rival, Helicopter, Roadblock }
+    enum MapMarkKind { Waypoint, Station, Garage, Spot, Goal, Police, Rival, Helicopter, Roadblock }
 
     /// <summary>A place on the round map; those with OnEdge show at its edge while they're farther. Heading is for those with an arrow, deg.</summary>
     struct MapMark
@@ -25,8 +25,9 @@ namespace RivalCars.Heat
         public float Heading, View;
         /// <summary>To each side, m.</summary>
         public float Range;
-        /// <summary>The way to a race's goal; empty for none.</summary>
+        /// <summary>The way to a race's goal, or to the player's own waypoint; empty for none.</summary>
         public IReadOnlyList<Vector3> Way = Array.Empty<Vector3>();
+        public bool Own;
         public readonly List<MapMark> Marks = new List<MapMark>();
         /// <summary>Police search there, m; 0 for no search.</summary>
         public Vector3 SearchMiddle;
@@ -42,7 +43,7 @@ namespace RivalCars.Heat
     static class MapHud
     {
         static readonly Color Plain = Color.White, Ground = Color.FromArgb(232, 16, 22, 40), Roads = Color.FromArgb(190, 204, 228), Way = Color.FromArgb(255, 204, 0), Search = Color.FromArgb(95, 225, 25, 50),
-            Money = Color.FromArgb(246, 236, 84), Red = Color.FromArgb(255, 70, 70), Blue = Color.FromArgb(80, 150, 255), Pink = Color.FromArgb(255, 110, 160), Soft = Color.FromArgb(205, 210, 222);
+            Money = Color.FromArgb(246, 236, 84), Red = Color.FromArgb(255, 70, 70), Blue = Color.FromArgb(80, 150, 255), Own = Color.FromArgb(186, 104, 255), Pink = Color.FromArgb(255, 110, 160), Soft = Color.FromArgb(205, 210, 222);
         /// <summary>The car's health stands this far over the map.</summary>
         const float HealthOver = 24f;
 
@@ -70,10 +71,10 @@ namespace RivalCars.Heat
             {
                 Pieces(view.Circle("map_disc", scene.SearchMiddle, scene.SearchRadius), Search);
             }
-            Pieces(view.Line(scene.Way, WayWide, "map_line", "map_dot"), Way);
+            Pieces(view.Line(scene.Way, WayWide, "map_line", "map_dot"), scene.Own ? Own : Way);
             Color ring = !scene.Chase ? Plain : scene.Flash ? Red : Blue;
             draw.MapPart("map_ring", 0f, 0f, size * MapTiles.RingSize, size * MapTiles.RingSize, 0f, ring, false);
-            foreach (MapMark mark in scene.Marks.OrderBy(m => m.Kind == MapMarkKind.Police ? 1 : 0))
+            foreach (MapMark mark in scene.Marks.OrderBy(m => m.Kind == MapMarkKind.Waypoint ? 2 : m.Kind == MapMarkKind.Police ? 1 : 0))
             {
                 Mark(draw, view, mark, scene);
             }
@@ -103,6 +104,9 @@ namespace RivalCars.Heat
             Color Of(Color color) => mark.Faint ? Color.FromArgb(FaintAlpha, color) : color;
             switch (mark.Kind)
             {
+                case MapMarkKind.Waypoint:
+                    HeatHud.DrawWaypoint(x, y, Icon * 1.1f);
+                    break;
                 case MapMarkKind.Station:
                     draw.Icon("pump", x, y, Icon, Of(Money));
                     break;

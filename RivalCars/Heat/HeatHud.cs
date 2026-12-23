@@ -14,7 +14,7 @@ namespace RivalCars.Heat
     static class HeatHud
     {
         static readonly Color Plain = Color.White, Soft = Color.FromArgb(205, 210, 222), Dark = Color.FromArgb(12, 12, 20), Unlit = Color.FromArgb(200, 90, 94, 110),
-            Hot = Color.FromArgb(255, 30, 112), Safe = Color.FromArgb(60, 235, 205), Pink = Color.FromArgb(255, 110, 160), Money = Color.FromArgb(246, 236, 84), Bad = Color.FromArgb(255, 50, 50), Hurt = Color.FromArgb(255, 92, 92), Guide = Color.FromArgb(0, 138, 78), Warning = Color.FromArgb(255, 200, 0), Badge = Color.FromArgb(255, 70, 70);
+            Hot = Color.FromArgb(255, 30, 112), Safe = Color.FromArgb(60, 235, 205), Pink = Color.FromArgb(255, 110, 160), Money = Color.FromArgb(246, 236, 84), Bad = Color.FromArgb(255, 50, 50), Hurt = Color.FromArgb(255, 92, 92), Guide = Color.FromArgb(0, 138, 78), Own = Color.FromArgb(186, 104, 255), Warning = Color.FromArgb(255, 200, 0), Badge = Color.FromArgb(255, 70, 70);
         /// <summary>Of bands.</summary>
         static readonly Color Shade = Color.FromArgb(165, Dark), HotBand = Color.FromArgb(190, 8, 78), SafeBand = Color.FromArgb(0, 112, 100), PlainBand = Color.FromArgb(62, 48, 255), BadBand = Color.FromArgb(176, 10, 22), MoneyBand = Color.FromArgb(104, 88, 0);
         /// <summary>Health shows in red under this.</summary>
@@ -197,8 +197,8 @@ namespace RivalCars.Heat
             }
         }
 
-        /// <summary>A strip at the top with directions, the nearest gas stations and garages, and a race's goal, from the camera's view.</summary>
-        public static void DrawCompass(HeatConfig config, StationList stations, int now, Vector3 player, float heading, Vector3? goal)
+        /// <summary>A strip at the top with directions, the nearest gas stations and garages, and a race's goal, and the player's own waypoint, from the camera's view.</summary>
+        public static void DrawCompass(HeatConfig config, StationList stations, int now, Vector3 player, float heading, Vector3? goal, Vector3? waypoint = null)
         {
             const float Half = 215f, Icon = 27f, Below = 22f, Letters = 10.9f, LeastGap = 54f;
             const int Shown = 3;
@@ -217,7 +217,11 @@ namespace RivalCars.Heat
             void Mark(Vector3 place, string icon, Color color)
             {
                 float across = Compass.Across(Compass.Bearing(player, heading, place)) * Half;
-                if (Draw.Textured)
+                if (icon == null)
+                {
+                    DrawWaypoint(across, 0f, Icon);
+                }
+                else if (Draw.Textured)
                 {
                     Draw.Icon(icon, across, 0f, Icon, color);
                 }
@@ -232,6 +236,10 @@ namespace RivalCars.Heat
                     Draw.Text(Compass.Distance(Vector3.Distance2D(player, place)), across, Below, Letters, color, Align.Center);
                 }
             }
+            if (waypoint.HasValue)
+            {
+                Mark(waypoint.Value, null, Own);
+            }
             if (goal.HasValue)
             {
                 Mark(goal.Value, "goal", Plain);
@@ -241,6 +249,19 @@ namespace RivalCars.Heat
                 bool ready = stations.IsReady(station, now, config.StationCooldown);
                 Mark(stations.Middle(station), stations.IsGarage(station) ? "wrench" : "pump", ready ? Money : Color.FromArgb(110, Money));
             }
+        }
+
+        /// <summary>A purple diamond with a white middle.</summary>
+        public static void DrawWaypoint(float x, float y, float size)
+        {
+            const float Inner = 0.4f, Plainer = 0.6f;
+            if (!Draw.Textured)
+            {
+                Draw.Fill(x - size * Plainer / 2f, y - size * Plainer / 2f, size * Plainer, size * Plainer, Own);
+                return;
+            }
+            Draw.Texture("diamond", x, y, size, size, Own);
+            Draw.Texture("diamond", x, y, size * Inner, size * Inner, Plain);
         }
 
         /// <summary>Place and distance to the goal, under Heat and points; in red with the time until the race ends for the player, s, null for none.</summary>
