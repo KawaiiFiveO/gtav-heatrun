@@ -410,7 +410,7 @@ namespace RivalCars.Heat
         void UpdateHelicopter(int now, float dt, Entity target, Pursuit state, HeatConfig config, int heat)
         {
             Heli.Update(dt, state == Pursuit.Chase && heat >= config.HeliFrom, state != Pursuit.Patrol,
-                BackupWaves.Between(random, config.HeliShortest, config.HeliLongest), config.HeliEvery * BackupWaves.Between(random, 1f - HeliVary, 1f + HeliVary));
+                BackupWaves.Between(random, config.HeliShortest, config.HeliLongest), config.HeliEvery * BackupWaves.Between(random, 1f - HeliVary, 1f + HeliVary), config.HeliDelay);
             if (Heli.On)
             {
                 helicopter.Call(target);

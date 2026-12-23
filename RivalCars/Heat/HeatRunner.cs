@@ -75,6 +75,8 @@ namespace RivalCars.Heat
         bool helicopter, blockShown;
         /// <summary>Said already, until it's over: the helicopter sees the player, the run car is nearly wrecked, an arrest, and a race.</summary>
         bool helicopterSaw, carLow, busting, raceSeen;
+        /// <summary>The call for a helicopter was said already.</summary>
+        bool helicopterCalled;
         float onFoot, inAir;
         /// <summary>In this run.</summary>
         int chases;
@@ -287,11 +289,20 @@ namespace RivalCars.Heat
                 Say("Reinforcements arriving", MessageKind.Police, RunSound.Reinforcements);
                 voices?.Want(now, heat.Level >= StrongFrom ? CopLine.BackupStrong : CopLine.Backup);
             }
+            if (police.Heli.Coming && !helicopterCalled)
+            {
+                Say("Helicopter inbound", MessageKind.Police, RunSound.None);
+                voices?.Want(now, CopLine.Helicopter);
+            }
+            helicopterCalled = police.Heli.Coming;
             if (police.Heli.On != helicopter)
             {
                 helicopter = police.Heli.On;
                 Say(helicopter ? "Police helicopter" : "Helicopter left", MessageKind.Police, helicopter ? RunSound.Helicopter : RunSound.None);
-                voices?.Want(now, helicopter ? CopLine.Helicopter : CopLine.HelicopterLeaves);
+                if (!helicopter)
+                {
+                    voices?.Want(now, CopLine.HelicopterLeaves);
+                }
                 helicopterSaw = false;
             }
             if (voices != null)
@@ -496,7 +507,7 @@ namespace RivalCars.Heat
             message.Load();
             HeatHud.Draw.Retry();
             fleet.Messages = text => Say(text, MessageKind.Info, RunSound.None);
-            helicopter = blockShown = helicopterSaw = carLow = busting = raceSeen = false;
+            helicopter = blockShown = helicopterSaw = carLow = busting = raceSeen = helicopterCalled = false;
             chases = 0;
             voices = config.Voices ? MakeVoices() : null;
             log.Event(voices == null ? "voices off" : I($"voices: {voices.Count} {(voices is GameVoices ? "kinds of the game's lines" : "files")}"));

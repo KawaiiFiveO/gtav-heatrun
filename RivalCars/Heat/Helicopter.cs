@@ -19,7 +19,7 @@ namespace RivalCars.Heat
         const float ChaseBack = 25f, GroundUp = 25f, SearchNear = 80f;
         /// <summary>For the log: caught up this close, m.</summary>
         const float Caught = 100f;
-        const int LookMs = 200, OrderMs = 4000, LeaveMs = 30000;
+        const int LookMs = 200, OrderMs = 4000, LeaveMs = 30000, LogMs = 5000;
         /// <summary>Removed this far away, out of view, once it leaves, m.</summary>
         const float GoneRange = 450f;
         const int Sprite = 64, Red = 1, Blue = 3, FlashMs = 400;
@@ -29,7 +29,7 @@ namespace RivalCars.Heat
         Ped pilot;
         Blip blip;
         Entity chased;
-        int nextLook, nextOrder, leftAt = -1;
+        int nextLook, nextOrder, nextLog, leftAt = -1;
         float fastest, time, seen, caughtAt;
 
         public Helicopter(Action<string> log)
@@ -74,7 +74,7 @@ namespace RivalCars.Heat
             Function.Call(Hash.SET_VEHICLE_SEARCHLIGHT, heli.Handle, true, true);
             heli.Velocity = Flatland.Flatten(player.Velocity);
             leftAt = -1;
-            nextOrder = nextLook = 0;
+            nextOrder = nextLook = nextLog = 0;
             chased = null;
             fastest = time = seen = 0f;
             caughtAt = -1f;
@@ -114,6 +114,11 @@ namespace RivalCars.Heat
                 const int MapAndObjects = 17;
                 Sees = Flatland.Flatten(player.Position - heli.Position).Length() <= config.HeliView
                     && Function.Call<bool>(Hash.HAS_ENTITY_CLEAR_LOS_TO_ENTITY, heli.Handle, player.Handle, MapAndObjects);
+            }
+            if (now >= nextLog)
+            {
+                nextLog = now + LogMs;
+                log(I($"helicopter: {distance:0} m from the player, {heli.Position.Z - player.Position.Z:0} m over them, {heli.HeightAboveGround:0} m over the ground, {heli.Speed * 3.6f:0} km/h, player {player.Speed * 3.6f:0} km/h, {state}{(Sees ? ", sees" : "")}"));
             }
             Order(now, player, state, area);
             Steer(dt, player, state, area, config.HeliSpeed);

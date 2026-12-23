@@ -35,7 +35,7 @@ namespace RivalCars.Tests
                 Assert.True(c.SpeedingAnyHeat && c.StationBlips && c.ShowCompass);
                 Assert.Equal(RaceGuide.Route, c.Guide);
                 Assert.Equal(20, c.GuideWidth);
-                Assert.Equal(new[] { 150f, 6f, 20f }, new[] { c.RaceLead, c.RaceForfeit, c.RaceLast });
+                Assert.Equal(new[] { 150f, 6f, 20f, 10f }, new[] { c.RaceLead, c.RaceForfeit, c.RaceLast, c.HeliDelay });
                 Assert.Equal(new[] { 1, 1, 2, 2, 3, 3 }, c.RoadPatrol);
                 Assert.Equal(new[] { 6000f, 5000f, 4000f, 4000f, 3000f, 3000f }, c.RoadPatrolEvery);
                 Assert.Equal(new[] { 1.5f, 0.05f }, new[] { c.FlipAfter, c.MostDent });
@@ -134,6 +134,15 @@ namespace RivalCars.Tests
         [InlineData("7", RaceGuide.Route)]
         [InlineData("other", RaceGuide.Route)]
         public void ReadsTheGuide(string text, object guide) => Assert.Equal((RaceGuide)guide, HeatSettings.From("[Race]\nGuide = " + text + "\n").Guide);
+
+        [Fact]
+        public void LimitsRaceAndPatrolSettings()
+        {
+            HeatConfig c = HeatSettings.From("[Race]\nGuideWidth = 900\nRaceLead = 1\nRaceForfeit = -3\nRaceLast = 9999\n[Police]\nHeliDelay = 500\nRoadPatrol5 = 40\nRoadPatrolEvery0 = 0\nSpeedingAnyHeat = false\n");
+            Assert.Equal(new[] { 50f, 0f, 300f, 120f, 1000f }, new[] { c.RaceLead, c.RaceForfeit, c.RaceLast, c.HeliDelay, c.RoadPatrolEvery[0] });
+            Assert.Equal(new[] { 100, 6 }, new[] { c.GuideWidth, c.RoadPatrol[5] });
+            Assert.False(c.SpeedingAnyHeat);
+        }
 
         [Fact]
         public void KeyCanBeTurnedOff() => Assert.Equal(Keys.None, HeatSettings.From("[HeatRun]\nStart = None\n").Start);

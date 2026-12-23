@@ -58,7 +58,7 @@ namespace RivalCars.Tests
             var pursuit = new PursuitState();
             pursuit.Update(0.1f, true, 3f, 6f, 60f);
             var heli = new HeliShift();
-            Enumerable.Range(0, 20).ToList().ForEach(i => heli.Update(1f, true, true, 45f, 120f));
+            Enumerable.Range(0, 20).ToList().ForEach(i => heli.Update(1f, true, true, 45f, 120f, 0f));
             var messages = new MessageBar();
             messages.Add(1000, "Clean takedown", "+700", MessageKind.Points);
             messages.Add(1000, "Takedown x3", "+1,400", MessageKind.Points);

@@ -432,11 +432,11 @@ namespace RivalCars.Tests
     {
         const float Dt = 0.1f, Time = 60f, Every = 120f;
 
-        static void Run(HeliShift heli, float seconds, bool chase, bool looking = true)
+        static void Run(HeliShift heli, float seconds, bool chase, bool looking = true, float delay = 0f)
         {
             for (int i = 0; i < (int)Math.Round(seconds / Dt); i++)
             {
-                heli.Update(Dt, chase, looking, Time, Every);
+                heli.Update(Dt, chase, looking, Time, Every, delay);
             }
         }
 
@@ -482,6 +482,32 @@ namespace RivalCars.Tests
             Assert.True(heli.On);
         }
 
+        [Fact]
+        public void ComesAWhileAfterItsCalled()
+        {
+            var heli = new HeliShift();
+            Run(heli, 16f, true, delay: 10f);
+            Assert.True(heli.Coming && !heli.On);
+            // It comes with the player out of sight, too.
+            Run(heli, 8f, false, delay: 10f);
+            Assert.True(heli.Coming && !heli.On);
+            Run(heli, 2f, false, delay: 10f);
+            Assert.True(heli.On && !heli.Coming);
+        }
+
+        [Fact]
+        public void IsCalledOffWithThePolice()
+        {
+            var heli = new HeliShift();
+            Run(heli, 16f, true, delay: 10f);
+            Run(heli, 1f, false, false, 10f);
+            Assert.False(heli.Coming || heli.On);
+            // Called again a while into the next chase.
+            Run(heli, 14f, true, delay: 10f);
+            Assert.False(heli.Coming);
+            Run(heli, 2f, true, delay: 10f);
+            Assert.True(heli.Coming);
+        }
     }
 
     public class BackupPlanTests

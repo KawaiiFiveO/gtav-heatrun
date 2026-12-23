@@ -81,6 +81,8 @@ namespace RivalCars.Heat
         /// <summary>Heat level from which a helicopter comes, over 5 for never; time it stays, at random between both, and until the next one, s; how far it sees, m; and its top speed, m/s.</summary>
         public int HeliFrom;
         public float HeliShortest, HeliLongest, HeliEvery, HeliView, HeliSpeed;
+        /// <summary>From the call for it until it's there, s.</summary>
+        public float HeliDelay;
         /// <summary>Heat level from which roadblocks come, over 5 for never; time between them, s; and least width of the gap in them, m.</summary>
         public int RoadblockFrom;
         public float RoadblockEvery, RoadblockGap;
@@ -251,6 +253,7 @@ namespace RivalCars.Heat
                 HeliShortest = Clamp(ini.GetValue("Police", "HeliShortest", 50f), 5f, 600f),
                 HeliLongest = Clamp(ini.GetValue("Police", "HeliLongest", 70f), 5f, 600f),
                 HeliEvery = Clamp(ini.GetValue("Police", "HeliEvery", 120f), 15f, 3600f),
+                HeliDelay = Clamp(ini.GetValue("Police", "HeliDelay", 10f), 0f, 120f),
                 HeliView = Clamp(ini.GetValue("Police", "HeliView", 250f), 50f, 1000f),
                 HeliSpeed = Clamp(ini.GetValue("Police", "HeliSpeed", 350f), 100f, 500f) / 3.6f,
                 RoadblockFrom = (int)Clamp(ini.GetValue("Police", "RoadblockFrom", 5f), 0f, 6f),
