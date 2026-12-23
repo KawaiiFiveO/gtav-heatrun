@@ -530,18 +530,22 @@ namespace RivalCars.Tests
                 var random = new Random(seed);
                 int count = 2 + seed % 4;
                 Lanes lanes = seed % 3 == 0 ? Lanes.Two(count, 2f).Moved(-3f) : Lanes.OneWay(count);
-                float wanted = 5f + seed % 8;
-                BlockLayout block = RoadblockPlan.Make(lanes, wanted, random);
+                float wanted = 3.5f + seed % 9;
+                // Cars, and riot trucks.
+                (float length, float width) = seed % 2 == 0 ? (RoadblockPlan.CarLength, RoadblockPlan.CarWidth) : (7.2f, 2.9f);
+                BlockLayout block = RoadblockPlan.Make(lanes, wanted, random, length, width);
                 float left = lanes.First - Lanes.Width / 2f, right = lanes.Last + Lanes.Width / 2f, gap = block.GapRight - block.GapLeft;
                 Assert.True(gap >= Math.Min(wanted, count == 2 ? 6f : 7.8f) - 0.01f, $"gap {gap} of {wanted} on {count} lanes");
                 Assert.True(block.GapLeft >= left - 0.01f && block.GapRight <= right + 0.01f);
                 foreach (BlockCar car in block.Cars)
                 {
-                    float half = RoadblockPlan.WidthAt(car.Turn) / 2f;
+                    float half = RoadblockPlan.WidthAt(car.Turn, length, width) / 2f;
                     Assert.True(car.Side + half <= block.GapLeft + 0.01f || car.Side - half >= block.GapRight - 0.01f, $"a car in the gap, {count} lanes, seed {seed}");
                     Assert.InRange(car.Side, left - 1f, right + 1f);
                 }
-                Assert.InRange(block.Cars.Count, 2, 6);
+                Assert.InRange(block.Cars.Count, 2, 10);
+                // Both rows are there.
+                Assert.Equal(2, block.Cars.Select(c => c.Past).Distinct().Count());
                 float middle = (block.GapLeft + block.GapRight) / 2f - (left + right) / 2f;
                 Assert.Equal(count == 2 ? Math.Sign(middle) : 0, block.GapSide);
                 Assert.True(count == 2 || Math.Abs(middle) < 2.6f, $"gap {middle} m from the middle of {count} lanes");
@@ -551,10 +555,21 @@ namespace RivalCars.Tests
         }
 
         [Fact]
-        public void TheUsualGapFitsTwoLanes()
+        public void TheUsualGapIsACarAndSomeAndTheRestIsBlocked()
         {
-            BlockLayout block = RoadblockPlan.Make(Lanes.OneWay(2), Config.RoadblockGap, new Random(1));
-            Assert.InRange(block.GapRight - block.GapLeft, 6.5f, 7f);
+            for (int count = 2; count <= 5; count++)
+            {
+                Lanes lanes = Lanes.OneWay(count);
+                BlockLayout block = RoadblockPlan.Make(lanes, Config.RoadblockGap, new Random(count));
+                Assert.Equal(4.5f, block.GapRight - block.GapLeft, 2);
+                float left = lanes.First - Lanes.Width / 2f, right = lanes.Last + Lanes.Width / 2f;
+                // Nothing as wide as a car gets through elsewhere.
+                for (float x = left; x + 1.9f <= right; x += 0.1f)
+                {
+                    bool inGap = x + 1.9f > block.GapLeft && x < block.GapRight;
+                    Assert.True(inGap || block.Cars.Any(c => Math.Abs(c.Side - (x + 0.95f)) < RoadblockPlan.WidthAt(c.Turn) / 2f + 0.95f), $"open at {x} on {count} lanes");
+                }
+            }
         }
 
         static RoadNode Node(float along, float side = 0f, int lanes = 2, float height = 0f, bool highway = true) =>
@@ -564,9 +579,10 @@ namespace RivalCars.Tests
         public void ComesWhereThePlayerSeesItInTime()
         {
             Assert.Equal(550f, RoadblockPlan.Find(d => Node(d), 550f, 1050f));
-            // Past a bend that ends at 700 m, and past a hill at 450 m.
-            Assert.InRange(RoadblockPlan.Find(d => Node(d, d < 700f ? (700f - d) * (700f - d) / 1000f : 0f), 550f, 1050f).Value, 750f, 950f);
-            Assert.InRange(RoadblockPlan.Find(d => Node(d, height: d > 300f && d < 600f ? (float)Math.Sin((d - 300f) / 300f * Math.PI) * 12f : 0f), 550f, 1050f).Value, 700f, 850f);
+            // On an easy bend, and past a corner at 500 m, and a hill that ends at 600 m.
+            Assert.Equal(550f, RoadblockPlan.Find(d => Node(d, d * d / 3000f), 550f, 1050f));
+            Assert.InRange(RoadblockPlan.Find(d => Node(d, Math.Abs(500f - d)), 550f, 1050f).Value, 600f, 675f);
+            Assert.InRange(RoadblockPlan.Find(d => Node(d, height: d > 300f && d < 600f ? (float)Math.Sin((d - 300f) / 300f * Math.PI) * 25f : 0f), 550f, 1050f).Value, 625f, 800f);
         }
 
         [Fact]
@@ -585,13 +601,13 @@ namespace RivalCars.Tests
             var timer = new RoadblockTimer();
             bool Due(float seconds, bool chase) => Enumerable.Range(0, (int)(seconds * 10f)).Select(i => timer.IsDue(0.1f, chase)).Last();
             Assert.False(Due(100f, false));
-            Assert.False(Due(19f, true));
+            Assert.False(Due(7f, true));
             Assert.True(Due(2f, true));
             timer.Done(60f);
             Assert.False(Due(59f, true));
             Assert.True(Due(2f, true));
             timer.Reset();
-            Assert.False(Due(19f, true));
+            Assert.False(Due(7f, true));
         }
 
         [Fact]

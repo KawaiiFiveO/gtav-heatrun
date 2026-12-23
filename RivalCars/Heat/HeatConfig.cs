@@ -73,6 +73,9 @@ namespace RivalCars.Heat
         /// <summary>Heat level from which roadblocks come, over 5 for never; time between them, s; and least width of the gap in them, m.</summary>
         public int RoadblockFrom;
         public float RoadblockEvery, RoadblockGap;
+        /// <summary>Models of roadblocks, and of heavy units; and chance for each new police car to be one of those, by Heat level, 0 to 1.</summary>
+        public string[] RoadblockCars, HeavyCars;
+        public float[] Heavy;
         /// <summary>km/h.</summary>
         public float TrapSpeed;
         /// <summary>Police lose the player after this long out of sight, s.</summary>
@@ -160,8 +163,8 @@ namespace RivalCars.Heat
                 HeatRaces = new[] { Percent(ini, "Heat", "HeatRace1", 50f), Percent(ini, "Heat", "HeatRace2", 30f), Percent(ini, "Heat", "HeatRace3", 20f) },
                 HeatTakedown = Percent(ini, "Heat", "HeatTakedown", 15f),
                 HeatCleanTakedown = Percent(ini, "Heat", "HeatCleanTakedown", 10f),
-                HeatTrap = Percent(ini, "Heat", "HeatTrap", 10f),
-                HeatTrapPer10 = Percent(ini, "Heat", "HeatTrapPer10", 1f),
+                HeatTrap = Percent(ini, "Heat", "HeatTrap", 3f),
+                HeatTrapPer10 = Percent(ini, "Heat", "HeatTrapPer10", 0.3f),
                 HeatEscape = Percent(ini, "Heat", "HeatEscape", 20f),
                 HeatEscapeTakedown = Percent(ini, "Heat", "HeatEscapeTakedown", 5f),
                 HeatChase = Percent(ini, "Heat", "HeatChase", 0.5f),
@@ -171,7 +174,7 @@ namespace RivalCars.Heat
                 CleanTakedown = Points(ini, "CleanTakedown", 200),
                 ComboStep = Points(ini, "ComboStep", 100),
                 ComboTime = Clamp(ini.GetValue("Score", "ComboTime", 10f), 0f, 60f),
-                TrapPerKmh = Points(ini, "TrapPerKmh", 10),
+                TrapPerKmh = Points(ini, "TrapPerKmh", 5),
                 Escape = Points(ini, "Escape", 300),
                 EscapePerSecond = Points(ini, "EscapePerSecond", 10),
                 RivalWreck = Points(ini, "RivalWreck", 250),
@@ -231,8 +234,11 @@ namespace RivalCars.Heat
                 HeliView = Clamp(ini.GetValue("Police", "HeliView", 250f), 50f, 1000f),
                 HeliSpeed = Clamp(ini.GetValue("Police", "HeliSpeed", 350f), 100f, 500f) / 3.6f,
                 RoadblockFrom = (int)Clamp(ini.GetValue("Police", "RoadblockFrom", 5f), 0f, 6f),
-                RoadblockEvery = Clamp(ini.GetValue("Police", "RoadblockEvery", 60f), 10f, 3600f),
-                RoadblockGap = Clamp(ini.GetValue("Police", "RoadblockGap", 7f), 5f, 12f),
+                RoadblockEvery = Clamp(ini.GetValue("Police", "RoadblockEvery", 30f), 5f, 3600f),
+                RoadblockGap = Clamp(ini.GetValue("Police", "RoadblockGap", 4.5f), 3.5f, 12f),
+                RoadblockCars = Names(ini.GetValue("Police", "RoadblockCars", "policet, riot")),
+                HeavyCars = Names(ini.GetValue("Police", "HeavyCars", "policet, riot")),
+                Heavy = Levels(ini, "Heavy", 0f, 100f, 0f, 0f, 0f, 10f, 20f, 30f).Select(h => h / 100f).ToArray(),
                 TrapSpeed = Clamp(ini.GetValue("Police", "TrapSpeed", 200f), 50f, 500f),
                 RaceShortest = Clamp(ini.GetValue("Race", "RaceShortest", 4f), 0.5f, 20f) * 1000f,
                 RaceLongest = Clamp(ini.GetValue("Race", "RaceLongest", 6f), 0.5f, 20f) * 1000f,

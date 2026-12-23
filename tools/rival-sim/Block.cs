@@ -9,8 +9,8 @@ namespace RivalCars
 {
     static partial class Program
     {
-        /// <summary>Rivals and police at 216 km/h toward roadblocks all over the freeways: how many touch the cars or stop, and their speed there.</summary>
-        static void Blocks(RoadMap map, HeatConfig config)
+        /// <summary>Rivals and police at 216 km/h toward roadblocks all over the freeways: how many touch the cars or stop, and their speed there. length and width are of the roadblocks' cars, m.</summary>
+        static void Blocks(RoadMap map, HeatConfig config, float length, float width)
         {
             var places = new List<(MapRoad Road, float Along, float At)>();
             int starts = 0;
@@ -29,14 +29,14 @@ namespace RivalCars
             foreach (bool police in new[] { false, true })
             {
                 var runs = new (float Hit, bool Stopped, bool Reached, float Speed, float Slowest)[places.Count];
-                Parallel.For(0, runs.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, i => runs[i] = BlockRun(map, config, places[i].Road, places[i].Along, places[i].At, police, i + 1));
+                Parallel.For(0, runs.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, i => runs[i] = BlockRun(map, config, places[i].Road, places[i].Along, places[i].At, police, i + 1, length, width));
                 var reached = runs.Where(r => r.Reached).ToList();
                 Console.WriteLine($"{(police ? "police" : "rivals")}: {reached.Count} reached one, {reached.Count(r => r.Hit > 0f) * 100f / reached.Count:0.0}% touched it, {reached.Count(r => r.Hit > 0.3f) * 100f / reached.Count:0.0}% by over 0.3 m, {reached.Count(r => r.Stopped)} stopped; {reached.Average(r => r.Speed) * 3.6f:0} km/h there, {reached.Average(r => r.Slowest) * 3.6f:0} at the slowest before it");
             }
         }
 
         /// <summary>How far into a car it got, m; whether it stopped, and got there, as others take another road before it; and speeds, m/s.</summary>
-        static (float, bool, bool, float, float) BlockRun(RoadMap map, HeatConfig config, MapRoad road, float along, float at, bool police, int seed)
+        static (float, bool, bool, float, float) BlockRun(RoadMap map, HeatConfig config, MapRoad road, float along, float at, bool police, int seed, float length, float width)
         {
             const float Dt = 1f / 30f, HalfWidth = 1f, HalfLength = 2.4f, Start = 60f, Longest = 40f;
             var random = new Random(seed * 31);
@@ -47,12 +47,12 @@ namespace RivalCars
             var plan = new RoutePlan(map, seed);
             RoadNode from = map.NodeAhead(road, along, 0f), block = map.NodeAhead(road, along, at);
             Vector3 position = from.Position, forward = from.Direction, velocity = forward * Start, right = Flatland.Right(block.Direction);
-            var cars = RoadblockPlan.Make(block.Lanes, config.RoadblockGap, random).Cars.Select(c =>
+            var cars = RoadblockPlan.Make(block.Lanes, config.RoadblockGap, random, length, width).Cars.Select((c, n) =>
             {
                 double turn = c.Turn * Math.PI / 180.0;
                 Vector3 facing = block.Direction * (float)Math.Cos(turn) - right * (float)Math.Sin(turn);
-                (float halfWidth, float halfLength) = Obstacle.Turned(RoadblockPlan.CarWidth / 2f, RoadblockPlan.CarLength / 2f, facing, block.Direction);
-                return (c.Side, c.Past, Obstacle: new Obstacle(1 + (int)((c.Side + 50f) * 10f), block.Position + right * c.Side + block.Direction * c.Past, Vector3.Zero, halfWidth, halfLength, false));
+                (float halfWidth, float halfLength) = Obstacle.Turned(width / 2f, length / 2f, facing, block.Direction);
+                return (c.Side, c.Past, Obstacle: new Obstacle(1 + n, block.Position + right * c.Side + block.Direction * c.Past, Vector3.Zero, halfWidth, halfLength, false));
             }).ToList();
             float speed = 0f, slowest = float.MaxValue, hit = 0f, standing = 0f;
             for (int frame = 0; frame < Longest / Dt; frame++)

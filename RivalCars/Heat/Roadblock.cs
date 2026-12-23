@@ -68,10 +68,11 @@ namespace RivalCars.Heat
         public Fork? Gap { get; private set; }
 
         /// <summary>
-        /// One frame. chase is one at a Heat level with roadblocks; seen is whether police see the player; ahead gives the nodes
+        /// One frame. chase is one at a Heat level with roadblocks, and lost whether they just lost the player, for whom one that's
+        /// there stays; seen is whether police see the player; ahead gives the nodes
         /// of the player's road, null off the freeway. True in the frame the player gets past one.
         /// </summary>
-        public bool Update(int now, float dt, Entity player, bool chase, bool seen, Func<Func<float, RoadNode?>> ahead, HeatConfig config, int heat)
+        public bool Update(int now, float dt, Entity player, bool chase, bool lost, bool seen, Func<Func<float, RoadNode?>> ahead, HeatConfig config, int heat)
         {
             bool due = timer.IsDue(dt, chase && !Exists);
             if (!Exists)
@@ -100,6 +101,7 @@ namespace RivalCars.Heat
             }
             Gap = !Passed && along < 0f && coming.Count == 0 ? new Fork { Distance = distance, Side = layout.GapSide } : (Fork?)null;
             bool hidden = cars.All(c => !c.Car.Exists() || !PlayerView.Sees(c.Car.Position));
+            chase |= lost;
             bool over = Passed || !chase || now - madeAt > LongestMs || distance > closest + Gone;
             if ((over && (distance > Gone || (hidden && distance > Past))) || distance > TooFar)
             {
@@ -111,7 +113,7 @@ namespace RivalCars.Heat
 
         void SetUp(int now, Entity player, Func<float, RoadNode?> ahead, HeatConfig config, int heat)
         {
-            if (ahead == null || !Load(config.Cars[heat]))
+            if (ahead == null || !(Load(config.RoadblockCars) || Load(config.Cars[heat])))
             {
                 return;
             }
@@ -121,13 +123,14 @@ namespace RivalCars.Heat
                 return;
             }
             node = place;
-            layout = RoadblockPlan.Make(node.Lanes, config.RoadblockGap, random);
+            (Vector3 low, Vector3 high) = new Model(model).Dimensions;
+            layout = RoadblockPlan.Make(node.Lanes, config.RoadblockGap, random, high.Y - low.Y, high.X - low.X);
             layout.Cars.ForEach(coming.Enqueue);
             madeAt = nextTry = nextTraffic = now;
             closest = float.MaxValue;
             Passed = false;
             RemoveTraffic(player, ClearBefore, false);
-            log(I($"roadblock {at:0} m ahead at {node.Position.X:0}, {node.Position.Y:0}, {node.Position.Z:0}: {layout.Cars.Count} {model}, {node.Lanes.Count} lanes, gap {layout.GapLeft:0.0} to {layout.GapRight:0.0}, player {player.Speed * 3.6f:0} km/h"));
+            log(I($"roadblock {at:0} m ahead at {node.Position.X:0}, {node.Position.Y:0}, {node.Position.Z:0}: {layout.Cars.Count} {model} of {Rival.MassOf(new Model(model)):0} kg, {node.Lanes.Count} lanes, gap {layout.GapLeft:0.0} to {layout.GapRight:0.0}, player {player.Speed * 3.6f:0} km/h"));
         }
 
         /// <summary>Picks a car, and is true once it and its officer are loaded.</summary>

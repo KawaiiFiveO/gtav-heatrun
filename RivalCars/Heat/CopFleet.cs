@@ -293,7 +293,7 @@ namespace RivalCars.Heat
                 }
                 return fleet.Map.Find(target.Position, way, OnRoad, out MapRoad road, out float along) ? distance => fleet.Map.NodeAhead(road, along, distance) : (Func<float, RoadNode?>)null;
             }
-            return roadblock.Update(now, dt, target, state == Pursuit.Chase && heat >= config.RoadblockFrom, PlayerSeen, Ahead, config, heat);
+            return roadblock.Update(now, dt, target, state == Pursuit.Chase && heat >= config.RoadblockFrom, state == Pursuit.Escaping, PlayerSeen, Ahead, config, heat);
         }
 
         /// <summary>On its way to a place that the player still has in front of them.</summary>
@@ -637,7 +637,7 @@ namespace RivalCars.Heat
         {
             bool chase = state == Pursuit.Chase;
             bool wanted = state == Pursuit.Patrol ? Active.Count() < config.Patrols[heat] : chase && PlayerSeen && waves.Left > 0;
-            if (now < (chase ? nextBackup : nextPatrol) || !wanted || !Load(now, config.Cars[heat]))
+            if (now < (chase ? nextBackup : nextPatrol) || !wanted || !Load(now, config, heat))
             {
                 return;
             }
@@ -689,12 +689,14 @@ namespace RivalCars.Heat
             }
         }
 
-        /// <summary>Picks a car, and is true once it and its officer are loaded.</summary>
-        bool Load(int now, string[] cars)
+        /// <summary>Picks a car, one of the Heat level's or a heavy one, and is true once it and its officer are loaded.</summary>
+        bool Load(int now, HeatConfig config, int heat)
         {
             if (carName == null)
             {
-                List<string> usable = cars.Where(c => new Model(c).IsInCdImage && new Model(c).IsVehicle).ToList();
+                List<string> Usable(string[] cars) => cars.Where(c => new Model(c).IsInCdImage && new Model(c).IsVehicle).ToList();
+                List<string> usable = random.NextDouble() < config.Heavy[heat] ? Usable(config.HeavyCars) : new List<string>();
+                usable = usable.Count > 0 ? usable : Usable(config.Cars[heat]);
                 if (usable.Count == 0)
                 {
                     return false;
@@ -718,7 +720,7 @@ namespace RivalCars.Heat
         public static string OfficerFor(string car)
         {
             string name = car.ToLowerInvariant();
-            return name.Contains("sheriff") ? "s_m_y_sheriff_01" : name.StartsWith("fbi", StringComparison.Ordinal) ? "s_m_m_fibsec_01" : "s_m_y_cop_01";
+            return name == "riot" ? "s_m_y_swat_01" : name.Contains("sheriff") ? "s_m_y_sheriff_01" : name.StartsWith("fbi", StringComparison.Ordinal) ? "s_m_m_fibsec_01" : "s_m_y_cop_01";
         }
 
         /// <summary>The closest a car can appear, m: farther from a fast player, who is there sooner.</summary>

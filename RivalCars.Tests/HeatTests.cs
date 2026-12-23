@@ -39,13 +39,16 @@ namespace RivalCars.Tests
                 Assert.Equal(Keys.Control | Keys.F8, c.SwitchMode);
                 Assert.Equal(new[] { 5, 0, 4 }, new[] { c.Repairs, c.BestYolo, c.HeliFrom });
                 Assert.Equal(new[] { 5, 150 }, new[] { c.RoadblockFrom, c.Roadblock });
-                Assert.Equal(new[] { 60f, 7f }, new[] { c.RoadblockEvery, c.RoadblockGap });
+                Assert.Equal(new[] { 30f, 4.5f }, new[] { c.RoadblockEvery, c.RoadblockGap });
+                Assert.Equal(new[] { "policet", "riot" }, c.RoadblockCars);
+                Assert.Equal(new[] { "policet", "riot" }, c.HeavyCars);
+                Assert.Equal(new[] { 0f, 0f, 0f, 0.1f, 0.2f, 0.3f }, c.Heavy);
                 Assert.Equal(new[] { 50f, 70f, 120f, 250f, 350f / 3.6f }, new[] { c.HeliShortest, c.HeliLongest, c.HeliEvery, c.HeliView, c.HeliSpeed });
                 Assert.Equal(60.0, c.PitSpin * 180.0 / Math.PI, 3);
-                Assert.Equal(new[] { 15f, 10f, 1f, 20f, 5f, 0.5f }, new[] { c.HeatTakedown, c.HeatTrap, c.HeatTrapPer10, c.HeatEscape, c.HeatEscapeTakedown, c.HeatChase });
+                Assert.Equal(new[] { 15f, 3f, 0.3f, 20f, 5f, 0.5f }, new[] { c.HeatTakedown, c.HeatTrap, c.HeatTrapPer10, c.HeatEscape, c.HeatEscapeTakedown, c.HeatChase });
                 Assert.Equal(0.5f, c.HeatBonus);
                 Assert.Equal(new[] { 1000, 500, 250 }, c.Races);
-                Assert.Equal(new[] { 200, 100, 10, 300, 10, 250, 0 }, new[] { c.Takedown, c.ComboStep, c.TrapPerKmh, c.Escape, c.EscapePerSecond, c.RivalWreck, c.Best });
+                Assert.Equal(new[] { 200, 100, 5, 300, 10, 250, 0 }, new[] { c.Takedown, c.ComboStep, c.TrapPerKmh, c.Escape, c.EscapePerSecond, c.RivalWreck, c.Best });
                 Assert.Equal(new[] { 10f, 1.5f, 200f }, new[] { c.ComboTime, c.HotRace, c.TrapSpeed });
                 Assert.Equal(new[] { 50f / 100f, 93.7f / 100f, 1.6f / 100f, 77.6f / 100f, 1f }, new[] { c.ChaseX, c.ChaseY, c.CarX, c.CarY, c.HudScale });
                 Assert.False(c.GameFont);
@@ -352,8 +355,8 @@ namespace RivalCars.Tests
 
         [Theory]
         [InlineData(199f, 0f)]
-        [InlineData(200f, 10f)]
-        [InlineData(250f, 15f)]
+        [InlineData(200f, 3f)]
+        [InlineData(250f, 4.5f)]
         public void TrapsCountFromTrapSpeed(float kmh, float meter)
         {
             HeatMeter heat = New();
@@ -414,7 +417,7 @@ namespace RivalCars.Tests
         {
             RunScore score = New();
             Assert.Equal(0, score.Trap(180f, 0));
-            Assert.Equal(450, score.Trap(245f, 0));
+            Assert.Equal(225, score.Trap(245f, 0));
             Assert.Equal(900, score.Escape(60f, 0));
             Assert.Equal(375, score.RivalWreck(1));
         }

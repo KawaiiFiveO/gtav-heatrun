@@ -22,17 +22,18 @@ namespace RivalCars.Heat
     /// <summary>Where a roadblock can be, and how its cars stand. There's always a gap to drive through. No game calls.</summary>
     static class RoadblockPlan
     {
-        /// <summary>Largest police cars, m.</summary>
+        /// <summary>Usual police cars, m.</summary>
         public const float CarLength = 5.6f, CarWidth = 2.2f;
         /// <summary>Lanes needed for cars and a gap.</summary>
         const int LeastLanes = 2;
         /// <summary>Cars stand up to this far beside the lanes, and the least width of a part that's blocked, m.</summary>
         const float Edge = 0.5f, LeastBlocked = 4.4f;
-        /// <summary>The player sees it from this far, m, over a road that bends and rises by at most this much, m.</summary>
-        const float Seen = 280f, MostBend = 12f, MostRise = 2f;
-        /// <summary>Another car stands this far past the others, m, behind the wider part.</summary>
+        /// <summary>The player sees it from this far, m, over a road that bends and rises by at most this much, m; the HUD shows it sooner.</summary>
+        const float Seen = 160f, MostBend = 20f, MostRise = 4f;
+        /// <summary>The second row stands this far past the first, m.</summary>
         const float Behind = 7f;
-        const float SupportTurn = 35f;
+        /// <summary>Width left open beside a part's cars at most, m; with more, there's another car.</summary>
+        const float Slack = 0.8f;
         /// <summary>The gap is up to this far from the middle, m, on three lanes or more.</summary>
         const float MostShift = 2.5f;
 
@@ -42,7 +43,7 @@ namespace RivalCars.Heat
         /// </summary>
         public static float? Find(Func<float, RoadNode?> ahead, float from, float to)
         {
-            const float Step = 50f, Same = 40f;
+            const float Step = 25f, Same = 40f;
             for (float at = from; at <= to; at += Step)
             {
                 if (ahead(at) is RoadNode node && node.Highway && node.Lanes.Count >= LeastLanes
@@ -79,10 +80,11 @@ namespace RivalCars.Heat
         }
 
         /// <summary>
-        /// Cars over a road's lanes, with a gap of gap, m, or the most that leaves room for a car. It's on a side of two lanes, and
-        /// about in the middle of more: from the far side, it's too far to get there at speed.
+        /// Two rows of cars over a road's lanes, with a gap of gap, m, or the most that leaves room for a car. It's on a side of two
+        /// lanes, and about in the middle of more: from the far side, it's too far to get there at speed. length and width are a
+        /// car's, m.
         /// </summary>
-        public static BlockLayout Make(Lanes lanes, float gap, Random random)
+        public static BlockLayout Make(Lanes lanes, float gap, Random random, float length = CarLength, float width = CarWidth)
         {
             float left = lanes.First - Lanes.Width / 2f, right = lanes.Last + Lanes.Width / 2f;
             // Not over the middle of a two-way road.
@@ -94,49 +96,46 @@ namespace RivalCars.Heat
             var layout = new BlockLayout { GapSide = middle ? 0 : random.Next(2) * 2 - 1 };
             layout.GapLeft = left + (middle ? spare / 2f + most * (2f * (float)random.NextDouble() - 1f) : layout.GapSide < 0 ? 0f : spare);
             layout.GapRight = layout.GapLeft + gap;
-            Fill(layout, from, layout.GapLeft, -1);
-            Fill(layout, layout.GapRight, to, 1);
-            // Out of the gap, behind the wider part.
-            bool onLeft = layout.GapLeft - from > to - layout.GapRight;
-            float support = onLeft ? (from + layout.GapLeft) / 2f : (layout.GapRight + to) / 2f, wide = onLeft ? layout.GapLeft - from : to - layout.GapRight;
-            layout.Cars.Add(new BlockCar { Side = support, Past = Behind, Turn = Math.Min(SupportTurn, TurnFor(wide)) });
+            foreach ((float start, float end) in new[] { (from, layout.GapLeft), (layout.GapRight, to) })
+            {
+                float wide = end - start;
+                if (wide >= LeastBlocked)
+                {
+                    Fill(layout, start, wide, (int)Math.Ceiling((wide - Slack) / length), 0f, length, width);
+                    Fill(layout, start, wide, (int)(wide / length), Behind, length, width);
+                }
+            }
             return layout;
         }
 
-        /// <summary>Cars next to each other over a part of the road, from the gap outward, side is the part's.</summary>
-        static void Fill(BlockLayout layout, float from, float to, int side)
+        /// <summary>A row of count cars over a part of the road, turned as much as each has room for.</summary>
+        static void Fill(BlockLayout layout, float from, float wide, int count, float past, float length, float width)
         {
-            float wide = to - from;
-            if (wide < LeastBlocked)
-            {
-                return;
-            }
-            int count = Math.Max(1, (int)Math.Round(wide / CarLength));
-            float each = Math.Min(wide / count, WidthAt(90f));
+            count = Math.Max(1, count);
+            float each = wide / count, turn = TurnFor(each, length, width);
             for (int i = 0; i < count; i++)
             {
-                float away = (i + 0.5f) * each;
-                layout.Cars.Add(new BlockCar { Side = side < 0 ? to - away : from + away, Turn = TurnFor(each) * ((i + (side < 0 ? 0 : 1)) % 2 == 0 ? 1f : -1f) });
+                layout.Cars.Add(new BlockCar { Side = from + (i + 0.5f) * each, Past = past, Turn = turn * (i % 2 == 0 ? 1f : -1f) });
             }
         }
 
         /// <summary>Road's width a car takes up, turned by turn, deg, m.</summary>
-        public static float WidthAt(float turn)
+        public static float WidthAt(float turn, float length = CarLength, float width = CarWidth)
         {
             double angle = turn * Math.PI / 180.0;
-            return (float)(Math.Abs(Math.Sin(angle)) * CarLength + Math.Abs(Math.Cos(angle)) * CarWidth);
+            return (float)(Math.Abs(Math.Sin(angle)) * length + Math.Abs(Math.Cos(angle)) * width);
         }
 
         /// <summary>The most turned a car can be to take up no more than wide, m, 0 to 90 deg.</summary>
-        static float TurnFor(float wide)
+        static float TurnFor(float wide, float length, float width)
         {
             const float Step = 2f;
-            if (wide >= CarLength)
+            if (wide >= length)
             {
                 return 90f;
             }
             float turn = 0f;
-            while (turn + Step <= 60f && WidthAt(turn + Step) <= wide)
+            while (turn + Step <= 60f && WidthAt(turn + Step, length, width) <= wide)
             {
                 turn += Step;
             }
@@ -148,7 +147,7 @@ namespace RivalCars.Heat
     sealed class RoadblockTimer
     {
         /// <summary>From the start of a chase, at least, s.</summary>
-        const float First = 20f;
+        const float First = 8f;
         float rest = First;
 
         /// <summary>chase is one at a Heat level with roadblocks.</summary>

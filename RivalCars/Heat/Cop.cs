@@ -65,6 +65,8 @@ namespace RivalCars.Heat
         {
             // Top speed taken from and added to the car's own in the game's tasks, at most, as shares.
             const float MostSlower = -0.2f, MostFaster = 1.5f;
+            // Less damage to a truck, as a share.
+            const float Armor = 0.4f;
             own = Rival.LimitsOf(car.Model);
             heavy = CopStyle.Heaviness(Rival.MassOf(car.Model));
             float topGain = Math.Max(MostSlower, Math.Min(MostFaster, LimitsNow(config, heat, playerTop).Top / own.Top - 1f));
@@ -74,7 +76,7 @@ namespace RivalCars.Heat
             Condition = new CopCondition(car.BodyHealth);
             power = config.CopPower[heat];
             const int CanLeaveVehicle = 3, AlwaysFight = 5;
-            fullDamage = config.Damage[heat];
+            fullDamage = config.Damage[heat] * (1f - Armor * heavy);
             rammedDamage = config.RammedDamage;
             Function.Call(Hash.SET_VEHICLE_DAMAGE_SCALE, car.Handle, OwnDamage);
             Function.Call(Hash.MODIFY_VEHICLE_TOP_SPEED, car.Handle, topGain * 100f);
