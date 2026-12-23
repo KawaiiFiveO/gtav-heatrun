@@ -33,13 +33,13 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { 60f, 180f, 0.5f, 0.03f }, new[] { c.StationSpeed, c.StationCooldown, c.CompassX, c.CompassY });
                 Assert.True(c.Waypoint && c.StationBlips && c.ShowCompass);
                 Assert.Equal(new[] { 1.5f, 0.05f }, new[] { c.FlipAfter, c.MostDent });
-                Assert.Equal(new[] { 60f, 40f, 25f }, c.HeatRaces);
+                Assert.Equal(new[] { 50f, 30f, 20f }, c.HeatRaces);
                 Assert.Equal(RunMode.Endless, c.Mode);
                 Assert.Equal(Keys.Control | Keys.F8, c.SwitchMode);
                 Assert.Equal(new[] { 5, 0, 4 }, new[] { c.Repairs, c.BestYolo, c.HeliFrom });
                 Assert.Equal(new[] { 60f, 120f, 250f }, new[] { c.HeliTime, c.HeliEvery, c.HeliView });
                 Assert.Equal(60.0, c.PitSpin * 180.0 / Math.PI, 3);
-                Assert.Equal(new[] { 15f, 15f, 2f, 40f, 5f, 0.5f }, new[] { c.HeatTakedown, c.HeatTrap, c.HeatTrapPer10, c.HeatEscape, c.HeatEscapeTakedown, c.HeatChase });
+                Assert.Equal(new[] { 15f, 15f, 2f, 20f, 5f, 0.5f }, new[] { c.HeatTakedown, c.HeatTrap, c.HeatTrapPer10, c.HeatEscape, c.HeatEscapeTakedown, c.HeatChase });
                 Assert.Equal(0.5f, c.HeatBonus);
                 Assert.Equal(new[] { 1000, 500, 250 }, c.Races);
                 Assert.Equal(new[] { 200, 100, 10, 300, 10, 250, 0 }, new[] { c.Takedown, c.ComboStep, c.TrapPerKmh, c.Escape, c.EscapePerSecond, c.RivalWreck, c.Best });
@@ -145,7 +145,7 @@ namespace RivalCars.Tests
         [Fact]
         public void FullMeterRaisesTheLevelAndKeepsTheRest()
         {
-            HeatMeter heat = New();
+            HeatMeter heat = New("[Heat]\nHeatRace1 = 60\n");
             Assert.False(heat.Race(1));
             Assert.Equal(60f, heat.Meter);
             Assert.True(heat.Race(1));
@@ -191,8 +191,8 @@ namespace RivalCars.Tests
 
         [Theory]
         [InlineData(0, 0f)]
-        [InlineData(1, 60f)]
-        [InlineData(3, 25f)]
+        [InlineData(1, 50f)]
+        [InlineData(3, 20f)]
         [InlineData(4, 0f)]
         public void OnlyTheFirstThreePlacesCount(int place, float meter)
         {
@@ -217,7 +217,7 @@ namespace RivalCars.Tests
         {
             HeatMeter heat = New();
             heat.Escape(3);
-            Assert.Equal(55f, heat.Meter, 3);
+            Assert.Equal(35f, heat.Meter, 3);
         }
     }
 
