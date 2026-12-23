@@ -39,7 +39,7 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { 5, 0, 4 }, new[] { c.Repairs, c.BestYolo, c.HeliFrom });
                 Assert.Equal(new[] { 60f, 120f, 250f, 350f / 3.6f }, new[] { c.HeliTime, c.HeliEvery, c.HeliView, c.HeliSpeed });
                 Assert.Equal(60.0, c.PitSpin * 180.0 / Math.PI, 3);
-                Assert.Equal(new[] { 15f, 15f, 2f, 20f, 5f, 0.5f }, new[] { c.HeatTakedown, c.HeatTrap, c.HeatTrapPer10, c.HeatEscape, c.HeatEscapeTakedown, c.HeatChase });
+                Assert.Equal(new[] { 15f, 10f, 1f, 20f, 5f, 0.5f }, new[] { c.HeatTakedown, c.HeatTrap, c.HeatTrapPer10, c.HeatEscape, c.HeatEscapeTakedown, c.HeatChase });
                 Assert.Equal(0.5f, c.HeatBonus);
                 Assert.Equal(new[] { 1000, 500, 250 }, c.Races);
                 Assert.Equal(new[] { 200, 100, 10, 300, 10, 250, 0 }, new[] { c.Takedown, c.ComboStep, c.TrapPerKmh, c.Escape, c.EscapePerSecond, c.RivalWreck, c.Best });
@@ -203,8 +203,8 @@ namespace RivalCars.Tests
 
         [Theory]
         [InlineData(199f, 0f)]
-        [InlineData(200f, 15f)]
-        [InlineData(250f, 25f)]
+        [InlineData(200f, 10f)]
+        [InlineData(250f, 15f)]
         public void TrapsCountFromTrapSpeed(float kmh, float meter)
         {
             HeatMeter heat = New();
