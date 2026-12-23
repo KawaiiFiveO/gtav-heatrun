@@ -67,9 +67,9 @@ namespace RivalCars.Heat
         public float PitSpin;
         /// <summary>Names of rivals' profiles police drive with.</summary>
         public string[] CopProfiles;
-        /// <summary>Heat level from which a helicopter comes, over 5 for never; time it stays, and until the next one, s; how far it sees, m; and its top speed, m/s.</summary>
+        /// <summary>Heat level from which a helicopter comes, over 5 for never; time it stays, at random between both, and until the next one, s; how far it sees, m; and its top speed, m/s.</summary>
         public int HeliFrom;
-        public float HeliTime, HeliEvery, HeliView, HeliSpeed;
+        public float HeliShortest, HeliLongest, HeliEvery, HeliView, HeliSpeed;
         /// <summary>Heat level from which roadblocks come, over 5 for never; time between them, s; and least width of the gap in them, m.</summary>
         public int RoadblockFrom;
         public float RoadblockEvery, RoadblockGap;
@@ -81,8 +81,8 @@ namespace RivalCars.Heat
         public float SearchTime;
         /// <summary>Time between reports to police with no sight of the player, s, and the most a report is off, m.</summary>
         public float RadioEvery, RadioError;
-        /// <summary>Time between police cars that join a chase, and average between new patrols, s; and the closest any appear to the player, m.</summary>
-        public float BackupEvery, PatrolEvery, AppearFrom;
+        /// <summary>Time between waves of police that join a chase, at random between both, and average between new patrols, s; and the closest any appear to the player, m.</summary>
+        public float WaveShortest, WaveLongest, PatrolEvery, AppearFrom;
         /// <summary>A police car this far away, out of view and with no sight of the player, leaves the chase, m.</summary>
         public float GiveUp;
         /// <summary>Vehicles and walls police clip, and times they spin out, per 10 km on the freeway.</summary>
@@ -108,8 +108,8 @@ namespace RivalCars.Heat
         /// <summary>With that, dents deeper than this are smoothed out, m.</summary>
         public float MostDent;
 
-        /// <summary>Length of a race, distance that counts as at the goal, and distance from the route that ends it, m; and longest time, s.</summary>
-        public float RaceDistance, GoalRadius, RaceLeave, RaceTimeout;
+        /// <summary>Length of a race, at random between both, distance that counts as at the goal, and distance from the route that ends it, m; and longest time, s.</summary>
+        public float RaceShortest, RaceLongest, GoalRadius, RaceLeave, RaceTimeout;
         /// <summary>An arrow shows the way at forks this long before them, s; 0 for never.</summary>
         public float ForkArrow;
         /// <summary>The map's waypoint is on the goal.</summary>
@@ -125,6 +125,9 @@ namespace RivalCars.Heat
 
         /// <summary>Top left corner of the HUD, 0 to 1 across and down the screen.</summary>
         public float HudX, HudY, HudSize;
+
+        /// <summary>Design of the arrow at forks and roadblocks, from 1.</summary>
+        public int Arrow;
 
         /// <summary>Middle of the messages, and top of the lowest one, 0 to 1 across and down the screen.</summary>
         public float MessagesX, MessagesY;
@@ -190,7 +193,8 @@ namespace RivalCars.Heat
                 SearchTime = Clamp(ini.GetValue("Police", "SearchTime", 60f), 0f, 600f),
                 RadioEvery = Clamp(ini.GetValue("Police", "RadioEvery", 5f), 0.5f, 60f),
                 RadioError = Clamp(ini.GetValue("Police", "RadioError", 60f), 0f, 500f),
-                BackupEvery = Clamp(ini.GetValue("Police", "BackupEvery", 6f), 1f, 120f),
+                WaveShortest = Clamp(ini.GetValue("Police", "WaveShortest", 35f), 5f, 600f),
+                WaveLongest = Clamp(ini.GetValue("Police", "WaveLongest", 55f), 5f, 600f),
                 PatrolEvery = Clamp(ini.GetValue("Police", "PatrolEvery", 20f), 1f, 600f),
                 AppearFrom = Clamp(ini.GetValue("Police", "AppearFrom", 350f), 200f, 600f),
                 GiveUp = Clamp(ini.GetValue("Police", "GiveUp", 600f), 300f, 1500f),
@@ -214,7 +218,8 @@ namespace RivalCars.Heat
                 Log = ini.GetValue("Debug", "Log", false),
                 Overlay = ini.GetValue("Debug", "Overlay", false),
                 HeliFrom = (int)Clamp(ini.GetValue("Police", "HeliFrom", 4f), 0f, 6f),
-                HeliTime = Clamp(ini.GetValue("Police", "HeliTime", 60f), 5f, 600f),
+                HeliShortest = Clamp(ini.GetValue("Police", "HeliShortest", 50f), 5f, 600f),
+                HeliLongest = Clamp(ini.GetValue("Police", "HeliLongest", 70f), 5f, 600f),
                 HeliEvery = Clamp(ini.GetValue("Police", "HeliEvery", 120f), 15f, 3600f),
                 HeliView = Clamp(ini.GetValue("Police", "HeliView", 250f), 50f, 1000f),
                 HeliSpeed = Clamp(ini.GetValue("Police", "HeliSpeed", 350f), 100f, 500f) / 3.6f,
@@ -222,7 +227,8 @@ namespace RivalCars.Heat
                 RoadblockEvery = Clamp(ini.GetValue("Police", "RoadblockEvery", 60f), 10f, 3600f),
                 RoadblockGap = Clamp(ini.GetValue("Police", "RoadblockGap", 7f), 5f, 12f),
                 TrapSpeed = Clamp(ini.GetValue("Police", "TrapSpeed", 200f), 50f, 500f),
-                RaceDistance = Clamp(ini.GetValue("Race", "RaceDistance", 5f), 0.5f, 20f) * 1000f,
+                RaceShortest = Clamp(ini.GetValue("Race", "RaceShortest", 4f), 0.5f, 20f) * 1000f,
+                RaceLongest = Clamp(ini.GetValue("Race", "RaceLongest", 6f), 0.5f, 20f) * 1000f,
                 GoalRadius = Clamp(ini.GetValue("Race", "GoalRadius", 25f), 10f, 200f),
                 RaceLeave = Clamp(ini.GetValue("Race", "RaceLeave", 1000f), 100f, 10000f),
                 RaceTimeout = Clamp(ini.GetValue("Race", "RaceTimeout", 400f), 30f, 3600f),
@@ -234,6 +240,7 @@ namespace RivalCars.Heat
                 ShowCompass = ini.GetValue("Hud", "Compass", true),
                 CompassX = Percent(ini, "Hud", "CompassX", 50f) / 100f,
                 CompassY = Percent(ini, "Hud", "CompassY", 3f) / 100f,
+                Arrow = (int)Clamp(ini.GetValue("Hud", "Arrow", 1f), 1f, 5f),
                 MessagesX = Percent(ini, "Hud", "MessagesX", 50f) / 100f,
                 MessagesY = Percent(ini, "Hud", "MessagesY", 90f) / 100f,
                 Sounds = ini.GetValue("Sounds", "On", true) ? RunSounds.Defaults.ToDictionary(s => s.Key, s => ini.GetValue("Sounds", s.Key.ToString(), s.Value)) : new Dictionary<RunSound, string>(),

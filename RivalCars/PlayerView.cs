@@ -13,7 +13,7 @@ namespace RivalCars
         /// <summary>The font of the game's logo and titles.</summary>
         public const int Pricedown = 7;
         /// <summary>Before the HUD, under other scripts' menus; every SHVDN script shares the draw order, so it's set back.</summary>
-        const int DrawOrderBeforeHud = 1, DrawOrderDefault = 4;
+        const int DrawOrderBeforeHud = 1, DrawOrderDefault = 4, DrawOrderBehindText = 0;
 
         /// <summary>A car there is on screen, with no terrain or building in the way.</summary>
         public static bool Sees(Vector3 position)
@@ -55,6 +55,26 @@ namespace RivalCars
             Function.Call(Hash.END_TEXT_COMMAND_DISPLAY_TEXT, x, y, 0);
             Function.Call(Hash.SET_SCRIPT_GFX_DRAW_ORDER, DrawOrderDefault);
             return Function.Call<float>(Hash.GET_RENDERED_CHARACTER_HEIGHT, size, font) * LineSpacing;
+        }
+
+        /// <summary>A rectangle from its top left corner, this frame, behind text and textures.</summary>
+        public static void DrawRect(float x, float y, float width, float height, Color color)
+        {
+            if (width <= 0f)
+            {
+                return;
+            }
+            Function.Call(Hash.SET_SCRIPT_GFX_DRAW_ORDER, DrawOrderBehindText);
+            Function.Call(Hash.DRAW_RECT, x + width / 2f, y + height / 2f, width, height, (int)color.R, (int)color.G, (int)color.B, (int)color.A, false);
+            Function.Call(Hash.SET_SCRIPT_GFX_DRAW_ORDER, DrawOrderDefault);
+        }
+
+        /// <summary>A texture around its middle, in a color, this frame; mirrored left to right with flip. Nothing until its dictionary is loaded.</summary>
+        public static void DrawTexture(string dictionary, string texture, float x, float y, float width, float height, bool flip, Color color)
+        {
+            Function.Call(Hash.SET_SCRIPT_GFX_DRAW_ORDER, DrawOrderBeforeHud);
+            Function.Call(Hash.DRAW_SPRITE, dictionary, texture, x, y, flip ? -width : width, height, 0f, (int)color.R, (int)color.G, (int)color.B, (int)color.A, false, 0);
+            Function.Call(Hash.SET_SCRIPT_GFX_DRAW_ORDER, DrawOrderDefault);
         }
 
         /// <summary>Share of the screen's height of a line's letters.</summary>

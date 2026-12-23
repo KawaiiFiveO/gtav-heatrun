@@ -30,7 +30,7 @@ namespace RivalCars.Tests
                 Assert.True(c.On);
                 Assert.Equal(Keys.F8, c.Start);
                 Assert.Equal(Keys.Shift | Keys.F8, c.Race);
-                Assert.Equal(new[] { 5000f, 25f, 1000f, 400f }, new[] { c.RaceDistance, c.GoalRadius, c.RaceLeave, c.RaceTimeout });
+                Assert.Equal(new[] { 4000f, 6000f, 25f, 1000f, 400f }, new[] { c.RaceShortest, c.RaceLongest, c.GoalRadius, c.RaceLeave, c.RaceTimeout });
                 Assert.Equal(new[] { 60f, 180f, 0.5f, 0.03f }, new[] { c.StationSpeed, c.StationCooldown, c.CompassX, c.CompassY });
                 Assert.True(c.Waypoint && c.StationBlips && c.ShowCompass);
                 Assert.Equal(new[] { 1.5f, 0.05f }, new[] { c.FlipAfter, c.MostDent });
@@ -40,7 +40,8 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { 5, 0, 4 }, new[] { c.Repairs, c.BestYolo, c.HeliFrom });
                 Assert.Equal(new[] { 5, 150 }, new[] { c.RoadblockFrom, c.Roadblock });
                 Assert.Equal(new[] { 60f, 7f }, new[] { c.RoadblockEvery, c.RoadblockGap });
-                Assert.Equal(new[] { 60f, 120f, 250f, 350f / 3.6f }, new[] { c.HeliTime, c.HeliEvery, c.HeliView, c.HeliSpeed });
+                Assert.Equal(1, c.Arrow);
+                Assert.Equal(new[] { 50f, 70f, 120f, 250f, 350f / 3.6f }, new[] { c.HeliShortest, c.HeliLongest, c.HeliEvery, c.HeliView, c.HeliSpeed });
                 Assert.Equal(60.0, c.PitSpin * 180.0 / Math.PI, 3);
                 Assert.Equal(new[] { 15f, 10f, 1f, 20f, 5f, 0.5f }, new[] { c.HeatTakedown, c.HeatTrap, c.HeatTrapPer10, c.HeatEscape, c.HeatEscapeTakedown, c.HeatChase });
                 Assert.Equal(0.5f, c.HeatBonus);
@@ -60,7 +61,7 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { 80f, 90f, 100f, 110f, 120f, 140f }, c.View);
                 Assert.Equal(new[] { 0.3f, 0.4f, 0.5f, 0.65f, 0.8f, 1f }, c.CatchPower);
                 Assert.Equal(new[] { 6f, 6f, 6.5f, 7f, 7.5f, 8f }, c.EscapeTime);
-                Assert.Equal(new[] { 350f, 600f, 6f, 20f, 400f, 10f, 100f, 150f }, new[] { c.AppearFrom, c.GiveUp, c.BackupEvery, c.PatrolEvery, c.WreckHealth, c.TakedownWindow, c.SpeedLimit, c.HighwayLimit });
+                Assert.Equal(new[] { 350f, 600f, 35f, 55f, 20f, 400f, 10f, 100f, 150f }, new[] { c.AppearFrom, c.GiveUp, c.WaveShortest, c.WaveLongest, c.PatrolEvery, c.WreckHealth, c.TakedownWindow, c.SpeedLimit, c.HighwayLimit });
                 Assert.Equal(new[] { 15f, 10f, 4f, 0.6f }, new[] { c.BustSpeed, c.BustRange, c.BustTime, c.PlayerDamage });
                 Assert.Equal(new[] { 1, 1, 1, 2, 2, 3 }, c.Attackers);
                 Assert.Equal(new[] { 8f, 7f, 6f, 5f, 4f, 3f }, c.AttackEvery);

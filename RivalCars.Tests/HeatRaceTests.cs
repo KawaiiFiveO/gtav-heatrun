@@ -20,7 +20,7 @@ namespace RivalCars.Tests
             var random = new Random(5);
             foreach (MapRoad road in Map.Roads.Where(r => r.Highway && !r.Street && !r.LaneChange && r.Length > 250f))
             {
-                yield return (road, RaceRoute.Make(Map, road.Nodes[1].Position, road.Nodes[1].Direction, Config.RaceDistance, random));
+                yield return (road, RaceRoute.Make(Map, road.Nodes[1].Position, road.Nodes[1].Direction, 5000f, random));
             }
         }
 

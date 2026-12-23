@@ -605,6 +605,82 @@ namespace RivalCars.Tests
         }
     }
 
+    public class BackupWavesTests
+    {
+        /// <summary>Times cars came at, s, with most police and one lost every lost s; a car comes a second.</summary>
+        static System.Collections.Generic.List<(float At, bool First)> Run(int most, int start, float lost, float seconds, int seed = 1, Func<float, bool> chase = null)
+        {
+            var waves = new BackupWaves(new Random(seed));
+            var came = new System.Collections.Generic.List<(float, bool)>();
+            int police = start;
+            float nextCar = 0f, nextLost = lost;
+            for (float t = 0f; t < seconds; t += 0.1f)
+            {
+                waves.Update(0.1f, chase == null || chase(t), police, most, 35f, 55f);
+                if (t >= nextLost)
+                {
+                    nextLost += lost;
+                    police = Math.Max(0, police - 1);
+                }
+                if (waves.Left > 0 && t >= nextCar)
+                {
+                    nextCar = t + 1f;
+                    came.Add((t, waves.Came(35f, 55f)));
+                    police++;
+                }
+            }
+            return came;
+        }
+
+        [Fact]
+        public void ComeTogetherWithQuietBetween()
+        {
+            for (int seed = 1; seed < 20; seed++)
+            {
+                var came = Run(8, 3, 8f, 300f, seed);
+                float[] waves = came.Where(c => c.First).Select(c => c.At).ToArray();
+                Assert.InRange(waves[0], 9.5f, 11f);
+                Assert.InRange(waves.Length, 5, 8);
+                Assert.All(waves.Zip(waves.Skip(1), (a, b) => b - a), gap => Assert.InRange(gap, 35f, 66f));
+                // The first fills up to the Heat level's number.
+                Assert.InRange(came.Count(c => c.At < 25f), 5, 7);
+                Assert.DoesNotContain(came, c => waves.All(w => c.At < w - 0.05f || c.At > w + 12f));
+            }
+        }
+
+        [Fact]
+        public void OneMissingIsNoWaveUnlessThereAreFew()
+        {
+            Assert.Empty(Run(6, 5, 1000f, 200f));
+            Assert.Single(Run(3, 2, 1000f, 200f));
+            Assert.Empty(Run(6, 6, 1000f, 200f));
+        }
+
+        [Fact]
+        public void StartOverWithEachChase()
+        {
+            var came = Run(5, 1, 10f, 200f, chase: t => t < 60f || t > 100f);
+            Assert.DoesNotContain(came, c => c.At > 60f && c.At < 109f);
+            Assert.Contains(came, c => c.First && c.At > 109f && c.At < 112f);
+        }
+
+        [Fact]
+        public void CarsWithNoPlaceDontKeepAWaveOpen()
+        {
+            var waves = new BackupWaves(new Random(1));
+            for (float t = 0f; t < 12f; t += 0.1f)
+            {
+                waves.Update(0.1f, true, 2, 6, 35f, 55f);
+            }
+            Assert.Equal(4, waves.Left);
+            for (float t = 0f; t < 26f; t += 0.1f)
+            {
+                waves.Update(0.1f, true, 2, 6, 35f, 55f);
+            }
+            Assert.Equal(0, waves.Left);
+        }
+    }
+
     public class HeliFlightTests
     {
         const float Dt = 1f / 60f, Top = 350f / 3.6f;

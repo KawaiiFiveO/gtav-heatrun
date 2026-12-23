@@ -19,6 +19,8 @@ namespace RivalCars.Heat
         const float Nearest = 550f, AheadTime = 9f, Span = 500f;
         /// <summary>m/s; slower players get none.</summary>
         const float LeastSpeed = 20f;
+        /// <summary>Time between roadblocks varies by this share.</summary>
+        const float Vary = 0.25f;
         const int TryMs = 500, CarMs = 150, TrafficMs = 500, LongestMs = 60000, FlashMs = 400;
         /// <summary>Cars are let go to stand on their wheels once the player is this close, m, and map collision is there.</summary>
         const float SettleRange = 350f;
@@ -99,7 +101,7 @@ namespace RivalCars.Heat
             if ((over && (distance > Gone || (hidden && distance > Past))) || distance > TooFar)
             {
                 Remove(Passed ? "passed" : !chase ? "chase over" : I($"not reached, {closest:0} m at the closest"));
-                timer.Done(config.RoadblockEvery);
+                timer.Done(config.RoadblockEvery * BackupWaves.Between(random, 1f - Vary, 1f + Vary));
             }
             return past;
         }

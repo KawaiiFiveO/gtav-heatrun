@@ -19,3 +19,6 @@ tools/rival-laps/out/
 
 # Display textures drawn by build_display_textures.py; packed into radardetector.ytd
 RadarDetector/display/textures/
+
+# HUD textures drawn by build_hud_textures.py; packed into heatrun.ytd
+RivalCars/hud/textures/

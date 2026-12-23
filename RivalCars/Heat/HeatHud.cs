@@ -18,8 +18,8 @@ namespace RivalCars.Heat
             Money = Color.FromArgb(120, 220, 120), Bad = Color.FromArgb(230, 50, 50), Back = Color.FromArgb(120, 0, 0, 0);
         /// <summary>Health shows in red under this.</summary>
         const float LowHealth = 0.3f;
-        /// <summary>Size setting the layout is made for; text sizes; and shares of the screen: a line, a bar, and space around.</summary>
-        const float UsualSize = 0.5f, Title = 0.7f, Text = 0.45f, Line = 0.024f, BarHeight = 0.007f, Pad = 0.006f;
+        /// <summary>Size setting the layout is made for; text sizes; and height of a bar, and space beside the panel's lines, shares of the screen.</summary>
+        const float UsualSize = 0.5f, Title = 0.7f, Text = 0.45f, BarHeight = 0.007f, Pad = 0.006f;
 
         /// <summary>The panel: always the same lines, aside from winnings, best, and the player's health on foot.</summary>
         public static void DrawPanel(HeatConfig config, HeatMeter heat, RunScore score, RunRules rules, float car, float life)
@@ -35,11 +35,14 @@ namespace RivalCars.Heat
             {
                 lines.Add(("Best", I($"{score.Best:N0}"), Good));
             }
+            // By the height of the letters: a line with the space under it, and space around bars.
+            const float Spaced = 1.75f, Around = 0.6f;
             bool onFoot = life < 1f;
-            float title = Line * 1.45f * size, line = Line * size, bar = (BarHeight * 2f + 0.002f) * size, height = title + bar + line * (lines.Count + 1) + bar + (onFoot ? line + bar : 0f);
-            Rect(x - Pad, y - Pad, width + Pad * 2f, height + Pad, Back);
-            Rect(x - Pad, y - Pad, Edge, height + Pad, heat.Level > 0 ? Hot : Quiet);
-            PlayerView.DrawText(I($"HEAT {heat.Level}"), x, y - 0.004f, Title * size, heat.Level > 0 ? Hot : Plain, false);
+            float letters = PlayerView.HeightOf(Text * size), line = letters * Spaced, space = letters * Around, bar = BarHeight * size + space * 1.5f, title = PlayerView.HeightOf(Title * size) + space;
+            float height = title + bar + line * (lines.Count + 1) + bar + (onFoot ? line + bar : 0f);
+            Rect(x - Pad, y - space, width + Pad * 2f, height + space, Back);
+            Rect(x - Pad, y - space, Edge, height + space, heat.Level > 0 ? Hot : Quiet);
+            PlayerView.DrawText(I($"HEAT {heat.Level}"), x, y - space * 0.4f, Title * size, heat.Level > 0 ? Hot : Plain, false);
             y += title;
             Bar(x, y, width, BarHeight * size, heat.Meter / 100f, Hot);
             y += bar;
@@ -129,6 +132,10 @@ namespace RivalCars.Heat
             }
         }
 
+        /// <summary>From build_hud_textures.py: for each design, arrow1_side and arrow1_up.</summary>
+        const string Textures = "heatrun";
+        public const int Arrows = 5;
+
         static readonly Color Pump = Color.FromArgb(255, 212, 0), Flag = Color.FromArgb(90, 170, 255);
 
         /// <summary>A strip at the top with directions, the nearest gas stations, and a race's goal, from the camera's view.</summary>
@@ -179,19 +186,40 @@ namespace RivalCars.Heat
         /// <summary>An arrow to the road to take at a fork, or with gap, text, to the gap in a roadblock; and the distance to it.</summary>
         public static void DrawWay(HeatConfig config, Fork fork, string gap)
         {
-            const float Height = 0.075f, Under = 0.175f, Outline = 0.055f, Size = 0.45f;
+            const float Height = 0.075f, Under = 0.175f, Size = 0.45f;
             float x = config.CompassX, y = config.CompassY + Under, wide = Height / Function.Call<float>(Hash.GET_ASPECT_RATIO, false);
-            foreach ((float edge, Color color) in new[] { (Outline, Color.FromArgb(12, 16, 24)), (0f, Flag) })
+            if (Function.Call<bool>(Hash.HAS_STREAMED_TEXTURE_DICT_LOADED, Textures))
             {
-                float row = ArrowShape.RowHeight(edge) * Height;
-                foreach ((float left, float top, float width) in ArrowShape.Of(fork.Side, edge))
-                {
-                    Rect(x + left * wide, y + top * Height, width * wide, row, color);
-                }
+                // Its picture has room around it for the shadow.
+                const float Larger = 1.15f;
+                PlayerView.DrawTexture(Textures, I($"arrow{config.Arrow}_{(fork.Side == 0 ? "up" : "side")}"), x, y, wide * Larger, Height * Larger, fork.Side < 0, Flag);
+            }
+            else
+            {
+                DrawPlainArrow(x, y, wide, Height, fork.Side);
             }
             string way = gap != null ? gap + (fork.Side < 0 ? "left" : fork.Side > 0 ? "right" : "in the middle") : fork.Side < 0 ? "Keep left" : fork.Side > 0 ? "Keep right" : "Straight on";
             PlayerView.DrawText(way + "   " + Compass.Distance(fork.Distance), x, y + Height * 0.56f, Size, Plain, true);
         }
+
+        /// <summary>With no heatrun.ytd installed.</summary>
+        static void DrawPlainArrow(float x, float y, float wide, float height, int side)
+        {
+            const float Outline = 0.055f;
+            foreach ((float edge, Color color) in new[] { (Outline, Color.FromArgb(12, 16, 24)), (0f, Flag) })
+            {
+                float row = ArrowShape.RowHeight(edge) * height;
+                foreach ((float left, float top, float width) in ArrowShape.Of(side, edge))
+                {
+                    Rect(x + left * wide, y + top * height, width * wide, row, color);
+                }
+            }
+        }
+
+        /// <summary>Loads the arrows, where they're installed.</summary>
+        public static void Load() => Function.Call(Hash.REQUEST_STREAMED_TEXTURE_DICT, Textures, false);
+
+        public static void Release() => Function.Call(Hash.SET_STREAMED_TEXTURE_DICT_AS_NO_LONGER_NEEDED, Textures);
 
         /// <summary>A bar over each police car in view and close; empty when it's disabled.</summary>
         public static void DrawHealth(HeatConfig config, IEnumerable<Cop> police, Vector3 player)
@@ -234,14 +262,7 @@ namespace RivalCars.Heat
             Rect(x, y, width * Math.Max(0f, Math.Min(1f, share)), height, color);
         }
 
-        /// <summary>From its top left corner.</summary>
-        static void Rect(float x, float y, float width, float height, Color color)
-        {
-            if (width > 0f)
-            {
-                Function.Call(Hash.DRAW_RECT, x + width / 2f, y + height / 2f, width, height, (int)color.R, (int)color.G, (int)color.B, (int)color.A, false);
-            }
-        }
+        static void Rect(float x, float y, float width, float height, Color color) => PlayerView.DrawRect(x, y, width, height, color);
 
         static string I(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
     }

@@ -251,6 +251,10 @@ namespace RivalCars.Heat
             float bustLevel = bust.Level;
             bool busted = bust.Update(dt, target.Speed * ToKmh, pursuit.State == Pursuit.Chase ? police.Nearest(target.Position) : float.MaxValue, config);
             sounds.Tick(now, bust.Level, bust.Level > bustLevel);
+            if (police.Reinforced)
+            {
+                Say("Reinforcements arriving", MessageKind.Police, RunSound.Reinforcements);
+            }
             if (police.Heli.On != helicopter)
             {
                 helicopter = police.Heli.On;
@@ -357,6 +361,7 @@ namespace RivalCars.Heat
             HeatLink.Blips = config.CopBlips;
             UseRunSettings();
             message.Load();
+            HeatHud.Load();
             fleet.Messages = text => Say(text, MessageKind.Info, RunSound.None);
             helicopter = blockShown = false;
             stations.Reset();
@@ -603,6 +608,7 @@ namespace RivalCars.Heat
                 race.End,
                 stationBlips.Remove,
                 message.Release,
+                HeatHud.Release,
                 () => scene.Abort(own),
                 guard.End,
                 police.ReleaseAll,

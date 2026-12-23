@@ -50,7 +50,7 @@ namespace RivalCars
                 Console.WriteLine($"heat {heat}, {config.Cops[heat]} police: leader {Mean(0):0} km/h; nearest within 60 m {Mean(1):0}% of the time, all within 200 m {Mean(2):0}%, average gap {Mean(3):0} m; "
                     + $"touches a minute {Mean(4):0.0}, rams started {Mean(5):0.0}, swipes {Mean(6):0.0}, PITs {After(6):0.0}, blocks {Mean(7):0.0}; traffic hit in 10 min: police together {Mean(8):0.0}, leader {Mean(11):0.0}; off the road {Mean(9):0.0}%, lost {results.Sum(r => r[10]):0}");
                 Console.WriteLine($"    starts a minute: pull-ups {After(7):0.0}, passes {After(8):0.0}");
-                Console.WriteLine("    " + string.Join(", ", Enum.GetNames(typeof(CopMove)).Select((name, i) => $"{name} {Mean(12 + i):0}%")) + $"; joined {After(0):0.0} a minute, {After(9):0.0} of them behind, none within sight {After(1):0}% of the time, seeing the leader {After(2):0.0}, spins {After(3):0.0} a minute, police {After(4):0} km/h, over 300 {After(5):0}%");
+                Console.WriteLine("    " + string.Join(", ", Enum.GetNames(typeof(CopMove)).Select((name, i) => $"{name} {Mean(12 + i):0}%")) + $"; joined {After(0):0.0} a minute in {After(10):0.0} waves, {After(9):0.0} of them behind, none within sight {After(1):0}% of the time, seeing the leader {After(2):0.0}, spins {After(3):0.0} a minute, police {After(4):0} km/h, over 300 {After(5):0}%");
             }
         }
 
@@ -106,7 +106,9 @@ namespace RivalCars
             const double SideRoads = 0.7;
             var coming = new List<(float At, RoadNode Place)>();
             int late = 0;
-            float seeing = 0f, pace2 = 0f, nextBackup = config.BackupEvery;
+            float seeing = 0f, pace2 = 0f, nextBackup = 0f;
+            var waves = new BackupWaves(random);
+            int waveCount = 0;
             var moves = new int[Enum.GetNames(typeof(CopMove)).Length];
             float brakeAt = LeastDrive;
             for (int frame = 0; frame < frames; frame++)
@@ -141,9 +143,11 @@ namespace RivalCars
                 }
                 line.RemoveAll(c => c.Out);
                 // On the way over side roads: they come onto the leader's road there, then.
-                if (now >= nextBackup && line.Count + coming.Count < config.Cops[heat] && line.Any(c => c.Unseen <= 0f) && map.Find(leader.Position, leader.Forward, 14f, out MapRoad under, out float along))
+                waves.Update(Dt, true, line.Count + coming.Count, config.Cops[heat], config.WaveShortest, config.WaveLongest);
+                if (now >= nextBackup && waves.Left > 0 && line.Any(c => c.Unseen <= 0f) && map.Find(leader.Position, leader.Forward, 14f, out MapRoad under, out float along))
                 {
-                    nextBackup = now + config.BackupEvery;
+                    nextBackup = now + 1f;
+                    waveCount += waves.Came(config.WaveShortest, config.WaveLongest) ? 1 : 0;
                     if (random.NextDouble() < SideRoads)
                     {
                         float ahead = BackupPlan.MeetAhead(pace, random.NextDouble());
@@ -261,7 +265,7 @@ namespace RivalCars
             {
                 speed / frames, near / frames * 100f, all / frames * 100f, gaps / frames, touches / span, rams / span, swipes / span, blocks / span,
                 police.Sum(c => c.Traffic) / span * 10f, off / Math.Max(1, ticksAll) * 100f, lost, leader.Traffic / span * 10f,
-            }.Concat(moves.Select(m => m / ticks * 100f)).Concat(new[] { came / span, unseen / (float)frames * 100f, seeing, spun / span, pace2 / Math.Max(1, ticksAll), ticksFast * 100f / Math.Max(1, ticksAll), pits / span, pulls / span, passes / span, late / span }).ToArray();
+            }.Concat(moves.Select(m => m / ticks * 100f)).Concat(new[] { came / span, unseen / (float)frames * 100f, seeing, spun / span, pace2 / Math.Max(1, ticksAll), ticksFast * 100f / Math.Max(1, ticksAll), pits / span, pulls / span, passes / span, late / span, waveCount / span }).ToArray();
         }
 
         /// <summary>One frame; false with no road of the map there. target is the one being chased.</summary>

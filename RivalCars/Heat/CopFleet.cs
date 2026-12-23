@@ -51,6 +51,10 @@ namespace RivalCars.Heat
         const float Start = 10f, MostStart = 65f;
         /// <summary>Between reports while the helicopter sees the player, s; they're exact.</summary>
         const float HeliEvery = 1f;
+        /// <summary>Time between helicopters varies by this share.</summary>
+        const float HeliVary = 0.25f;
+        /// <summary>Between a wave's cars, ms.</summary>
+        const int WaveGapMs = 1000;
         /// <summary>Police in front of the player join the chase from this close, m.</summary>
         const float JoinRange = 140f;
         /// <summary>Player's road of the map is this close, m.</summary>
@@ -77,8 +81,9 @@ namespace RivalCars.Heat
         readonly SearchArea area;
         readonly Helicopter helicopter;
         readonly Roadblock roadblock;
+        readonly BackupWaves waves;
         readonly Action<string> log;
-        int nextId = 1, nextTry, nextSpawn, loadStart;
+        int nextId = 1, nextTry, nextPatrol, nextBackup, loadStart;
         string carName;
         Vector3 lastSeen, lastWay;
         /// <summary>Where the next car to join gets in front of the player. Tries for one from a nearby road end then, game time, ms; below 0 with none needed.</summary>
@@ -99,9 +104,13 @@ namespace RivalCars.Heat
             this.log = log;
             helicopter = new Helicopter(log);
             roadblock = new Roadblock(random, log);
+            waves = new BackupWaves(random);
         }
 
         public HeliShift Heli { get; } = new HeliShift();
+
+        /// <summary>The first of a wave of police came in this frame.</summary>
+        public bool Reinforced { get; private set; }
 
         /// <summary>The way through a roadblock ahead; null for none.</summary>
         public Fork? BlockGap => roadblock.Gap;
@@ -160,6 +169,8 @@ namespace RivalCars.Heat
                 GameApi.RequestNodes(target.Position + Flatland.Flat(target.Velocity) * BackupPlan.MeetAhead(target.Speed, 0.6), NodeArea);
             }
             Inform(now, dt, target, state, config, heat);
+            Reinforced = false;
+            waves.Update(dt, state == Pursuit.Chase && radio.Heard, Active.Count(), config.Cops[heat], config.WaveShortest, config.WaveLongest);
             float weather = fleet.Config.InRain(Function.Call<float>(Hash.GET_RAIN_LEVEL));
             var takedowns = new List<TakedownKind>();
             int slot = 0;
@@ -274,7 +285,8 @@ namespace RivalCars.Heat
         /// <summary>From its Heat level, a helicopter comes for a time; while it sees the player, every police car knows where they are.</summary>
         void UpdateHelicopter(int now, float dt, Entity target, Pursuit state, HeatConfig config, int heat)
         {
-            Heli.Update(dt, state == Pursuit.Chase && heat >= config.HeliFrom, state != Pursuit.Patrol, config.HeliTime, config.HeliEvery);
+            Heli.Update(dt, state == Pursuit.Chase && heat >= config.HeliFrom, state != Pursuit.Patrol,
+                BackupWaves.Between(random, config.HeliShortest, config.HeliLongest), config.HeliEvery * BackupWaves.Between(random, 1f - HeliVary, 1f + HeliVary));
             if (Heli.On)
             {
                 helicopter.Call(target);
@@ -449,7 +461,7 @@ namespace RivalCars.Heat
         }
 
         /// <summary>No new cars for a time, ms.</summary>
-        public void Hold(int now, int ms) => nextSpawn = now + ms;
+        public void Hold(int now, int ms) => nextPatrol = nextBackup = now + ms;
 
         /// <summary>The kind of takedown in the frame the car is disabled in, where it is one.</summary>
         TakedownKind? CheckCondition(Cop cop, int now, float dt, Ped player, Entity target, HeatConfig config)
@@ -601,8 +613,8 @@ namespace RivalCars.Heat
         void Fill(int now, Entity target, Pursuit state, HeatConfig config, int heat)
         {
             bool chase = state == Pursuit.Chase;
-            int wanted = state == Pursuit.Patrol ? config.Patrols[heat] : chase && PlayerSeen && radio.Heard ? config.Cops[heat] : 0;
-            if (now < nextSpawn || Active.Count() >= wanted || !Load(now, config.Cars[heat]))
+            bool wanted = state == Pursuit.Patrol ? Active.Count() < config.Patrols[heat] : chase && PlayerSeen && waves.Left > 0;
+            if (now < (chase ? nextBackup : nextPatrol) || !wanted || !Load(now, config.Cars[heat]))
             {
                 return;
             }
@@ -641,8 +653,17 @@ namespace RivalCars.Heat
             cops.Add(cop);
             log(I($"cop {cop.Id} created: {carName}, {state}{(behind ? ", behind" : cop.Ahead ? I($", from a road {position.DistanceTo(meet):0} m from a place {meet.DistanceTo(target.Position):0} m ahead") : "")}, {position.DistanceTo(target.Position):0} m away"));
             carName = null;
-            meetUntil = -1;
-            nextSpawn = now + (chase ? (int)(config.BackupEvery * 1000f) : (int)(config.PatrolEvery * 1000.0 * (1.0 + PatrolVary * (2.0 * random.NextDouble() - 1.0))));
+            Reinforced |= chase && waves.Came(config.WaveShortest, config.WaveLongest);
+            // With no road near, the rest of a wave comes from behind at once.
+            meetUntil = behind && waves.Left > 0 ? now - 1 : -1;
+            if (chase)
+            {
+                nextBackup = now + WaveGapMs;
+            }
+            else
+            {
+                nextPatrol = now + (int)(config.PatrolEvery * 1000.0 * (1.0 + PatrolVary * (2.0 * random.NextDouble() - 1.0)));
+            }
         }
 
         /// <summary>Picks a car, and is true once it and its officer are loaded.</summary>

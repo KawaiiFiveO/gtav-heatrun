@@ -152,7 +152,7 @@ namespace RivalCars.Heat
 
         bool Start(int now, Vehicle player, HeatConfig config, bool hot, IEnumerable<Rival> field)
         {
-            route = RaceRoute.Make(fleet.Map, player.Position, CopDriver.WayOf(player), config.RaceDistance, fleet.Random);
+            route = RaceRoute.Make(fleet.Map, player.Position, CopDriver.WayOf(player), BackupWaves.Between(fleet.Random, config.RaceShortest, config.RaceLongest), fleet.Random);
             if (route == null)
             {
                 log("race: no route from here");
