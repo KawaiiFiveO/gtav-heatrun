@@ -482,6 +482,64 @@ namespace RivalCars.Tests
         }
     }
 
+    public class HeliFlightTests
+    {
+        const float Dt = 1f / 60f, Top = 350f / 3.6f;
+
+        /// <summary>After a player who drives by drive, s to m/s, from 400 m behind: time to catch up, s; gap at the end, and most of it from then on, m; and highest speed, m/s.</summary>
+        static (float Time, float Gap, float Most, float Fastest) Follow(float seconds, Func<float, Vector3> drive)
+        {
+            Vector3 player = Vector3.Zero, heli = new Vector3(0f, -400f, 90f), velocity = drive(0f);
+            float caught = -1f, fastest = 0f, gap = 0f, most = 0f;
+            for (float t = 0f; t < seconds; t += Dt)
+            {
+                Vector3 way = drive(t);
+                player += way * Dt;
+                velocity = HeliFlight.Next(velocity, player + new Vector3(0f, 0f, 45f) - heli, way, Top, Dt);
+                heli += velocity * Dt;
+                fastest = Math.Max(fastest, Flatland.Flatten(velocity).Length());
+                gap = Flatland.Flatten(player - heli).Length();
+                caught = caught < 0f && gap < 100f ? t : caught;
+                most = caught < 0f ? 0f : Math.Max(most, gap);
+            }
+            return (caught, gap, most, fastest);
+        }
+
+        [Theory]
+        [InlineData(0f, 12f)]
+        [InlineData(240f, 12f)]
+        [InlineData(300f, 25f)]
+        public void CatchesUpWithAFastPlayer(float kmh, float within)
+        {
+            (float time, float gap, _, float fastest) = Follow(40f, t => new Vector3(0f, kmh / 3.6f, 0f));
+            Assert.InRange(time, 1f, within);
+            Assert.True(gap < 15f, $"{gap} m behind");
+            Assert.True(fastest <= Top + 0.1f);
+        }
+
+        [Fact]
+        public void KeepsThePlayerInViewThroughTurnsAndStops()
+        {
+            // Turns by 90 deg at once every 6 s, at 200 km/h.
+            (float time, _, float turning, _) = Follow(80f, t => (int)(t / 6f) % 2 == 0 ? new Vector3(0f, 55f, 0f) : new Vector3(55f, 0f, 0f));
+            Assert.True(time > 0f && turning < HeatSettings.From("").HeliView * 0.8f, $"{turning} m away in turns");
+            (_, float stopped, _, _) = Follow(40f, t => t < 25f ? new Vector3(0f, 70f, 0f) : Vector3.Zero);
+            Assert.True(stopped < 10f, $"{stopped} m from a stopped player");
+        }
+
+        [Fact]
+        public void ClimbsAndSinksGently()
+        {
+            Vector3 up = Vector3.Zero, down = Vector3.Zero;
+            for (int i = 0; i < 180; i++)
+            {
+                up = HeliFlight.Next(up, new Vector3(0f, 0f, 200f), Vector3.Zero, Top, Dt);
+                down = HeliFlight.Next(down, new Vector3(0f, 0f, -200f), Vector3.Zero, Top, Dt);
+            }
+            Assert.Equal(new[] { 22f, -12f }, new[] { up.Z, down.Z });
+        }
+    }
+
     public class SpinOutsTests
     {
         static int Count(float times, float heavy, float grip)

@@ -15,6 +15,10 @@ namespace RivalCars.Heat
         const float StartBack = 400f, StartUp = 90f;
         /// <summary>Over the player, and over the area, m; and speed to it, m/s.</summary>
         const float ChaseUp = 45f, SearchUp = 60f, SearchSpeed = 35f, LeaveSpeed = 60f;
+        /// <summary>Behind the player in a chase, and over the highest ground ahead at least, m; the game's task hovers over the area from this close, m.</summary>
+        const float ChaseBack = 25f, GroundUp = 25f, SearchNear = 80f;
+        /// <summary>For the log: caught up this close, m.</summary>
+        const float Caught = 100f;
         const int LookMs = 200, OrderMs = 4000, LeaveMs = 30000;
         /// <summary>Removed this far away, out of view, once it leaves, m.</summary>
         const float GoneRange = 450f;
@@ -26,7 +30,7 @@ namespace RivalCars.Heat
         Blip blip;
         Entity chased;
         int nextLook, nextOrder, leftAt = -1;
-        float fastest, farthest;
+        float fastest, time, seen, caughtAt;
 
         public Helicopter(Action<string> log)
         {
@@ -65,16 +69,17 @@ namespace RivalCars.Heat
             Function.Call(Hash.SET_HELI_BLADES_FULL_SPEED, heli.Handle);
             Function.Call(Hash.SET_VEHICLE_LIVERY, heli.Handle, 0);
             Function.Call(Hash.SET_VEHICLE_SEARCHLIGHT, heli.Handle, true, true);
-            heli.Velocity = heli.ForwardVector * 30f;
+            heli.Velocity = Flatland.Flatten(player.Velocity);
             leftAt = -1;
             nextOrder = nextLook = 0;
             chased = null;
-            fastest = farthest = 0f;
+            fastest = time = seen = 0f;
+            caughtAt = -1f;
             log(I($"helicopter came, {at.DistanceTo(player.Position):0} m away"));
         }
 
         /// <summary>One frame. area is the middle of the one police search.</summary>
-        public void Update(int now, Entity player, Pursuit state, Vector3 area, HeatConfig config)
+        public void Update(int now, float dt, Entity player, Pursuit state, Vector3 area, HeatConfig config)
         {
             if (!Exists)
             {
@@ -97,7 +102,9 @@ namespace RivalCars.Heat
                 return;
             }
             fastest = Math.Max(fastest, heli.Speed);
-            farthest = Math.Max(farthest, distance);
+            time += dt;
+            seen += Sees ? dt : 0f;
+            caughtAt = caughtAt < 0f && Flatland.Flatten(player.Position - heli.Position).Length() < Caught ? time : caughtAt;
             if (now >= nextLook)
             {
                 nextLook = now + LookMs;
@@ -106,7 +113,40 @@ namespace RivalCars.Heat
                     && Function.Call<bool>(Hash.HAS_ENTITY_CLEAR_LOS_TO_ENTITY, heli.Handle, player.Handle, MapAndObjects);
             }
             Order(now, player, state, area);
+            Steer(dt, player, state, area, config.HeliSpeed);
             ShowBlip(config.CopBlips, now);
+        }
+
+        /// <summary>Sets its velocity to keep up; the game's task turns and tilts it.</summary>
+        void Steer(float dt, Entity player, Pursuit state, Vector3 area, float top)
+        {
+            bool chase = state == Pursuit.Chase;
+            Vector3 moving = chase ? player.Velocity : Vector3.Zero, place = chase ? player.Position + Vector3.WorldUp * ChaseUp : area + Vector3.WorldUp * SearchUp;
+            if (chase && player.Speed > 5f)
+            {
+                place -= Flatland.Flat(player.Velocity) * ChaseBack;
+            }
+            else if (!chase && heli.Position.DistanceTo2D(place) < SearchNear)
+            {
+                return;
+            }
+            place.Z = Math.Max(place.Z, HighestAhead() + GroundUp);
+            if (dt > 0f)
+            {
+                heli.Velocity = HeliFlight.Next(heli.Velocity, place - heli.Position, moving, top, dt);
+            }
+        }
+
+        /// <summary>Of the map under it and where it gets to within 3 s, m.</summary>
+        float HighestAhead()
+        {
+            float highest = float.MinValue;
+            for (int s = 0; s <= 3; s++)
+            {
+                Vector3 at = heli.Position + heli.Velocity * s;
+                highest = Math.Max(highest, Function.Call<float>(Hash.GET_APPROX_HEIGHT_FOR_POINT, at.X, at.Y));
+            }
+            return highest;
         }
 
         void Order(int now, Entity player, Pursuit state, Vector3 area)
@@ -148,7 +188,7 @@ namespace RivalCars.Heat
             Function.Call(Hash.SET_VEHICLE_SEARCHLIGHT, heli.Handle, false, false);
             Vector3 away = Flatland.Flat(heli.Position - player.Position);
             Fly(heli.Position + away * 2000f + Vector3.WorldUp * 100f, LeaveSpeed);
-            log(I($"helicopter leaves; up to {fastest * 3.6f:0} km/h, and {farthest:0} m away"));
+            log(I($"helicopter leaves after {time:0} s: up to {fastest * 3.6f:0} km/h, saw the player for {seen:0} s, {(caughtAt < 0f ? "never caught up" : I($"caught up in {caughtAt:0} s"))}"));
         }
 
         /// <summary>Deletes it.</summary>

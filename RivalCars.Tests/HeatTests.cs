@@ -37,7 +37,7 @@ namespace RivalCars.Tests
                 Assert.Equal(RunMode.Endless, c.Mode);
                 Assert.Equal(Keys.Control | Keys.F8, c.SwitchMode);
                 Assert.Equal(new[] { 5, 0, 4 }, new[] { c.Repairs, c.BestYolo, c.HeliFrom });
-                Assert.Equal(new[] { 60f, 120f, 250f }, new[] { c.HeliTime, c.HeliEvery, c.HeliView });
+                Assert.Equal(new[] { 60f, 120f, 250f, 350f / 3.6f }, new[] { c.HeliTime, c.HeliEvery, c.HeliView, c.HeliSpeed });
                 Assert.Equal(60.0, c.PitSpin * 180.0 / Math.PI, 3);
                 Assert.Equal(new[] { 15f, 15f, 2f, 20f, 5f, 0.5f }, new[] { c.HeatTakedown, c.HeatTrap, c.HeatTrapPer10, c.HeatEscape, c.HeatEscapeTakedown, c.HeatChase });
                 Assert.Equal(0.5f, c.HeatBonus);

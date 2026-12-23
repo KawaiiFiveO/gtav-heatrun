@@ -230,7 +230,7 @@ namespace RivalCars.Heat
             {
                 helicopter.Leave(now, target);
             }
-            helicopter.Update(now, target, state, area.Middle, config);
+            helicopter.Update(now, dt, target, state, area.Middle, config);
             if (helicopter.Sees)
             {
                 foreach (Cop cop in Active)

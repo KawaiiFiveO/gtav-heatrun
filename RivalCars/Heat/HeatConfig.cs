@@ -66,9 +66,9 @@ namespace RivalCars.Heat
         public float PitSpin;
         /// <summary>Names of rivals' profiles police drive with.</summary>
         public string[] CopProfiles;
-        /// <summary>Heat level from which a helicopter comes, over 5 for never; time it stays, and until the next one, s; and how far it sees, m.</summary>
+        /// <summary>Heat level from which a helicopter comes, over 5 for never; time it stays, and until the next one, s; how far it sees, m; and its top speed, m/s.</summary>
         public int HeliFrom;
-        public float HeliTime, HeliEvery, HeliView;
+        public float HeliTime, HeliEvery, HeliView, HeliSpeed;
         /// <summary>km/h.</summary>
         public float TrapSpeed;
         /// <summary>Police lose the player after this long out of sight, s.</summary>
@@ -205,6 +205,7 @@ namespace RivalCars.Heat
                 HeliTime = Clamp(ini.GetValue("Police", "HeliTime", 60f), 5f, 600f),
                 HeliEvery = Clamp(ini.GetValue("Police", "HeliEvery", 120f), 15f, 3600f),
                 HeliView = Clamp(ini.GetValue("Police", "HeliView", 250f), 50f, 1000f),
+                HeliSpeed = Clamp(ini.GetValue("Police", "HeliSpeed", 350f), 100f, 500f) / 3.6f,
                 TrapSpeed = Clamp(ini.GetValue("Police", "TrapSpeed", 200f), 50f, 500f),
                 RaceDistance = Clamp(ini.GetValue("Race", "RaceDistance", 5f), 0.5f, 20f) * 1000f,
                 GoalRadius = Clamp(ini.GetValue("Race", "GoalRadius", 25f), 10f, 200f),
