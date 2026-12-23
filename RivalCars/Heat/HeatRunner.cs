@@ -321,6 +321,7 @@ namespace RivalCars.Heat
             }
             else if (!GameApi.IsHudHidden())
             {
+                race.DrawSpots(target.Position);
                 if (config.ShowCompass)
                 {
                     HeatHud.DrawCompass(config, stations, now, target.Position, GameplayCamera.Rotation.Z, race.On ? race.Goal : NearestSpot(target.Position));

@@ -33,6 +33,7 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { 4000f, 6000f, 25f, 1000f, 400f }, new[] { c.RaceShortest, c.RaceLongest, c.GoalRadius, c.RaceLeave, c.RaceTimeout });
                 Assert.Equal(new[] { 60f, 180f, 0.5f, 0.03f }, new[] { c.StationSpeed, c.StationCooldown, c.CompassX, c.CompassY });
                 Assert.True(c.Waypoint && c.StationBlips && c.ShowCompass);
+                Assert.Equal(150f, c.RaceLead);
                 Assert.Equal(new[] { 1.5f, 0.05f }, new[] { c.FlipAfter, c.MostDent });
                 Assert.Equal(new[] { 50f, 30f, 20f }, c.HeatRaces);
                 Assert.Equal(RunMode.Endless, c.Mode);

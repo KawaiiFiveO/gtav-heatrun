@@ -120,6 +120,8 @@ namespace RivalCars.Heat
         public float ForkArrow;
         /// <summary>The map's waypoint is on the goal.</summary>
         public bool Waypoint;
+        /// <summary>Lead from which rivals in a race ease off, m.</summary>
+        public float RaceLead;
 
         /// <summary>Race spots active at once, 0 for none; and time until one of them moves, s, 0 for never.</summary>
         public int Spots;
@@ -250,6 +252,7 @@ namespace RivalCars.Heat
                 RaceLeave = Clamp(ini.GetValue("Race", "RaceLeave", 1000f), 100f, 10000f),
                 RaceTimeout = Clamp(ini.GetValue("Race", "RaceTimeout", 400f), 30f, 3600f),
                 ForkArrow = Clamp(ini.GetValue("Race", "ForkArrow", 8f), 0f, 60f),
+                RaceLead = Clamp(ini.GetValue("Race", "RaceLead", 150f), 50f, 400f),
                 Waypoint = ini.GetValue("Race", "Waypoint", true),
                 Spots = (int)Clamp(ini.GetValue("Race", "Spots", 5f), 0f, 50f),
                 SpotsMove = Clamp(ini.GetValue("Race", "SpotsMove", 180f), 0f, 3600f),

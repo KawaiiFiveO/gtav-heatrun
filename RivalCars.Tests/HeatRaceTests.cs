@@ -260,10 +260,54 @@ namespace RivalCars.Tests
         [Fact]
         public void RivalsFarAheadEaseOff()
         {
-            Assert.Equal(float.MaxValue, Race.CapFor(100f, 70f));
-            Assert.True(Race.CapFor(250f, 70f) > 70f);
-            Assert.True(Race.CapFor(500f, 70f) < 70f);
-            Assert.Equal(25f, Race.CapFor(500f, 0f));
+            Assert.Equal(float.MaxValue, Race.CapFor(100f, 70f, 150f));
+            Assert.True(Race.CapFor(200f, 70f, 150f) > 70f);
+            Assert.True(Race.CapFor(280f, 70f, 150f) < 70f);
+            Assert.Equal(25f, Race.CapFor(500f, 0f, 150f));
+        }
+
+    }
+
+    public class RaceGridTests
+    {
+        /// <summary>A rival with the given lead, m, and speed, m/s, waits for a player at playerSpeed; its lead after time, s, its speed, and when it was in place.</summary>
+        static (float Lead, float Speed, float InPlace) Wait(float lead, float speed, float playerSpeed, float time)
+        {
+            const float Dt = 0.05f, Brakes = 9f, Accel = 5f;
+            float inPlace = float.MaxValue;
+            for (float t = 0f; t < time && inPlace == float.MaxValue; t += Dt)
+            {
+                float wanted = Math.Min(90f, RaceGrid.CapFor(lead, playerSpeed, 0));
+                speed += Math.Max(-Brakes * Dt, Math.Min(Accel * Dt, wanted - speed));
+                lead += (speed - playerSpeed) * Dt;
+                inPlace = RaceGrid.IsInPlace(lead, 0) ? t : inPlace;
+            }
+            return (lead, speed, inPlace);
+        }
+
+        [Theory]
+        [InlineData(375f, 55f, 78f)]
+        [InlineData(450f, 55f, 78f)]
+        [InlineData(375f, 40f, 55f)]
+        public void ThePlayerIsWithRivalsSoonAndAtTheirSpeed(float lead, float speed, float playerSpeed)
+        {
+            (float after, _, _) = Wait(lead, speed, playerSpeed, 9f);
+            Assert.InRange(after, 0f, 190f);
+            (float close, float at, float inPlace) = Wait(lead, speed, playerSpeed, 60f);
+            Assert.InRange(inPlace, 5f, 15f);
+            Assert.InRange(close, 20f, 46f);
+            Assert.True(at > playerSpeed - 12f, $"{at} m/s");
+        }
+
+        [Fact]
+        public void WaitsForASlowPlayerAndKeepsPlacesApart()
+        {
+            Assert.Equal(14f, RaceGrid.CapFor(300f, 5f, 0));
+            Assert.Equal(float.MaxValue, RaceGrid.CapFor(-50f, 70f, 0));
+            Assert.True(RaceGrid.IsInPlace(-50f, 0));
+            Assert.False(RaceGrid.IsInPlace(60f, 0));
+            Assert.True(RaceGrid.IsInPlace(60f, 1));
+            Assert.True(RaceGrid.CapFor(100f, 70f, 2) > RaceGrid.CapFor(100f, 70f, 0));
         }
     }
 

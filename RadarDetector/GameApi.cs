@@ -163,13 +163,17 @@ namespace RadarDetector
             Function.Call(Hash.DRAW_LINE, a.X, a.Y, a.Z, b.X, b.Y, b.Z, (int)color.R, (int)color.G, (int)color.B, (int)color.A);
         }
 
-        /// <summary>Debug: an upright cylinder standing on bottom, this frame.</summary>
-        public static void DrawCylinder(Vector3 bottom, float radius, float height, System.Drawing.Color color)
-        {
-            const int Cylinder = 1;
-            Function.Call(Hash.DRAW_MARKER, Cylinder, bottom.X, bottom.Y, bottom.Z, 0f, 0f, 0f, 0f, 0f, 0f,
-                radius * 2f, radius * 2f, height, (int)color.R, (int)color.G, (int)color.B, (int)color.A, false, false, 2, false, 0, 0, false);
-        }
+        /// <summary>An upright cylinder standing on bottom, this frame.</summary>
+        public static void DrawCylinder(Vector3 bottom, float radius, float height, System.Drawing.Color color) =>
+            DrawMarker(1, bottom, new Vector3(radius * 2f, radius * 2f, height), color, false);
+
+        /// <summary>A checkered flag that faces the camera, this frame.</summary>
+        public static void DrawFlag(Vector3 middle, float size, System.Drawing.Color color) => DrawMarker(4, middle, new Vector3(size, size, size), color, true);
+
+        static void DrawMarker(int type, Vector3 at, Vector3 size, System.Drawing.Color color, bool faceCamera) =>
+            Function.Call(Hash.DRAW_MARKER, type, at.X, at.Y, at.Z, 0f, 0f, 0f, 0f, 0f, 0f,
+                size.X, size.Y, size.Z, (int)color.R, (int)color.G, (int)color.B, (int)color.A, false, faceCamera, 2, false, 0, 0, false);
+
 
         public static string StreetName(Vector3 pos)
         {

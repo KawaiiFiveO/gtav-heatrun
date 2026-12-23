@@ -85,16 +85,16 @@ namespace RivalCars.Heat
 
         /// <summary>
         /// Highest speed of a rival by its lead over the player, m, and the player's speed, m/s: one far ahead eases off, as
-        /// the game doesn't load roads that far from the player.
+        /// the game doesn't load roads that far from the player. It starts at from, m, and is in full at twice that.
         /// </summary>
-        public static float CapFor(float lead, float playerSpeed)
+        public static float CapFor(float lead, float playerSpeed, float from)
         {
-            const float From = 200f, To = 450f, Faster = 15f, Slower = 10f, Least = 25f;
-            if (lead < From)
+            const float Faster = 15f, Slower = 10f, Least = 25f;
+            if (lead < from)
             {
                 return float.MaxValue;
             }
-            float part = Math.Min(1f, (lead - From) / (To - From));
+            float part = Math.Min(1f, (lead - from) / from);
             return Math.Max(Least, playerSpeed + Faster - (Faster + Slower) * part);
         }
     }

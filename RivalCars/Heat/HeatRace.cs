@@ -25,14 +25,18 @@ namespace RivalCars.Heat
         const float MeetTime = 1f;
         const int TryMs = 1000;
         /// <summary>Rivals come ahead this long before a race spot, s, and at least this far from it, m; and most calls for one.</summary>
-        const float SpotTime = 7f, LeastSpotRange = 350f;
+        const float SpotTime = 9f, LeastSpotRange = 350f;
         const int MostSpotCalls = 8;
         /// <summary>From a race spot with no race yet, until it's given up, and farthest that its rivals take part, m.</summary>
         const float SpotLeave = 2000f, SpotRange = 700f;
         const int Flag = 38;
         /// <summary>A fork this close shows at any speed, m.</summary>
         const float LeastForkRange = 200f;
-        static readonly Color GoalColor = Color.FromArgb(70, 90, 170, 255);
+        /// <summary>A race spot shows on the road from this far, m; its cylinder's radius and height, and its flag's height over the road and size, m.</summary>
+        const float SpotShown = 1500f, SpotRadius = 20f, SpotHigh = 7f, FlagUp = 17f, FlagSize = 14f;
+        /// <summary>Longest that rivals wait for the player at the start, ms.</summary>
+        const int WaitMs = 20000;
+        static readonly Color GoalColor = Color.FromArgb(70, 90, 170, 255), SpotColor = Color.FromArgb(90, 255, 200, 0), FlagColor = Color.FromArgb(230, 255, 255, 255);
 
         readonly Fleet fleet;
         readonly Spawner spawner;
@@ -41,11 +45,13 @@ namespace RivalCars.Heat
         readonly List<Rival> rivals = new List<Rival>();
         /// <summary>By their Id: rivals that were in a race, and those logged.</summary>
         readonly HashSet<int> raced = new HashSet<int>(), known = new HashSet<int>(), unraced = new HashSet<int>();
+        /// <summary>By their Id: rivals ahead that wait for the player at the start.</summary>
+        readonly HashSet<int> waiting = new HashSet<int>();
         RaceRoute route;
         Race race;
         Blip blip;
         Vector3? ownWaypoint;
-        int nextWaypoint, calledAt = -1, nextTry;
+        int nextWaypoint, waitUntil, calledAt = -1, nextTry;
         /// <summary>Race spot, and calls for it; and whether the player is past it.</summary>
         int spot = -1, spotCalls;
         bool spotPassed;
@@ -133,7 +139,7 @@ namespace RivalCars.Heat
             if (Vector3.Distance2D(spots.Place(spot), at) > SpotLeave)
             {
                 log("race spot left with no race");
-                spot = calledAt = -1;
+                LeaveSpot();
                 return false;
             }
             if (calledAt < 0 && !spawner.Busy && now >= nextTry && spotCalls < MostSpotCalls && CopDriver.OnMap(fleet, car))
@@ -144,6 +150,40 @@ namespace RivalCars.Heat
                 spawner.Call(now, player, fleet.Random.Next(1, Most + 1), spotCalls++ == 0 && !spotPassed);
             }
             return came;
+        }
+
+        /// <summary>Marks the active race spots on the road, this frame.</summary>
+        public void DrawSpots(Vector3 player)
+        {
+            foreach (int near in spots.Active.Where(s => !On && Vector3.Distance2D(spots.Place(s), player) < SpotShown))
+            {
+                Vector3 place = spots.Place(near);
+                GameApi.DrawCylinder(place - Vector3.WorldUp * 2f, SpotRadius, SpotHigh, SpotColor);
+                GameApi.DrawFlag(place + Vector3.WorldUp * FlagUp, FlagSize, FlagColor);
+            }
+        }
+
+        /// <summary>m along the road or so, below 0 behind the player.</summary>
+        static float LeadOf(Rival rival, Vehicle player)
+        {
+            Vector3 gap = rival.Car.Position - player.Position;
+            return Vector3.Dot(gap, CopDriver.WayOf(rival.Car)) < 0f ? -gap.Length() : gap.Length();
+        }
+
+        /// <summary>Rivals ahead go slower until the player is there; the closest first.</summary>
+        void Gather(IEnumerable<Rival> ahead, Vehicle player)
+        {
+            int slot = 0;
+            foreach ((Rival rival, float lead) in ahead.Where(IsDriving).Select(r => (r, LeadOf(r, player))).OrderBy(r => r.Item2).ToList())
+            {
+                rival.HeadStart = null;
+                rival.ChallengeCap = RaceGrid.CapFor(lead, player.Speed, slot);
+                if (RaceGrid.IsInPlace(lead, slot) && waiting.Remove(rival.Id))
+                {
+                    log(string.Format(CultureInfo.InvariantCulture, "{0} in place: {1:0} m ahead, {2:0} km/h, player {3:0} km/h", rival.Label, lead, rival.Kmh, player.Speed * Rival.ToKmh));
+                }
+                slot += lead > 0f ? 1 : 0;
+            }
         }
 
         /// <summary>
@@ -198,10 +238,12 @@ namespace RivalCars.Heat
                 return false;
             }
             bool atSpot = spot >= 0;
+            Gather(spawner.Called, player);
             List<Rival> here = spawner.Called.Where(r => IsDriving(r) && r.Car.Position.DistanceTo(player.Position) < (atSpot ? SpotRange : CallRange)).ToList();
             if (here.Count == 0)
             {
                 calledAt = -1;
+                LetGo();
                 if (!atSpot)
                 {
                     fleet.Say("No rivals came");
@@ -218,7 +260,11 @@ namespace RivalCars.Heat
                 return true;
             }
             // At a race spot, those that came try again.
-            calledAt = atSpot ? calledAt : -1;
+            if (!atSpot)
+            {
+                calledAt = -1;
+                LetGo();
+            }
             return false;
         }
 
@@ -245,6 +291,10 @@ namespace RivalCars.Heat
             {
                 spots.Use(spot);
             }
+            waiting.Clear();
+            waiting.UnionWith(rivals.Select(r => r.Id));
+            waitUntil = now + WaitMs;
+            log("race start: " + string.Join(", ", rivals.Select(r => string.Format(CultureInfo.InvariantCulture, "{0} {1:0} m ahead at {2:0} km/h", r.Label, LeadOf(r, player), r.Kmh))));
             LeaveSpot();
             race = new Race(config, rivals.Count, hot);
             Left = route.Length;
@@ -268,17 +318,22 @@ namespace RivalCars.Heat
             Left = Math.Max(0f, own.Left);
             Fork? next = config.ForkArrow > 0f ? route.NextFork(at, CopDriver.WayOf(player)) : null;
             Fork = next.HasValue && next.Value.Distance < Math.Max(LeastForkRange, player.Speed * config.ForkArrow) ? next : null;
+            if (now > waitUntil)
+            {
+                waiting.Clear();
+            }
             foreach (Rival rival in rivals)
             {
                 bool gone = !IsDriving(rival);
                 Racer racer = gone ? new Racer { Left = float.MaxValue, ToGoal = float.MaxValue, Out = true } : Of(rival.Car.Position, CopDriver.WayOf(rival.Car));
                 racer.Out |= racer.Left - own.Left > fleet.Config.Range;
                 field.Add(racer);
-                if (!gone)
+                if (!gone && !waiting.Contains(rival.Id))
                 {
-                    rival.ChallengeCap = Race.CapFor(own.Left - racer.Left, player.Speed);
+                    rival.ChallengeCap = Race.CapFor(own.Left - racer.Left, player.Speed, config.RaceLead);
                 }
             }
+            Gather(rivals.Where(r => waiting.Contains(r.Id)).ToList(), player);
             if (config.Waypoint && now >= nextWaypoint)
             {
                 nextWaypoint = now + WaypointMs;
@@ -295,6 +350,16 @@ namespace RivalCars.Heat
         {
             spot = calledAt = -1;
             spotPassed = false;
+            LetGo();
+        }
+
+        /// <summary>Called rivals don't wait for the player anymore.</summary>
+        void LetGo()
+        {
+            foreach (Rival rival in spawner.Called.Where(IsDriving))
+            {
+                rival.ChallengeCap = float.MaxValue;
+            }
         }
 
         /// <summary>Ends a race or a call, and lets its rivals go.</summary>
@@ -311,6 +376,7 @@ namespace RivalCars.Heat
                 rival.ChallengeCap = float.MaxValue;
             }
             rivals.Clear();
+            waiting.Clear();
             Standings = Array.Empty<RivalRow>();
             race = null;
             Fork = null;
