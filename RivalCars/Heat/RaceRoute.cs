@@ -132,6 +132,27 @@ namespace RivalCars.Heat
             return RouteLine.Of(points, most);
         }
 
+        /// <summary>Whether way, flat and of unit length, goes back along the route, or away from the goal with the route far off.</summary>
+        public bool IsAgainst(Vector3 position, Vector3 way)
+        {
+            const float Beside = 60f, Back = -0.5f;
+            float nearest = Beside;
+            Vector3 along = Flatland.Flat(Goal - position);
+            foreach (MapRoad road in roads)
+            {
+                foreach (RoadNode node in road.Nodes)
+                {
+                    float far = node.Position.DistanceTo(position);
+                    if (far < nearest)
+                    {
+                        nearest = far;
+                        along = node.Direction;
+                    }
+                }
+            }
+            return Vector3.Dot(way, along) < Back;
+        }
+
         /// <summary>Distance to the goal along the route, below 0 past it, m; null off the route, or against it.</summary>
         public float? Left(Vector3 position, Vector3 way) => goalAlong - Along(position, way);
 

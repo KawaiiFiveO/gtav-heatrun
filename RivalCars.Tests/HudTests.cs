@@ -70,7 +70,7 @@ namespace RivalCars.Tests
             {
                 HeatHud.DrawRivals(config, 0.02f, 0.16f, RivalRow.Shown(racing, new[] { near }, 4));
                 HeatHud.DrawCompass(config, Stations(), 0, Vector3.Zero, 20f, new Vector3(-800f, 3300f, 0f));
-                HeatHud.DrawRace(config, 2, 3, 3400f);
+                HeatHud.DrawRace(config, 2, 3, 3400f, 4.2f);
                 HeatHud.DrawWay(config, new Fork { Side = -1, Distance = 450f }, "ROADBLOCK, GAP ", true);
                 HeatHud.DrawMark(config, 0.22f, 0.45f, 0.7f, 1f);
                 HeatHud.DrawMark(config, 0.78f, 0.5f, 0.25f, 0.8f);
@@ -286,6 +286,18 @@ namespace RivalCars.Tests
             Color fork = ColorOf(null), block = ColorOf("ROADBLOCK, GAP ");
             Assert.True(fork.G > fork.R);
             Assert.True(block.R > 200 && block.G > 150 && block.B < 50);
+        }
+
+        [Theory]
+        [InlineData(null, null, "2ND / 3   1.2 km")]
+        [InlineData(null, 16.4f, "2ND / 3   1.2 km   ENDS IN 17 s")]
+        [InlineData(3.2f, 16.4f, "2ND / 3   1.2 km   WRONG WAY, ENDS IN 4 s")]
+        public void TheRaceSaysWhenItEnds(float? forfeit, float? last, string text)
+        {
+            HeatConfig config = HeatSettings.From("");
+            var draw = new RecordingDraw(config, Usual, false);
+            Show(draw, () => HeatHud.DrawRace(config, 2, 3, 1200f, forfeit, last));
+            Assert.Equal(text, Assert.Single(draw.Items, i => i.Name == "text").Text);
         }
 
         [Fact]

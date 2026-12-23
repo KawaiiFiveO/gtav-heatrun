@@ -3,7 +3,8 @@ using System.Collections.Generic;
 
 namespace RivalCars.Heat
 {
-    enum RaceEnd { None, Finished, Left, Late }
+    /// <summary>Forfeit is by driving the wrong way, and Last with everyone else at the goal for a while.</summary>
+    enum RaceEnd { None, Finished, Left, Late, Forfeit, Last }
 
     /// <summary>Where someone in a race is, m: to the goal along the route, and straight.</summary>
     struct Racer
@@ -18,7 +19,9 @@ namespace RivalCars.Heat
     {
         readonly HeatConfig config;
         readonly bool[] done;
-        float time;
+        /// <summary>The player going the wrong way shows after this long, s; back on their way, it's made up for this many times as fast.</summary>
+        const float WarnAfter = 1f, MakeUp = 2f;
+        float time, wrong, alone;
 
         /// <summary>rivals is their number; hot is for a race started during a chase.</summary>
         public Race(HeatConfig config, int rivals, bool hot)
@@ -37,15 +40,23 @@ namespace RivalCars.Heat
 
         public int Field { get; }
 
-        /// <summary>away is the player's distance from the route, m; rivals are in the same order each time.</summary>
-        public RaceEnd Update(float dt, Racer player, float away, IReadOnlyList<Racer> rivals)
+        /// <summary>Time until the race is forfeited, for a player going the wrong way, s; null while they don't.</summary>
+        public float? ForfeitIn => config.RaceForfeit > 0f && wrong > WarnAfter ? Math.Max(0f, config.RaceForfeit - wrong) : (float?)null;
+
+        /// <summary>Time left to get to the goal with everyone else there, s; null before.</summary>
+        public float? LastIn => config.RaceLast > 0f && alone > 0f ? Math.Max(0f, config.RaceLast - alone) : (float?)null;
+
+        /// <summary>away is the player's distance from the route, m; rivals are in the same order each time; against is whether the player goes the wrong way.</summary>
+        public RaceEnd Update(float dt, Racer player, float away, IReadOnlyList<Racer> rivals, bool against = false)
         {
             time += dt;
-            int finished = 0, ahead = 0;
+            wrong = against ? wrong + dt : Math.Max(0f, wrong - MakeUp * dt);
+            int finished = 0, ahead = 0, driving = 0;
             for (int i = 0; i < done.Length; i++)
             {
                 done[i] |= !rivals[i].Out && AtGoal(rivals[i]);
                 finished += done[i] ? 1 : 0;
+                driving += !done[i] && !rivals[i].Out ? 1 : 0;
                 ahead += !done[i] && !rivals[i].Out && rivals[i].Left < player.Left ? 1 : 0;
             }
             if (AtGoal(player))
@@ -57,6 +68,15 @@ namespace RivalCars.Heat
             if (Math.Min(player.ToGoal, away) > config.RaceLeave)
             {
                 return RaceEnd.Left;
+            }
+            if (config.RaceForfeit > 0f && wrong >= config.RaceForfeit)
+            {
+                return RaceEnd.Forfeit;
+            }
+            alone = finished > 0 && driving == 0 ? alone + dt : 0f;
+            if (config.RaceLast > 0f && alone >= config.RaceLast)
+            {
+                return RaceEnd.Last;
             }
             return time > config.RaceTimeout ? RaceEnd.Late : RaceEnd.None;
         }

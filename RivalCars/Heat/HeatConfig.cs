@@ -126,6 +126,8 @@ namespace RivalCars.Heat
         public int GuideWidth;
         /// <summary>Lead from which rivals in a race ease off, m.</summary>
         public float RaceLead;
+        /// <summary>A race ends for a player who goes the wrong way this long, and with everyone else at the goal this long, s; 0 for never.</summary>
+        public float RaceForfeit, RaceLast;
 
         /// <summary>Race spots active at once, 0 for none; and time until one of them moves, s, 0 for never.</summary>
         public int Spots;
@@ -259,6 +261,8 @@ namespace RivalCars.Heat
                 Guide = Enum.TryParse(ini.GetValue("Race", "Guide", "Route").Trim(), true, out RaceGuide guide) && Enum.IsDefined(typeof(RaceGuide), guide) ? guide : RaceGuide.Route,
                 GuideWidth = (int)Clamp(ini.GetValue("Race", "GuideWidth", 20f), 1f, 100f),
                 RaceLead = Clamp(ini.GetValue("Race", "RaceLead", 150f), 50f, 400f),
+                RaceForfeit = Clamp(ini.GetValue("Race", "RaceForfeit", 6f), 0f, 60f),
+                RaceLast = Clamp(ini.GetValue("Race", "RaceLast", 20f), 0f, 300f),
                 Spots = (int)Clamp(ini.GetValue("Race", "Spots", 5f), 0f, 50f),
                 SpotsMove = Clamp(ini.GetValue("Race", "SpotsMove", 180f), 0f, 3600f),
                 StationSpeed = Clamp(ini.GetValue("Stations", "StationSpeed", 60f), 5f, 300f),

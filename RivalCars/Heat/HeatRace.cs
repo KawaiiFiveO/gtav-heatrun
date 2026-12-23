@@ -36,6 +36,10 @@ namespace RivalCars.Heat
         const float SpotShown = 1500f, SpotRadius = 20f, SpotHigh = 7f, FlagUp = 17f, FlagSize = 14f;
         /// <summary>Between looks for another way to the goal; and the longest that rivals wait for the player at the start, ms.</summary>
         const int GuideMs = 1000, WaitMs = 20000;
+        /// <summary>A slower player isn't going the wrong way, m/s.</summary>
+        const float LeastAgainst = 8f;
+        /// <summary>From the route, m, for the player to be on another road.</summary>
+        const float Beside = 60f;
         static readonly Color GoalColor = Color.FromArgb(70, 90, 170, 255), SpotColor = Color.FromArgb(90, 255, 200, 0), FlagColor = Color.FromArgb(230, 255, 255, 255);
 
         readonly Fleet fleet;
@@ -81,6 +85,10 @@ namespace RivalCars.Heat
         public int Place => race.Place;
         public int Field => race.Field;
         public bool Hot => race.Hot;
+        /// <summary>As Race's.</summary>
+        public float? ForfeitIn => race.ForfeitIn;
+        public float? LastIn => race.LastIn;
+
 
         /// <summary>To the goal, m.</summary>
         public float Left { get; private set; }
@@ -351,7 +359,7 @@ namespace RivalCars.Heat
                 Function.Call(Hash.SET_NEW_WAYPOINT, route.Goal.X, route.Goal.Y);
             }
             GameApi.DrawCylinder(route.Goal - Vector3.WorldUp * 2f, config.GoalRadius, 12f, GoalColor);
-            RaceEnd end = race.Update(dt, own, route.Away(at), field);
+            RaceEnd end = race.Update(dt, own, route.Away(at), field, player.Speed > LeastAgainst && IsAgainst(at, facing));
             Standings = RivalRow.Order(own.Left, Enumerable.Range(0, rivals.Count).Where(i => !field[i].Out || race.IsDone(i))
                 .Select(i => (rivals[i].Name, rivals[i].CarName, field[i].Left, race.IsDone(i))));
             return end;
@@ -377,6 +385,9 @@ namespace RivalCars.Heat
                 RouteGuide.Show(way, config.GuideWidth);
             }
         }
+
+        /// <summary>Beside the route, by its direction; elsewhere, not on the way to the goal, and away from it.</summary>
+        bool IsAgainst(Vector3 at, Vector3 facing) => route.IsAgainst(at, facing) && !(way != route && way.Left(at, facing).HasValue && route.Away(at) > Beside);
 
         void LeaveSpot()
         {

@@ -328,7 +328,7 @@ namespace RivalCars.Heat
                 }
                 if (race.On)
                 {
-                    HeatHud.DrawRace(config, race.Place, race.Field, race.Left);
+                    HeatHud.DrawRace(config, race.Place, race.Field, race.Left, race.ForfeitIn, race.LastIn);
                 }
                 DrawWay(target);
                 HeatHud.DrawHealth(config, police.Active, target.Position);
@@ -652,7 +652,7 @@ namespace RivalCars.Heat
             race.End();
             if (end != RaceEnd.Finished)
             {
-                Say("Race lost", MessageKind.Bad, RunSound.RaceLost);
+                Say(end == RaceEnd.Forfeit ? "Race forfeited" : "Race lost", MessageKind.Bad, RunSound.RaceLost);
             }
             else if (place <= config.Races.Length)
             {

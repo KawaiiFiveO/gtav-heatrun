@@ -228,6 +228,23 @@ namespace RivalCars.Tests
         public void NoOtherWayOffTheMap() => Assert.Null(Routes().First().Route.Again(new Vector3(9000f, 9000f, 0f), new Vector3(1f, 0f, 0f)));
 
         [Fact]
+        public void KnowsTheWrongWay()
+        {
+            foreach ((MapRoad road, RaceRoute route) in Routes().Take(40))
+            {
+                RoadNode node = road.Nodes[road.Nodes.Length / 2];
+                Vector3 right = Flatland.Right(node.Direction);
+                Assert.False(route.IsAgainst(node.Position, node.Direction));
+                Assert.False(route.IsAgainst(node.Position, right));
+                // On the other side of the freeway, too.
+                Assert.True(route.IsAgainst(node.Position, -node.Direction), "road " + road.Index);
+                Vector3 far = route.Goal + new Vector3(3000f, 0f, 400f);
+                Assert.True(route.IsAgainst(far, new Vector3(1f, 0f, 0f)));
+                Assert.False(route.IsAgainst(far, new Vector3(-1f, 0f, 0f)));
+            }
+        }
+
+        [Fact]
         public void NoneOffTheMap() => Assert.Null(RaceRoute.Make(Map, new Vector3(9000f, 9000f, 0f), new Vector3(1f, 0f, 0f), 3000f, new Random(1)));
 
         [Fact]
@@ -315,6 +332,56 @@ namespace RivalCars.Tests
             Assert.Equal(25f, Race.CapFor(500f, 0f, 150f));
         }
 
+        [Fact]
+        public void GoingTheWrongWayForfeits()
+        {
+            var race = new Race(Config, 1, false);
+            RaceEnd Run(float seconds, bool against)
+            {
+                var end = RaceEnd.None;
+                for (int i = 0; i < (int)Math.Round(seconds * 10f) && end == RaceEnd.None; i++)
+                {
+                    end = race.Update(0.1f, At(2000f), 0f, new[] { At(1500f) }, against);
+                }
+                return end;
+            }
+            Assert.Equal(RaceEnd.None, Run(0.8f, true));
+            Assert.Null(race.ForfeitIn);
+            Assert.Equal(RaceEnd.None, Run(4.2f, true));
+            Assert.Equal(1f, race.ForfeitIn.Value, 1);
+            // Turned around in time.
+            Assert.Equal(RaceEnd.None, Run(4f, false));
+            Assert.Null(race.ForfeitIn);
+            Assert.Equal(RaceEnd.None, Run(5f, true));
+            Assert.Equal(RaceEnd.Forfeit, Run(1.2f, true));
+            var never = new Race(HeatSettings.From("[Race]\nRaceForfeit = 0\n"), 0, false);
+            Assert.Equal(RaceEnd.None, never.Update(100f, At(2000f), 0f, Array.Empty<Racer>(), true));
+            Assert.Null(never.ForfeitIn);
+        }
+
+        [Fact]
+        public void EndsAWhileAfterEveryoneElseIsAtTheGoal()
+        {
+            var race = new Race(Config, 3, false);
+            Racer wrecked = At(900f, true);
+            // One at the goal, one wrecked, and one still driving.
+            Assert.Equal(RaceEnd.None, race.Update(30f, At(2000f), 0f, new[] { At(0f), wrecked, At(400f) }));
+            Assert.Null(race.LastIn);
+            Assert.Equal(RaceEnd.None, race.Update(1f, At(1900f), 0f, new[] { At(-300f), wrecked, At(0f) }));
+            Assert.Equal(19f, race.LastIn.Value, 2);
+            Assert.Equal(RaceEnd.None, race.Update(18f, At(500f), 0f, new[] { At(-900f, true), wrecked, At(-300f) }));
+            Assert.Equal(RaceEnd.Last, race.Update(1.5f, At(400f), 0f, new[] { At(-900f, true), wrecked, At(-400f) }));
+            Assert.Equal(3, race.Place);
+        }
+
+        [Fact]
+        public void WithEveryRivalWreckedThePlayerHasTheTimeTheyNeed()
+        {
+            var race = new Race(Config, 1, false);
+            Assert.Equal(RaceEnd.None, race.Update(100f, At(2000f), 0f, new[] { At(900f, true) }));
+            Assert.Null(race.LastIn);
+            Assert.Equal(1, race.Place);
+        }
     }
 
     public class RaceGridTests
