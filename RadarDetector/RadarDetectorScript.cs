@@ -64,11 +64,14 @@ namespace RadarDetector
         int vehicle, nextPrune, nextLog, audioMessages, priority = -1;
         StreamWriter debugLog;
         readonly string logPath;
+        DisplayMode shownMode;
+        /// <summary>HeatRun's police chase the player.</summary>
+        bool chased;
         bool detectorOn, missingReported, hidden, searching, starReported;
         int spotsReported, eventsWritten;
         /// <summary>Null until the mod sets it.</summary>
         bool? policeShown;
-        float time, wantedTime, allBogeysTime, laserTime, sweepTime = -1f;
+        float time, wantedTime, modeTime, laserTime, sweepTime = -1f;
         /// <summary>Helicopters whose Laser alert has sounded, and the one sounding; -1 for none.</summary>
         readonly HashSet<int> lasersHeard = new HashSet<int>();
         int laserId = -1;
@@ -151,14 +154,21 @@ namespace RadarDetector
             audio.Update();
             ReportAudio();
 
-            int wanted = GameApi.WantedLevel();
+            bool heat = HeatLink.Active;
+            // HeatRun clears the wanted level itself.
+            int wanted = heat ? 0 : GameApi.WantedLevel();
             wantedTime = wanted > 0 ? wantedTime + dt : 0f;
-            bool allBogeys = config.DebugAlwaysAllBogeys || (config.Mode == DetectorMode.Arcade && wanted > 0);
+            bool allBogeys = !heat && (config.DebugAlwaysAllBogeys || (config.Mode == DetectorMode.Arcade && wanted > 0));
+            DisplayMode mode = heat ? DisplayMode.Heat : allBogeys ? DisplayMode.AllBogeys : DisplayMode.Radar;
+            int[] heatCops = HeatLink.Cops(out int chasing);
+            bool wasChased = chased;
+            chased = chasing > 0;
             bool wasSearching = searching;
             searching = wanted > 0 && GameApi.PoliceSearching();
-            bool spotted = allBogeys && wanted > 0 && wasSearching && !searching;
-            allBogeysTime = allBogeys ? allBogeysTime + dt : 0f;
-            SetPoliceShown(!(powered && wanted > 0 && (allBogeys || config.HidePoliceRealistic)));
+            bool spotted = heat ? chased && !wasChased : allBogeys && wanted > 0 && wasSearching && !searching;
+            modeTime = mode == shownMode ? modeTime + dt : 0f;
+            shownMode = mode;
+            SetPoliceShown(powered && heat ? HeatLink.Blips : !(powered && wanted > 0 && (allBogeys || config.HidePoliceRealistic)));
             Prune(now);
 
             Ped ped = Game.Player.Character;
@@ -193,8 +203,8 @@ namespace RadarDetector
                 missingReported = true;
                 GameApi.Notify("~b~Radar Detector~w~: radardetector.ytd not found.");
             }
-            sources.Update(now, dt, car, allBogeys, transmitting, config);
-            rivalAlerts.SharePlayer(RivalAlerts.PlayerAlert(allBogeys ? Array.Empty<Bogey>() : (IReadOnlyList<Bogey>)sources.Bogeys, config.ClockSpeed));
+            sources.Update(now, dt, car, mode, transmitting, heatCops, config);
+            rivalAlerts.SharePlayer(RivalAlerts.PlayerAlert(mode != DisplayMode.Radar ? Array.Empty<Bogey>() : (IReadOnlyList<Bogey>)sources.Bogeys, config.ClockSpeed));
             frames.Mark("detector");
             if (config.DebugLog && traps.SpotReport.Count > spotsReported)
             {
@@ -213,10 +223,10 @@ namespace RadarDetector
             }
             else
             {
-                frame = DisplayState.Compose(sources.Bogeys, allBogeys, allBogeysTime, time, config.FrontPriorityDb, priority);
+                frame = DisplayState.Compose(sources.Bogeys, mode, modeTime, time, config.FrontPriorityDb, priority, chasing);
             }
             priority = frame.Priority;
-            Sound(sweeping, allBogeys, spotted, dt);
+            Sound(sweeping, allBogeys, chased, spotted, dt);
             if (config.DebugLog && now >= nextLog)
             {
                 nextLog = now + LogMs;
@@ -543,15 +553,17 @@ namespace RadarDetector
         /// One alert sound at a time, for the source that sounds: K or Ka beeps repeating, timed by the mixer, or the
         /// Laser loop. The bogey lock tone plays over them when a bogey joins. In All Bogeys, there are no K or Ka beeps;
         /// a new bogey gets a single beep, the lock tone sounds when police spot the player again, and the strongest
-        /// Laser source sounds, whichever bogey leads the display, fading to silence.
+        /// Laser source sounds, whichever bogey leads the display, fading to silence. In a chase of HeatRun's, it's the same,
+        /// aside from speed traps, which beep.
         /// </summary>
-        void Sound(bool sweeping, bool allBogeys, bool spotted, float dt)
+        void Sound(bool sweeping, bool allBogeys, bool heatChase, bool spotted, float dt)
         {
             IReadOnlyList<Bogey> bogeys = sweeping ? (IReadOnlyList<Bogey>)Array.Empty<Bogey>() : sources.Bogeys;
             bool start = beeper.Update(dt, bogeys, config.FrontPriorityDb, priority, out int sound);
             bool muted = beeper.Muted || (config.Mode == DetectorMode.Realistic && wantedTime > WantedMuteDelay);
             float volume = config.Volume * (muted ? config.MutedVolume : 1f);
-            if ((allBogeys ? spotted : beeper.Locked) && volume > 0f)
+            allBogeys |= heatChase && (sound < 0 || bogeys[sound].Band != Band.Ka);
+            if ((allBogeys || heatChase ? spotted : beeper.Locked) && volume > 0f)
             {
                 audio.Play(audio.Load("lock"), false, volume);
                 LogSound("lock", -1, volume);

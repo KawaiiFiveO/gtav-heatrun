@@ -59,6 +59,7 @@ namespace RadarDetector
         readonly Random random = new Random();
         readonly Func<int> nextId;
         int nextScan;
+        bool heat;
 
         public readonly List<Source> InRange = new List<Source>();
         public readonly List<Bogey> Bogeys = new List<Bogey>();
@@ -68,13 +69,16 @@ namespace RadarDetector
             this.nextId = nextId;
         }
 
-        /// <summary>Police and helicopters in All Bogeys; radar, the speed traps and moving radar transmitting, otherwise.</summary>
-        public void Update(int now, float dt, Vehicle car, bool allBogeys, IEnumerable<Source> radar, Config config)
+        /// <summary>
+        /// Police and helicopters in All Bogeys; radar, the speed traps and moving radar transmitting, otherwise; and in Heat,
+        /// both HeatRun's police cars, heatCops, and speed traps, all on Ka.
+        /// </summary>
+        public void Update(int now, float dt, Vehicle car, DisplayMode mode, IEnumerable<Source> radar, int[] heatCops, Config config)
         {
             if (now >= nextScan)
             {
                 nextScan = now + ScanMs;
-                ScanPolice(now, allBogeys, config);
+                ScanPolice(now, mode, heatCops, config);
             }
 
             Vector3 up = car.UpVector;
@@ -86,7 +90,8 @@ namespace RadarDetector
 
             InRange.Clear();
             Bogeys.Clear();
-            foreach (Source s in allBogeys ? police.Values : radar)
+            heat = mode == DisplayMode.Heat;
+            foreach (Source s in heat ? police.Values.Concat(radar) : mode == DisplayMode.AllBogeys ? police.Values : radar)
             {
                 if (s.Kind != SourceKind.Trap && s.Vehicle != null)
                 {
@@ -133,9 +138,11 @@ namespace RadarDetector
                 }
                 s.Filter.Update(dt, s.FrontDb, s.RearDb, out s.FrontDb, out s.RearDb);
                 InRange.Add(s);
-                Bogeys.Add(new Bogey(s.Band, s.FrontDb, s.RearDb, s.Arrow.Value, s.Id));
+                Bogeys.Add(new Bogey(ShownBand(s), s.FrontDb, s.RearDb, s.Arrow.Value, s.Id));
             }
         }
+
+        Band ShownBand(Source s) => heat && s.Kind == SourceKind.Trap ? Band.Ka : s.Band;
 
         /// <summary>
         /// A laser trap is picked up at full strength while its beam is on the player's car, or on a car in
@@ -156,7 +163,7 @@ namespace RadarDetector
             s.FrontDb = s.Arrow == Arrow.Front ? LaserDb : float.NegativeInfinity;
             s.RearDb = s.Arrow == Arrow.Rear ? LaserDb : float.NegativeInfinity;
             InRange.Add(s);
-            Bogeys.Add(new Bogey(s.Band, s.FrontDb, s.RearDb, s.Arrow.Value, s.Id));
+            Bogeys.Add(new Bogey(ShownBand(s), s.FrontDb, s.RearDb, s.Arrow.Value, s.Id));
         }
 
         /// <summary>
@@ -178,20 +185,17 @@ namespace RadarDetector
             return Signal.Backscatter(at - antenna, forward, backscatterRange, out Arrow arrow) && GameApi.MapClear(antenna, at) ? arrow : (Arrow?)null;
         }
 
-        void ScanPolice(int now, bool allBogeys, Config config)
+        void ScanPolice(int now, DisplayMode mode, int[] heatCops, Config config)
         {
-            if (!allBogeys)
+            if (mode == DisplayMode.Radar)
             {
                 police.Clear();
                 return;
             }
+            IEnumerable<Vehicle> cars = mode == DisplayMode.Heat ? heatCops.Select(h => Entity.FromHandle(h) as Vehicle).Where(v => v != null && v.Exists()) : World.GetAllVehicles().Where(IsPolice);
             var seen = new HashSet<int>();
-            foreach (Vehicle v in World.GetAllVehicles())
+            foreach (Vehicle v in cars)
             {
-                if (!IsPolice(v))
-                {
-                    continue;
-                }
                 int cls = GameApi.VehicleClass(v);
                 if (cls == BoatClass)
                 {

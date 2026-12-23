@@ -8,7 +8,9 @@ namespace RadarDetector.Tests
         static readonly List<Bogey> None = new List<Bogey>();
 
         static DisplayFrame Compose(List<Bogey> bogeys, bool allBogeys = false, float allBogeysTime = 0f, float time = 0f, float front = 6f)
-            => DisplayState.Compose(bogeys, allBogeys, allBogeysTime, time, front);
+            => DisplayState.Compose(bogeys, allBogeys ? DisplayMode.AllBogeys : DisplayMode.Radar, allBogeysTime, time, front);
+
+        static DisplayFrame Heat(List<Bogey> bogeys, int chasing = 0, float modeTime = 5f) => DisplayState.Compose(bogeys, DisplayMode.Heat, modeTime, 0f, 6f, -1, chasing);
 
         [Fact]
         public void HalfStarBlinksOnlyWhilePoliceSearch()
@@ -42,6 +44,25 @@ namespace RadarDetector.Tests
             DisplayFrame later = Compose(bogeys, true, DisplayState.ModeLetterTime);
             Assert.Equal('2', later.Digit);
             Assert.True(later.DecimalPoint);
+        }
+
+        [Fact]
+        public void HeatShowsItsLetterThenThePoliceChasing()
+        {
+            var bogeys = new List<Bogey> { new Bogey(Band.K, 10f, 0f, Arrow.Front), new Bogey(Band.K, 0f, 10f, Arrow.Rear) };
+            Assert.Equal('H', Heat(None).Digit);
+            Assert.Equal('H', Heat(bogeys, 4, 0.5f).Digit);
+            Assert.Equal('2', Heat(bogeys).Digit);
+            Assert.Equal('4', Heat(bogeys, 4).Digit);
+            Assert.Equal('3', Heat(None, 3).Digit);
+            Assert.False(Heat(bogeys, 4).DecimalPoint);
+        }
+
+        [Fact]
+        public void HeatPutsSpeedTrapsBeforePolice()
+        {
+            var bogeys = new List<Bogey> { new Bogey(Band.K, 30f, 0f, Arrow.Front, 1), new Bogey(Band.Ka, 1f, 0f, Arrow.Rear, 2) };
+            Assert.Equal(2, Heat(bogeys, 1).Priority);
         }
 
         [Fact]
@@ -80,7 +101,7 @@ namespace RadarDetector.Tests
 
             // A held K source loses to Ka at once.
             var held = new List<Bogey> { new Bogey(Band.K, 10f, 0f, Arrow.Side, 1), new Bogey(Band.Ka, 2f, 0f, Arrow.Side, 2) };
-            Assert.Equal(2, DisplayState.Compose(held, false, 0f, 0f, 6f, 1).Priority);
+            Assert.Equal(2, DisplayState.Compose(held, DisplayMode.Radar, 0f, 0f, 6f, 1).Priority);
         }
 
         [Fact]
@@ -99,10 +120,10 @@ namespace RadarDetector.Tests
         {
             var bogeys = new List<Bogey> { new Bogey(Band.K, 10f, 0f, Arrow.Side, 1), new Bogey(Band.K, 12f, 0f, Arrow.Side, 2) };
             Assert.Equal(2, Compose(bogeys).Priority);
-            Assert.Equal(1, DisplayState.Compose(bogeys, false, 0f, 0f, 6f, 1).Priority);
+            Assert.Equal(1, DisplayState.Compose(bogeys, DisplayMode.Radar, 0f, 0f, 6f, 1).Priority);
             var beaten = new List<Bogey> { new Bogey(Band.K, 10f, 0f, Arrow.Side, 1), new Bogey(Band.K, 10f + DisplayState.PriorityHoldDb + 1f, 0f, Arrow.Side, 2) };
-            Assert.Equal(2, DisplayState.Compose(beaten, false, 0f, 0f, 6f, 1).Priority);
-            Assert.Equal(2, DisplayState.Compose(bogeys, false, 0f, 0f, 6f, 99).Priority);
+            Assert.Equal(2, DisplayState.Compose(beaten, DisplayMode.Radar, 0f, 0f, 6f, 1).Priority);
+            Assert.Equal(2, DisplayState.Compose(bogeys, DisplayMode.Radar, 0f, 0f, 6f, 99).Priority);
         }
 
         [Fact]

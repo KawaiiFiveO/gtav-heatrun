@@ -68,6 +68,9 @@ namespace RadarDetector
         }
     }
 
+    /// <summary>What the detector picks up: radar; with a wanted level in Arcade, police; and in a run of HeatRun, its police and speed traps.</summary>
+    enum DisplayMode { Radar, AllBogeys, Heat }
+
     /// <summary>What the display shows in one frame.</summary>
     sealed class DisplayFrame
     {
@@ -96,17 +99,20 @@ namespace RadarDetector
         public const float FlashHz = 4f;
         /// <summary>The priority keeps its place until another source scores this much more, dB.</summary>
         public const float PriorityHoldDb = 3f;
-        /// <summary>All Bogeys shows A this long on switching, s.</summary>
+        /// <summary>All Bogeys shows A, and Heat H, this long on switching, s.</summary>
         public const float ModeLetterTime = 1f;
         /// <summary>Power-on sweep's fill time, and emptying time, s.</summary>
         public const float SweepHalf = 0.5f;
 
         /// <summary>
         /// Priority is the strongest bogey, with frontPriorityDb added ahead, by band first outside All Bogeys; held, last
-        /// frame's priority id, keeps its place within PriorityHoldDb. time is any clock, s.
+        /// frame's priority id, keeps its place within PriorityHoldDb. time is any clock, s. In Heat, the count is of the police
+        /// chasing the player, if any.
         /// </summary>
-        public static DisplayFrame Compose(IReadOnlyList<Bogey> bogeys, bool allBogeys, float allBogeysTime, float time, float frontPriorityDb, int held = -1)
+        public static DisplayFrame Compose(IReadOnlyList<Bogey> bogeys, DisplayMode mode, float modeTime, float time, float frontPriorityDb, int held = -1, int chasing = 0)
         {
+            bool allBogeys = mode == DisplayMode.AllBogeys;
+            char letter = allBogeys ? 'A' : mode == DisplayMode.Heat ? 'H' : 'R';
             var frame = new DisplayFrame { DecimalPoint = allBogeys };
             int priority = -1;
             float best = float.NegativeInfinity;
@@ -134,18 +140,9 @@ namespace RadarDetector
                     break;
                 }
             }
-            if (allBogeys && allBogeysTime < ModeLetterTime)
-            {
-                frame.Digit = 'A';
-            }
-            else if (frame.Count > 0)
-            {
-                frame.Digit = (char)('0' + Math.Min(MaxCount, frame.Count));
-            }
-            else
-            {
-                frame.Digit = allBogeys ? 'A' : 'R';
-            }
+            int count = mode == DisplayMode.Heat && chasing > 0 ? chasing : frame.Count;
+            bool switched = mode != DisplayMode.Radar && modeTime < ModeLetterTime;
+            frame.Digit = switched || count == 0 ? letter : (char)('0' + Math.Min(MaxCount, count));
             if (priority < 0)
             {
                 return frame;

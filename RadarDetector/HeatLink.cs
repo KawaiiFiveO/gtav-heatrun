@@ -4,8 +4,8 @@ using System.Collections.Generic;
 namespace RadarDetector
 {
     /// <summary>
-    /// HeatRun, in Rival Cars: whether a run is on, and speed traps' readings and officers handed over to it. Data goes through the
-    /// script AppDomain, in .NET types only; without HeatRun, no run is on.
+    /// HeatRun, in Rival Cars: whether a run is on, its police cars, and speed traps' readings and officers handed over to it. Data
+    /// goes through the script AppDomain, in .NET types only; without HeatRun, no run is on.
     /// </summary>
     static class HeatLink
     {
@@ -13,6 +13,10 @@ namespace RadarDetector
         public const string ActiveKey = "HeatRun.Active";
         /// <summary>For HeatRun: Queue of int[], speed, km/h, and the police car's handle, 0 for none.</summary>
         public const string ClocksKey = "RadarDetector.Clocks";
+        /// <summary>From HeatRun: int[], the number of police cars chasing the player, then every police car's handle, those first.</summary>
+        public const string CopsKey = "HeatRun.Cops";
+        /// <summary>From HeatRun: bool, police are on the map.</summary>
+        public const string BlipsKey = "HeatRun.Blips";
 
         public static bool Active
         {
@@ -21,7 +25,37 @@ namespace RadarDetector
             {
                 AppDomain.CurrentDomain.SetData(ActiveKey, value);
                 AppDomain.CurrentDomain.SetData(ClocksKey, null);
+                AppDomain.CurrentDomain.SetData(CopsKey, null);
+                AppDomain.CurrentDomain.SetData(BlipsKey, null);
             }
+        }
+
+        public static bool Blips
+        {
+            get => AppDomain.CurrentDomain.GetData(BlipsKey) is bool on && on;
+            set => AppDomain.CurrentDomain.SetData(BlipsKey, value);
+        }
+
+        /// <summary>chasing is the number of the first cars that chase the player.</summary>
+        public static void ShareCops(int chasing, IReadOnlyCollection<int> cars)
+        {
+            var data = new List<int>(cars.Count + 1) { chasing };
+            data.AddRange(cars);
+            AppDomain.CurrentDomain.SetData(CopsKey, data.ToArray());
+        }
+
+        /// <summary>Handles of HeatRun's police cars, and how many of them chase the player.</summary>
+        public static int[] Cops(out int chasing)
+        {
+            if (!(AppDomain.CurrentDomain.GetData(CopsKey) is int[] data) || data.Length == 0)
+            {
+                chasing = 0;
+                return Array.Empty<int>();
+            }
+            chasing = data[0];
+            var cars = new int[data.Length - 1];
+            Array.Copy(data, 1, cars, 0, cars.Length);
+            return cars;
         }
 
         public static void Clocked(float kmh, int car)

@@ -33,6 +33,7 @@ namespace RadarDetector
             ['8'] = "abcdefg",
             ['9'] = "abcdfg",
             ['A'] = "abcefg",
+            ['H'] = "bcefg",
             ['R'] = "abefgi",
         };
 
