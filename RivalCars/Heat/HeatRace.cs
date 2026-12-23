@@ -77,6 +77,9 @@ namespace RivalCars.Heat
         /// <summary>To the goal, m.</summary>
         public float Left { get; private set; }
 
+        /// <summary>Rivals of the race by place, first to last, without those out of it.</summary>
+        public IReadOnlyList<RivalRow> Standings { get; private set; } = Array.Empty<RivalRow>();
+
         /// <summary>The next fork, close enough to show; null for none.</summary>
         public Fork? Fork { get; private set; }
 
@@ -282,7 +285,10 @@ namespace RivalCars.Heat
                 Function.Call(Hash.SET_NEW_WAYPOINT, route.Goal.X, route.Goal.Y);
             }
             GameApi.DrawCylinder(route.Goal - Vector3.WorldUp * 2f, config.GoalRadius, 12f, GoalColor);
-            return race.Update(dt, own, route.Away(at), field);
+            RaceEnd end = race.Update(dt, own, route.Away(at), field);
+            Standings = RivalRow.Order(own.Left, Enumerable.Range(0, rivals.Count).Where(i => !field[i].Out || race.IsDone(i))
+                .Select(i => (rivals[i].Name, rivals[i].CarName, field[i].Left, race.IsDone(i))));
+            return end;
         }
 
         void LeaveSpot()
@@ -305,6 +311,7 @@ namespace RivalCars.Heat
                 rival.ChallengeCap = float.MaxValue;
             }
             rivals.Clear();
+            Standings = Array.Empty<RivalRow>();
             race = null;
             Fork = null;
             met = 0f;

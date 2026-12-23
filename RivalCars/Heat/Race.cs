@@ -61,6 +61,9 @@ namespace RivalCars.Heat
             return time > config.RaceTimeout ? RaceEnd.Late : RaceEnd.None;
         }
 
+        /// <summary>A rival got to the goal, by its number in the order given to Update.</summary>
+        public bool IsDone(int rival) => done[rival];
+
         bool AtGoal(Racer racer) => racer.ToGoal <= config.GoalRadius || racer.Left <= 0f;
 
         /// <summary>"1st".</summary>

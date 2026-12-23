@@ -64,8 +64,11 @@ namespace RivalCars.Tests
             messages.Add(1000, "Takedown x3", "+1,400", MessageKind.Points);
             messages.Add(1000, "Reinforcements arriving", "", MessageKind.Police);
             var draw = new RecordingDraw(config, screen, textured);
+            var near = new RivalRow { Name = "Nelly", Car = "F40", Lead = 212f };
+            IReadOnlyList<RivalRow> racing = RivalRow.Order(3400f, new[] { ("Sonoshee", "Trans Am 20000", 3486f, false), ("Mercer", "NSX", 3275f, false) });
             Show(draw, () =>
             {
+                HeatHud.DrawRivals(config, 0.02f, 0.16f, RivalRow.Shown(racing, new[] { near }, 4));
                 HeatHud.DrawCompass(config, Stations(), 0, Vector3.Zero, 20f, new Vector3(-800f, 3300f, 0f));
                 HeatHud.DrawRace(config, 2, 3, 3400f);
                 HeatHud.DrawWay(config, new Fork { Side = -1, Distance = 450f }, "ROADBLOCK, GAP ", true);
@@ -158,7 +161,7 @@ namespace RivalCars.Tests
         {
             RecordingDraw busy = Busy(Usual, true);
             Assert.Equal(busy.Items.Count, busy.Count);
-            Assert.InRange(busy.Count, 60, 160);
+            Assert.InRange(busy.Count, 60, 190);
             Assert.InRange(Busy(Usual, true, "[Hud]\nFont = Game\n").Items.Count(i => i.Name != "text"), 30, 70);
         }
 
@@ -230,6 +233,20 @@ namespace RivalCars.Tests
             Assert.Equal(240f, BarShape.Filled(240f, 13f, 7f), 3);
             Assert.InRange(BarShape.Filled(240f, 13f, 0.5f), 120f, 130f);
             Assert.InRange(BarShape.Filled(240f, 13f, 0.01f), 13f, 16f);
+        }
+
+        [Fact]
+        public void RivalsOfTheRaceComeFirstByPlace()
+        {
+            IReadOnlyList<RivalRow> race = RivalRow.Order(1000f, new[] { ("Behind", "", 1250f, false), ("Ahead", "", 900f, false), ("There", "", 0f, true) });
+            Assert.Equal(new[] { "There", "Ahead", "Behind" }, race.Select(r => r.Name));
+            // The player is third.
+            Assert.Equal(new[] { 1, 2, 4 }, race.Select(r => r.Place));
+            Assert.Equal(new[] { -100f, 250f }, race.Skip(1).Select(r => r.Lead));
+            var near = new[] { "A", "B", "C" }.Select(n => new RivalRow { Name = n }).ToList();
+            Assert.Equal(new[] { "There", "Ahead", "Behind", "A" }, RivalRow.Shown(race, near, 4).Select(r => r.Name));
+            Assert.Equal(3, RivalRow.Shown(race, near, 2).Count);
+            Assert.Equal(new[] { "A", "B", "C" }, RivalRow.Shown(Array.Empty<RivalRow>(), near, 4).Select(r => r.Name));
         }
 
         [Fact]

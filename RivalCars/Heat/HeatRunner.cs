@@ -341,6 +341,19 @@ namespace RivalCars.Heat
             }
         }
 
+        /// <summary>Rival Cars' list of rivals, in the HUD's style: those of the race first, by place.</summary>
+        public void DrawRivals(AdvantageMeter meter)
+        {
+            const int Most = 4;
+            if (!fleet.Config.Advantage || scene.On)
+            {
+                return;
+            }
+            IReadOnlyList<Rival> racing = race.Rivals;
+            IEnumerable<RivalRow> near = meter.Leads.Where(l => !racing.Contains(l.Rival)).Select(l => new RivalRow { Name = l.Rival.Name, Car = l.Rival.CarName, Lead = l.Lead });
+            HeatHud.DrawRivals(config, fleet.Config.AdvantageX, fleet.Config.AdvantageY, RivalRow.Shown(race.Standings, near, Most));
+        }
+
         /// <summary>For the compass; null for none.</summary>
         Vector3? NearestSpot(Vector3 at)
         {

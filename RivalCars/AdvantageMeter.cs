@@ -18,7 +18,7 @@ namespace RivalCars
         const float Moving = 8f;
         /// <summary>From the car to the name, and to the distance, share of the screen's width at size 1.</summary>
         const float Gap = 0.01f;
-        static readonly Color Cars = Color.FromArgb(190, 190, 190), Leads = Color.FromArgb(150, 205, 255), Trails = Color.FromArgb(255, 150, 150);
+        static readonly Color Cars = Color.FromArgb(190, 190, 190), Leading = Color.FromArgb(150, 205, 255), Trails = Color.FromArgb(255, 150, 150);
 
         sealed class Entry
         {
@@ -29,6 +29,9 @@ namespace RivalCars
 
         readonly List<Entry> entries = new List<Entry>();
         int next;
+
+        /// <summary>The rivals it has, and the player's lead over each, m; the furthest ahead first.</summary>
+        public IEnumerable<(Rival Rival, float Lead)> Leads => entries.Select(e => (e.Rival, e.Lead));
 
         public void Update(int now, Ped player, Fleet fleet)
         {
@@ -73,7 +76,7 @@ namespace RivalCars
                     PlayerView.DrawText(text, x, y, size, color, false);
                     x += PlayerView.WidthOf(text, size) + Gap * size;
                 }
-                y += PlayerView.DrawText(Advantage.Text(e.Lead), x, y, size, Advantage.Ahead(e.Lead) ? Leads : Trails, false);
+                y += PlayerView.DrawText(Advantage.Text(e.Lead), x, y, size, Advantage.Ahead(e.Lead) ? Leading : Trails, false);
             }
         }
 

@@ -14,7 +14,7 @@ namespace RivalCars.Heat
     static class HeatHud
     {
         static readonly Color Plain = Color.White, Soft = Color.FromArgb(205, 210, 222), Dark = Color.FromArgb(12, 12, 20), Unlit = Color.FromArgb(200, 90, 94, 110),
-            Hot = Color.FromArgb(255, 30, 112), Safe = Color.FromArgb(60, 235, 205), Money = Color.FromArgb(246, 236, 84), Bad = Color.FromArgb(255, 50, 50), Hurt = Color.FromArgb(255, 92, 92), Guide = Color.FromArgb(0, 138, 78), Warning = Color.FromArgb(255, 200, 0), Badge = Color.FromArgb(255, 70, 70);
+            Hot = Color.FromArgb(255, 30, 112), Safe = Color.FromArgb(60, 235, 205), Pink = Color.FromArgb(255, 110, 160), Money = Color.FromArgb(246, 236, 84), Bad = Color.FromArgb(255, 50, 50), Hurt = Color.FromArgb(255, 92, 92), Guide = Color.FromArgb(0, 138, 78), Warning = Color.FromArgb(255, 200, 0), Badge = Color.FromArgb(255, 70, 70);
         /// <summary>Of bands.</summary>
         static readonly Color Shade = Color.FromArgb(165, Dark), HotBand = Color.FromArgb(190, 8, 78), SafeBand = Color.FromArgb(0, 112, 100), PlainBand = Color.FromArgb(62, 48, 255), BadBand = Color.FromArgb(176, 10, 22), MoneyBand = Color.FromArgb(104, 88, 0);
         /// <summary>Health shows in red under this.</summary>
@@ -47,6 +47,41 @@ namespace RivalCars.Heat
             {
                 Draw.Text("BEST", x, ScoreRow + Name, Small, Soft);
                 Draw.Text(I($"{score.Best:N0}"), x, ScoreRow + Value, Large, Soft);
+            }
+        }
+
+        /// <summary>
+        /// Rivals from a place down, 0 to 1 across and down the screen: those of a race with their place, and others fainter. The
+        /// distance is teal with the player ahead, and pink behind.
+        /// </summary>
+        public static void DrawRivals(HeatConfig config, float x, float y, IReadOnlyList<RivalRow> rows)
+        {
+            const float Wide = 330f, High = 28f, Apart = 32f, Edge = 5f, Number = 20f, Names = 36f, Letters = 14.5f, Small = 10f, Space = 9f, End = 268f, Gap = 12f;
+            Draw.At(x, y, config.HudScale);
+            float middle = High / 2f;
+            foreach (RivalRow row in rows)
+            {
+                bool racing = row.Place > 0, ahead = row.Lead > -0.5f;
+                int alpha = racing ? 255 : 150;
+                Color Of(Color color) => Color.FromArgb(alpha, color);
+                Color side = row.Done ? Money : ahead ? Safe : Pink;
+                string lead = row.Done ? "GOAL" : I($"{(ahead ? "+" : "-")}{Math.Abs(row.Lead):0} m"), name = (row.Name.Length > 0 ? row.Name : "Rival").ToUpperInvariant();
+                Draw.Strip(0f, middle, Wide, High, Color.FromArgb(racing ? 185 : 110, Dark));
+                Draw.Fill(0f, middle - High / 2f, Edge, High, Of(side));
+                if (racing)
+                {
+                    Draw.Text(I($"{row.Place}"), Number, middle, Letters, Plain, Align.Center);
+                }
+                float at = racing ? Names : Edge + Space, room = End - Draw.WidthOf(lead, Letters) - Gap;
+                Draw.Text(name, at, middle, Letters, Of(Plain));
+                at += Draw.WidthOf(name, Letters) + Space;
+                string car = row.Car.ToUpperInvariant();
+                if (at + Draw.WidthOf(car, Small) <= room)
+                {
+                    Draw.Text(car, at, middle + 1.5f, Small, Color.FromArgb(alpha * 3 / 4, Soft));
+                }
+                Draw.Text(lead, End, middle, Letters, Of(side), Align.Right);
+                middle += Apart;
             }
         }
 

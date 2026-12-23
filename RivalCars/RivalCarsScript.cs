@@ -421,7 +421,14 @@ namespace RivalCars
             advantage.Update(now, player, fleet);
             if (!GameApi.IsHudHidden())
             {
-                advantage.Draw(fleet.Config);
+                if (heat.On)
+                {
+                    heat.DrawRivals(advantage);
+                }
+                else
+                {
+                    advantage.Draw(fleet.Config);
+                }
                 foreach (Rival rival in fleet.Rivals)
                 {
                     rival.Tag.Draw(rival, now, Game.LastFrameTime, player.Position, fleet.Config.NameTags);
