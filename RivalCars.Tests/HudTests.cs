@@ -103,6 +103,23 @@ namespace RivalCars.Tests
             return draw;
         }
 
+        /// <summary>After an escape, with a race spot on the compass.</summary>
+        static RecordingDraw Search()
+        {
+            HeatConfig config = HeatSettings.From("");
+            var pursuit = new PursuitState();
+            new[] { true, false, false }.ToList().ForEach(s => pursuit.Update(10f, s, 3f, 6f, 60f));
+            var draw = new RecordingDraw(config, Usual, true);
+            Show(draw, () =>
+            {
+                HeatHud.DrawCompass(config, Stations(), 0, Vector3.Zero, 20f, new Vector3(1200f, 900f, 0f));
+                HeatHud.DrawScore(config, new HeatMeter(config), new RunScore(config, 0));
+                HeatHud.DrawCar(config, new RunRules(RunMode.Endless, 0), 0.9f, 1f);
+                HeatHud.DrawPursuit(config, pursuit, 3, new HeliShift(), 0f);
+            });
+            return draw;
+        }
+
         static void Show(HudDraw draw, Action show)
         {
             HudDraw before = HeatHud.Draw;
@@ -215,6 +232,26 @@ namespace RivalCars.Tests
             Assert.InRange(BarShape.Filled(240f, 13f, 0.01f), 13f, 16f);
         }
 
+        [Fact]
+        public void TheSearchIsSmallAndFaint()
+        {
+            HeatConfig config = HeatSettings.From("");
+            RecordingDraw.Item[] Line(params bool[] seen)
+            {
+                var pursuit = new PursuitState();
+                seen.ToList().ForEach(s => pursuit.Update(10f, s, 3f, 6f, 60f));
+                var draw = new RecordingDraw(config, Usual, true);
+                Show(draw, () => HeatHud.DrawPursuit(config, pursuit, 3, new HeliShift(), 0f));
+                return draw.Items.ToArray();
+            }
+            // Seen; and lost, then escaped.
+            RecordingDraw.Item[] chase = Line(true), search = Line(true, false, false);
+            Assert.NotEmpty(search);
+            Assert.True(search.Max(i => i.Height) < chase.Max(i => i.Height) * 0.7f);
+            Assert.True(search.Max(i => i.Color.A) < 160);
+            Assert.Empty(Line());
+        }
+
         [Theory]
         [InlineData(-1, "sign_left")]
         [InlineData(0, "sign_up")]
@@ -248,7 +285,7 @@ namespace RivalCars.Tests
         {
             string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "hud");
             Directory.CreateDirectory(folder);
-            foreach ((string name, RecordingDraw draw) in new[] { ("chase", Busy(Usual, true)), ("busted", Caught(Usual, true)), ("plain", Busy(Usual, false)), ("game-font", Busy(Usual, true, "[Hud]\nFont = Game\n")) })
+            foreach ((string name, RecordingDraw draw) in new[] { ("chase", Busy(Usual, true)), ("busted", Caught(Usual, true)), ("search", Search()), ("plain", Busy(Usual, false)), ("game-font", Busy(Usual, true, "[Hud]\nFont = Game\n")) })
             {
                 string[] rows = draw.Items.Select(i => string.Join("\t", new object[] { i.Name, i.X, i.Y, i.Width, i.Height, i.U1, i.V1, i.U2, i.V2, i.Color.R, i.Color.G, i.Color.B, i.Color.A, i.Layer, i.Text }
                     .Select(v => Convert.ToString(v, CultureInfo.InvariantCulture)))).ToArray();

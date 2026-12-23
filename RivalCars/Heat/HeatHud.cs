@@ -99,13 +99,19 @@ namespace RivalCars.Heat
             {
                 return;
             }
+            if (pursuit.State == Pursuit.Searching)
+            {
+                const float Small = 11f;
+                Draw.Band(0f, 0f, 300f, 22f, Color.FromArgb(90, Dark));
+                Draw.Text("POLICE SEARCHING", 0f, 0f, Small, Color.FromArgb(150, Soft), Align.Center);
+                return;
+            }
             const float Space = 10f, Icon = 34f, IconSpace = 26f;
-            bool chase = pursuit.State == Pursuit.Chase;
-            (string Text, float Size)[] words = chase ? new[] { ("CHASED BY", 15.7f), (I($"{cops}"), 23.5f), ("POLICE", 15.7f) } : new[] { ("POLICE SEARCHING", 15.7f) };
+            (string Text, float Size)[] words = { ("CHASED BY", 15.7f), (I($"{cops}"), 23.5f), ("POLICE", 15.7f) };
             string time = !heli.On ? "" : Draw.Textured ? I($"{heli.Left:0} s") : I($"HELICOPTER {heli.Left:0} s");
             float wide = words.Sum(w => Draw.WidthOf(w.Text, w.Size)) + Space * (words.Length - 1), icon = Draw.Textured ? Icon + Space : 0f, more = heli.On ? IconSpace + icon + Draw.WidthOf(time, 15.7f) : 0f;
             float x = -(wide + more) / 2f;
-            Draw.Band(0f, 0f, Math.Max(Wide, wide + more + 300f), High, Color.FromArgb(205, chase ? HotBand : PlainBand));
+            Draw.Band(0f, 0f, Math.Max(Wide, wide + more + 300f), High, Color.FromArgb(205, HotBand));
             foreach ((string text, float size) in words)
             {
                 Draw.Text(text, x, 0f, size, Plain);
