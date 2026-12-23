@@ -140,24 +140,51 @@ namespace RivalCars.Heat
         /// <summary>Side of the road to take next among those that part from it; null where none does.</summary>
         int? SideOf(MapRoad from, MapRoad to)
         {
-            // Roads can run side by side at first: they're compared where they're this far apart, m, up to a distance, m.
-            const float Parted = 5f, Step = 20f, Farthest = 240f;
-            Vector3 right = Flatland.Right(from.Nodes[from.Nodes.Length - 1].Direction);
-            bool left = false, rightward = false;
+            bool left = false, right = false;
             foreach (MapRoad other in from.Next.Select(n => map.Roads[n]).Where(r => r != to && !r.LaneChange))
             {
-                for (float d = Step; d <= Farthest; d += Step)
+                float side = Parting(to, other);
+                left |= side < 0f;
+                right |= side > 0f;
+            }
+            return left && right ? 0 : left ? 1 : right ? -1 : (int?)null;
+        }
+
+        /// <summary>
+        /// Side that another road leaves the one to take on, below 0 for left; 0 where it doesn't, or soon joins it again, as
+        /// around a median.
+        /// </summary>
+        float Parting(MapRoad to, MapRoad other)
+        {
+            // Apart, m, for the first time up to Farthest from the fork, and still at Later, m.
+            const float Apart = 8f, Step = 20f, Farthest = 240f, Later = 300f;
+            for (float d = Step; d <= Farthest; d += Step)
+            {
+                Vector3 gap = Between(to, other, d);
+                if (gap.Length() >= Apart)
                 {
-                    float gap = Vector3.Dot(map.PointAhead(other, d) - map.PointAhead(to, d), right);
-                    if (Math.Abs(gap) >= Parted)
-                    {
-                        left |= gap < 0f;
-                        rightward |= gap > 0f;
-                        break;
-                    }
+                    return Between(to, other, Later).Length() < Apart ? 0f : Vector3.Dot(gap, Flatland.Right(Flatland.Flat(map.PointAhead(to, d + Step) - map.PointAhead(to, d - Step))));
                 }
             }
-            return left && rightward ? 0 : left ? 1 : rightward ? -1 : (int?)null;
+            return 0f;
+        }
+
+        /// <summary>From the nearest place on a road to a place on another, the same distance from their start or so, m.</summary>
+        Vector3 Between(MapRoad to, MapRoad other, float distance)
+        {
+            const float Around = 80f, Step = 4f;
+            Vector3 place = map.PointAhead(other, distance), best = Vector3.Zero;
+            float nearest = float.MaxValue;
+            for (float d = Math.Max(0f, distance - Around); d <= distance + Around; d += Step)
+            {
+                Vector3 gap = place - map.PointAhead(to, d);
+                if (gap.Length() < nearest)
+                {
+                    nearest = gap.Length();
+                    best = gap;
+                }
+            }
+            return best;
         }
 
         /// <summary>A road after the last, at random, mostly straight on along highways; none twice, and no lane changes or streets where there are others.</summary>

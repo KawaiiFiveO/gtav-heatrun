@@ -116,6 +116,23 @@ namespace RivalCars.Tests
             }
         }
 
+        [Fact]
+        public void NoArrowWhereTheRoadSplitsAroundAMedianAndJoinsAgain()
+        {
+            // North, around a median, and on; the right side has a ramp that leaves for good.
+            Vector3 start = new Vector3(0f, 0f, 0f), split = new Vector3(0f, 500f, 0f), join = new Vector3(0f, 640f, 0f), end = new Vector3(0f, 9000f, 0f);
+            Vector3[] Side(float x) => new[] { split, new Vector3(x, 530f, 0f), new Vector3(x, 570f, 0f), new Vector3(x, 610f, 0f), join };
+            foreach (float apart in new[] { 3f, 7f, 14f })
+            {
+                RoadMap map = RoadMap.Of(new HumanRoads(), (Straight(start, split), new[] { 1, 2 }), (Side(-apart), new[] { 3 }), (Side(apart), new[] { 3 }), (Straight(join, end), new[] { 0 }));
+                for (int seed = 0; seed < 6; seed++)
+                {
+                    RaceRoute route = RaceRoute.Make(map, new Vector3(0f, 100f, 0f), new Vector3(0f, 1f, 0f), 3000f, new Random(seed));
+                    Assert.Null(route.NextFork(new Vector3(0f, 200f, 0f), new Vector3(0f, 1f, 0f)));
+                }
+            }
+        }
+
         static Vector3[] Straight(Vector3 from, Vector3 to)
         {
             int count = (int)(from.DistanceTo(to) / 30f);
