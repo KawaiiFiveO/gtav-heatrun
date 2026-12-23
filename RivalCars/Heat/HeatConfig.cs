@@ -115,6 +115,10 @@ namespace RivalCars.Heat
         /// <summary>The map's waypoint is on the goal.</summary>
         public bool Waypoint;
 
+        /// <summary>Race spots active at once, 0 for none; and time until one of them moves, s, 0 for never.</summary>
+        public int Spots;
+        public float SpotsMove;
+
         /// <summary>Highest speed at a gas station to use it, km/h, and time until it can be used again, s.</summary>
         public float StationSpeed, StationCooldown;
         public bool StationBlips;
@@ -237,6 +241,8 @@ namespace RivalCars.Heat
                 RaceTimeout = Clamp(ini.GetValue("Race", "RaceTimeout", 400f), 30f, 3600f),
                 ForkArrow = Clamp(ini.GetValue("Race", "ForkArrow", 8f), 0f, 60f),
                 Waypoint = ini.GetValue("Race", "Waypoint", true),
+                Spots = (int)Clamp(ini.GetValue("Race", "Spots", 5f), 0f, 50f),
+                SpotsMove = Clamp(ini.GetValue("Race", "SpotsMove", 180f), 0f, 3600f),
                 StationSpeed = Clamp(ini.GetValue("Stations", "StationSpeed", 60f), 5f, 300f),
                 StationCooldown = Clamp(ini.GetValue("Stations", "StationCooldown", 180f), 0f, 3600f),
                 StationBlips = ini.GetValue("Stations", "StationBlips", true),
@@ -251,7 +257,7 @@ namespace RivalCars.Heat
                 GameFont = ini.GetValue("Hud", "Font", "DIN").Trim().Equals("Game", StringComparison.OrdinalIgnoreCase),
                 Sounds = ini.GetValue("Sounds", "On", true) ? RunSounds.Defaults.ToDictionary(s => s.Key, s => ini.GetValue("Sounds", s.Key.ToString(), s.Value)) : new Dictionary<RunSound, string>(),
                 Voices = ini.GetValue("Voices", "On", true),
-                VoiceVolume = Percent(ini, "Voices", "Volume", 80f) / 100f,
+                VoiceVolume = Percent(ini, "Voices", "Volume", 30f) / 100f,
                 VoicePause = Clamp(ini.GetValue("Voices", "Pause", 1f), 0f, 60f),
                 VoiceRepeat = Clamp(ini.GetValue("Voices", "Repeat", 15f), 0f, 600f),
                 VoiceOrders = Clamp(ini.GetValue("Voices", "Orders", 25f), 0f, 600f),

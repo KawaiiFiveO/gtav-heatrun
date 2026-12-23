@@ -50,8 +50,10 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { 50f / 100f, 93.7f / 100f, 1.6f / 100f, 77.6f / 100f, 1f }, new[] { c.ChaseX, c.ChaseY, c.CarX, c.CarY, c.HudScale });
                 Assert.False(c.GameFont);
                 Assert.Equal(RunSounds.Defaults.OrderBy(s => s.Key), c.Sounds.OrderBy(s => s.Key));
+                Assert.Equal(5, c.Spots);
+                Assert.Equal(180f, c.SpotsMove);
                 Assert.True(c.Voices);
-                Assert.Equal(new[] { 0.8f, 1f, 15f, 25f, 60f }, new[] { c.VoiceVolume, c.VoicePause, c.VoiceRepeat, c.VoiceOrders, c.VoiceStatus });
+                Assert.Equal(new[] { 0.3f, 1f, 15f, 25f, 60f }, new[] { c.VoiceVolume, c.VoicePause, c.VoiceRepeat, c.VoiceOrders, c.VoiceStatus });
                 Assert.Equal(new[] { 2, 3, 4, 4, 5, 6 }, c.Patrols);
                 Assert.Equal(new[] { 2, 3, 4, 5, 6, 8 }, c.Cops);
                 Assert.Equal(HeatMeter.MaxLevel + 1, c.Cars.Length);

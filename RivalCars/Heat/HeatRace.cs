@@ -24,6 +24,11 @@ namespace RivalCars.Heat
         /// <summary>A rival with no challenge starts a race after this long close to the player, s; and time between tries with no route, ms.</summary>
         const float MeetTime = 1f;
         const int TryMs = 1000;
+        /// <summary>Rivals come ahead this long before a race spot, s, and at least this far from it, m; and most calls for one.</summary>
+        const float SpotTime = 7f, LeastSpotRange = 350f;
+        const int MostSpotCalls = 8;
+        /// <summary>From a race spot with no race yet, until it's given up, and farthest that its rivals take part, m.</summary>
+        const float SpotLeave = 2000f, SpotRange = 700f;
         const int Flag = 38;
         /// <summary>A fork this close shows at any speed, m.</summary>
         const float LeastForkRange = 200f;
@@ -31,6 +36,7 @@ namespace RivalCars.Heat
 
         readonly Fleet fleet;
         readonly Spawner spawner;
+        readonly RaceSpots spots;
         readonly Action<string> log;
         readonly List<Rival> rivals = new List<Rival>();
         /// <summary>By their Id: rivals that were in a race, and those logged.</summary>
@@ -40,16 +46,23 @@ namespace RivalCars.Heat
         Blip blip;
         Vector3? ownWaypoint;
         int nextWaypoint, calledAt = -1, nextTry;
+        /// <summary>Race spot, and calls for it; and whether the player is past it.</summary>
+        int spot = -1, spotCalls;
+        bool spotPassed;
         float met;
 
-        public HeatRace(Fleet fleet, Spawner spawner, Action<string> log)
+        public HeatRace(Fleet fleet, Spawner spawner, RaceSpots spots, Action<string> log)
         {
+            this.spots = spots;
             this.fleet = fleet;
             this.spawner = spawner;
             this.log = log;
         }
 
         public bool On => race != null;
+
+        /// <summary>Race spot that the player is at, with its race not started yet; -1 for none.</summary>
+        public int Spot => spot;
 
         /// <summary>A race is on, or its rivals are on the way.</summary>
         public bool Busy => On || calledAt >= 0;
@@ -82,6 +95,52 @@ namespace RivalCars.Heat
             spawner.Call(now, player, fleet.Random.Next(1, Most + 1));
             calledAt = now;
             return true;
+        }
+
+        /// <summary>
+        /// At a race spot, has rivals come ahead, or from behind where that fails, until a race starts. Call each frame. True when
+        /// the player comes to one.
+        /// </summary>
+        public bool Approach(int now, Ped player, HeatConfig config)
+        {
+            Vehicle car = player.CurrentVehicle;
+            if (On || car == null)
+            {
+                return false;
+            }
+            Vector3 at = car.Position, way = CopDriver.WayOf(car);
+            bool came = false;
+            if (spot < 0)
+            {
+                spot = calledAt >= 0 ? -1 : spots.Ahead(at, way, Math.Max(LeastSpotRange, car.Speed * SpotTime));
+                if (spot >= 0 && !CopDriver.OnMap(fleet, car))
+                {
+                    spot = -1;
+                }
+                if (spot < 0)
+                {
+                    return false;
+                }
+                came = true;
+                spotCalls = 0;
+                spotPassed = false;
+                log(string.Format(CultureInfo.InvariantCulture, "race spot {0}, {1:0} m ahead", spot + 1, Vector3.Distance2D(spots.Place(spot), at)));
+            }
+            spotPassed |= spots.IsPassed(spot, at, way);
+            if (Vector3.Distance2D(spots.Place(spot), at) > SpotLeave)
+            {
+                log("race spot left with no race");
+                spot = calledAt = -1;
+                return false;
+            }
+            if (calledAt < 0 && !spawner.Busy && now >= nextTry && spotCalls < MostSpotCalls && CopDriver.OnMap(fleet, car))
+            {
+                nextTry = now + TryMs;
+                calledAt = now;
+                const int Most = 3;
+                spawner.Call(now, player, fleet.Random.Next(1, Most + 1), spotCalls++ == 0 && !spotPassed);
+            }
+            return came;
         }
 
         /// <summary>
@@ -135,19 +194,29 @@ namespace RivalCars.Heat
             {
                 return false;
             }
-            List<Rival> here = spawner.Called.Where(r => fleet.Rivals.Contains(r) && r.Car.Position.DistanceTo(player.Position) < CallRange).ToList();
+            bool atSpot = spot >= 0;
+            List<Rival> here = spawner.Called.Where(r => IsDriving(r) && r.Car.Position.DistanceTo(player.Position) < (atSpot ? SpotRange : CallRange)).ToList();
             if (here.Count == 0)
             {
                 calledAt = -1;
-                fleet.Say("No rivals came");
+                if (!atSpot)
+                {
+                    fleet.Say("No rivals came");
+                }
                 return false;
             }
-            if (now - calledAt < CallMs && !here.Any(r => r.Car.Position.DistanceTo(player.Position) < CallNear))
+            if ((now - calledAt < CallMs && !spotPassed && !here.Any(r => r.Car.Position.DistanceTo(player.Position) < CallNear)) || now < nextTry)
             {
                 return false;
             }
-            calledAt = -1;
-            return Start(now, player, config, hot, here);
+            nextTry = now + TryMs;
+            if (Start(now, player, config, hot, here))
+            {
+                return true;
+            }
+            // At a race spot, those that came try again.
+            calledAt = atSpot ? calledAt : -1;
+            return false;
         }
 
         bool Start(int now, Vehicle player, HeatConfig config, bool hot, IEnumerable<Rival> field)
@@ -169,6 +238,11 @@ namespace RivalCars.Heat
                 rival.Brake = null;
                 rival.RaceRoads = route.Roads;
             }
+            if (spot >= 0)
+            {
+                spots.Use(spot);
+            }
+            LeaveSpot();
             race = new Race(config, rivals.Count, hot);
             Left = route.Length;
             blip = GameApi.CreateBlip(route.Goal);
@@ -211,10 +285,16 @@ namespace RivalCars.Heat
             return race.Update(dt, own, route.Away(at), field);
         }
 
+        void LeaveSpot()
+        {
+            spot = calledAt = -1;
+            spotPassed = false;
+        }
+
         /// <summary>Ends a race or a call, and lets its rivals go.</summary>
         public void End()
         {
-            calledAt = -1;
+            LeaveSpot();
             if (race == null)
             {
                 return;

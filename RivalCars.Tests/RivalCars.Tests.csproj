@@ -20,6 +20,7 @@
     <None Include="../RadarDetector/RadarDetector.ini" Link="RadarDetector.ini" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../RivalCars/names.txt" Link="names.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../RivalCars/Heat/stations.csv" Link="stations.csv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../RivalCars/Heat/race_spots.csv" Link="race_spots.csv" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../RivalCars/roads.csv" Link="roads.csv" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../RivalCars/shortcuts.csv" Link="shortcuts.csv" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../RivalCars/roadmap.csv" Link="roadmap.csv" CopyToOutputDirectory="PreserveNewest" />

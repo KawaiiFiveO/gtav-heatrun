@@ -1,25 +1,28 @@
+using System;
 using System.Collections.Generic;
 using GTA;
+using GTA.Math;
 using GTA.Native;
 using RadarDetector;
 
 namespace RivalCars.Heat
 {
-    /// <summary>Gas stations and garages on the map during a run; faint while they can't be used again yet.</summary>
-    sealed class StationBlips
+    /// <summary>Places on the map during a run, such as gas stations; faint while they can't be used again yet.</summary>
+    sealed class PlaceBlips
     {
-        const int GasStation = 361, Garage = 72, Faint = 90, Full = 255;
+        public const int GasStation = 361, Garage = 72, RaceSpot = 38;
+        const int Faint = 90, Full = 255;
         readonly List<Blip> blips = new List<Blip>();
         readonly List<bool> ready = new List<bool>();
 
-        public void Show(StationList stations)
+        public void Show(IEnumerable<(Vector3 Place, int Sprite)> places)
         {
-            for (int i = 0; i < stations.Count; i++)
+            foreach ((Vector3 place, int sprite) in places)
             {
-                Blip blip = GameApi.CreateBlip(stations.Middle(i));
+                Blip blip = GameApi.CreateBlip(place);
                 if (blip != null)
                 {
-                    Function.Call(Hash.SET_BLIP_SPRITE, blip.Handle, stations.IsGarage(i) ? Garage : GasStation);
+                    Function.Call(Hash.SET_BLIP_SPRITE, blip.Handle, sprite);
                     Function.Call(Hash.SET_BLIP_AS_SHORT_RANGE, blip.Handle, true);
                     Function.Call(Hash.SET_BLIP_SCALE, blip.Handle, 0.8f);
                 }
@@ -28,11 +31,12 @@ namespace RivalCars.Heat
             }
         }
 
-        public void Update(StationList stations, int now, float cooldown)
+        /// <summary>isReady is by number, in the order they were shown.</summary>
+        public void Update(Func<int, bool> isReady)
         {
             for (int i = 0; i < blips.Count; i++)
             {
-                bool can = stations.IsReady(i, now, cooldown);
+                bool can = isReady(i);
                 if (can != ready[i] && blips[i] != null)
                 {
                     ready[i] = can;

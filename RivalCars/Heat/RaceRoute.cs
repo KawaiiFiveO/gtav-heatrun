@@ -49,6 +49,19 @@ namespace RivalCars.Heat
             {
                 return null;
             }
+            // Forks are taken at random, and some end where every road is on the route already.
+            const int Tries = 12;
+            RaceRoute best = null;
+            for (int i = 0; i < Tries && !(best?.Length >= distance - 1f); i++)
+            {
+                RaceRoute route = Try(map, road, along, distance, random);
+                best = best == null || route.Length > best.Length ? route : best;
+            }
+            return best.Length > distance / 2f ? best : null;
+        }
+
+        static RaceRoute Try(RoadMap map, MapRoad road, float along, float distance, Random random)
+        {
             var route = new RaceRoute(map);
             route.Add(road);
             float needed = along + distance;
@@ -64,7 +77,7 @@ namespace RivalCars.Heat
             route.SetGoal(needed);
             route.Length = route.goalAlong - along;
             route.FindForks();
-            return route.Length > distance / 2f ? route : null;
+            return route;
         }
 
         /// <summary>Distance to the goal along the route, below 0 past it, m; null off the route, or against it.</summary>

@@ -13,7 +13,7 @@ namespace RivalCars.Heat
 {
     /// <summary>
     /// HeatRun: a run, from the Start key to the next, with Heat, points, and its own police in place of the game's. Reads
-    /// HeatRun.ini at load and at each start, and saves the best score there; stations.csv is in scripts/RivalCars/.
+    /// HeatRun.ini at load and at each start, and saves the best score there; stations.csv and race_spots.csv are in scripts/RivalCars/.
     /// </summary>
     sealed class HeatRunner : IDisposable
     {
@@ -55,7 +55,8 @@ namespace RivalCars.Heat
         readonly MessageBar messages = new MessageBar();
         readonly RunSounds sounds = new RunSounds();
         readonly ResetScene scene;
-        readonly StationBlips stationBlips = new StationBlips();
+        readonly RaceSpots spots;
+        readonly PlaceBlips stationBlips = new PlaceBlips(), spotBlips = new PlaceBlips();
         readonly Fleet fleet;
         readonly HeatRace race;
         /// <summary>By rival, game time the player last hit them, ms.</summary>
@@ -88,8 +89,9 @@ namespace RivalCars.Heat
             log = new HeatLog(dir);
             police = new CopFleet(fleet, log.Event);
             stations = StationList.Load(Path.Combine(dir, "stations.csv"));
+            spots = RaceSpots.Load(Path.Combine(dir, "race_spots.csv"));
             scene = new ResetScene(message, OnHidden);
-            race = new HeatRace(fleet, spawner, log.Event);
+            race = new HeatRace(fleet, spawner, spots, log.Event);
             driveBy = new DriveByWatch(log.Event);
             config = HeatConfig.Load(iniPath);
         }
@@ -302,7 +304,13 @@ namespace RivalCars.Heat
                 HeatLink.ShareCops(chasing, cars);
             }
             Write(target);
-            stationBlips.Update(stations, now, config.StationCooldown);
+            stationBlips.Update(i => stations.IsReady(i, now, config.StationCooldown));
+            if (spots.Update(dt, target.Position, config.Spots, config.SpotsMove, race.Spot, fleet.Random))
+            {
+                spotBlips.Remove();
+                spotBlips.Show(spots.Active.Select(i => (spots.Place(i), PlaceBlips.RaceSpot)));
+                log.Event("race spots: " + string.Join(", ", spots.Active.Select(i => i + 1)));
+            }
             if (busted)
             {
                 Reset(player, true);
@@ -315,7 +323,7 @@ namespace RivalCars.Heat
             {
                 if (config.ShowCompass)
                 {
-                    HeatHud.DrawCompass(config, stations, now, target.Position, GameplayCamera.Rotation.Z, race.On ? race.Goal : (Vector3?)null);
+                    HeatHud.DrawCompass(config, stations, now, target.Position, GameplayCamera.Rotation.Z, race.On ? race.Goal : NearestSpot(target.Position));
                 }
                 if (race.On)
                 {
@@ -331,6 +339,13 @@ namespace RivalCars.Heat
                     HeatHud.DrawPolice(police.All, target.Position);
                 }
             }
+        }
+
+        /// <summary>For the compass; null for none.</summary>
+        Vector3? NearestSpot(Vector3 at)
+        {
+            int spot = spots.Nearest(at);
+            return spot < 0 ? (Vector3?)null : spots.Place(spot);
         }
 
         /// <summary>The next thing to steer for: a fork on a race's route, or the gap in a roadblock.</summary>
@@ -471,10 +486,11 @@ namespace RivalCars.Heat
             voices = config.Voices ? new VoicePlayer(voicePath, fleet.Random, log.Event) : null;
             log.Event(voices == null ? "voices off" : I($"voices: {voices.Count} files"));
             stations.Reset();
+            spots.Reset();
             rivalHits.Clear();
             if (config.StationBlips)
             {
-                stationBlips.Show(stations);
+                stationBlips.Show(Enumerable.Range(0, stations.Count).Select(i => (stations.Middle(i), stations.IsGarage(i) ? PlaceBlips.Garage : PlaceBlips.GasStation)));
             }
             log.Event("run started in " + vehicle.DisplayName + ", " + RunRules.NameOf(rules.Mode));
             bool yolo = rules.Mode == RunMode.Yolo;
@@ -584,6 +600,10 @@ namespace RivalCars.Heat
                     Say("Race lost", MessageKind.Bad, RunSound.RaceLost);
                 }
                 return;
+            }
+            if (race.Approach(now, Game.Player.Character, config))
+            {
+                Say("Race ahead", MessageKind.Info, RunSound.Start);
             }
             if (race.Look(now, dt, ride, config, !pursuit.Free))
             {
@@ -715,6 +735,7 @@ namespace RivalCars.Heat
                 () => fleet.Messages = null,
                 race.End,
                 stationBlips.Remove,
+                spotBlips.Remove,
                 message.Release,
                 () => voices?.Dispose(),
                 () => voices = null,

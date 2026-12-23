@@ -35,7 +35,7 @@ namespace RivalCars
         SpawnKind kind;
         /// <summary>Places for the cars once they've loaded, taken one a frame; null before.</summary>
         List<RoadNode> spots;
-        bool forced, called, onHighway;
+        bool forced, called, calledAhead, onHighway;
         int loaded, nextLoad;
         int loadStart, nextRoad, spawned, tried, watchUntil;
         /// <summary>Longest frames while loading, and from the first car on, ms; and the game's time to create cars.</summary>
@@ -93,11 +93,12 @@ namespace RivalCars
             Choose(now, player, 1);
         }
 
-        /// <summary>Spawns rivals behind the player now, out of sight, that don't challenge.</summary>
-        public void Call(int now, Ped player, int count)
+        /// <summary>Spawns rivals behind the player now, or ahead, out of sight, that don't challenge.</summary>
+        public void Call(int now, Ped player, int count, bool ahead = false)
         {
             Called.Clear();
             called = true;
+            calledAhead = ahead;
             Choose(now, player, count);
         }
 
@@ -126,7 +127,7 @@ namespace RivalCars
                 return;
             }
             float speed = ((Entity)player.CurrentVehicle ?? player).Speed * ToKmh;
-            kind = called ? SpawnKind.Overtaking : plan.Kind(forced || SameWayOnly ? 0f : fleet.Config.OncomingChance, speed, cars.Min(Cruise));
+            kind = called ? calledAhead ? SpawnKind.Ahead : SpawnKind.Overtaking : plan.Kind(forced || SameWayOnly ? 0f : fleet.Config.OncomingChance, speed, cars.Min(Cruise));
             loadStart = nextLoad = now;
             loaded = 0;
             slowestLoading = slowestAfter = 0f;
