@@ -7,10 +7,11 @@ using GTA.Math;
 
 namespace RivalCars.Heat
 {
-    /// <summary>Gas stations from stations.csv: middle and nearest road node. No game calls.</summary>
+    /// <summary>Gas stations and Los Santos Customs garages from stations.csv: middle, or door, and nearest road node. No game calls.</summary>
     sealed class StationList
     {
-        readonly List<(Vector3 Middle, Vector3 Node)> stations = new List<(Vector3, Vector3)>();
+        const string Garage = "customs";
+        readonly List<(Vector3 Middle, Vector3 Node, bool Garage)> stations = new List<(Vector3, Vector3, bool)>();
         /// <summary>By station, game time it was last used, ms.</summary>
         readonly Dictionary<int, int> used = new Dictionary<int, int>();
 
@@ -33,20 +34,22 @@ namespace RivalCars.Heat
             {
                 string[] parts = line.Split(',');
                 var v = new float[6];
-                bool read = parts.Length == v.Length;
+                bool read = parts.Length == v.Length + 1;
                 for (int i = 0; read && i < v.Length; i++)
                 {
                     read = float.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out v[i]);
                 }
                 if (read)
                 {
-                    list.stations.Add((new Vector3(v[0], v[1], v[2]), new Vector3(v[3], v[4], v[5])));
+                    list.stations.Add((new Vector3(v[0], v[1], v[2]), new Vector3(v[3], v[4], v[5]), parts[v.Length].Trim() == Garage));
                 }
             }
             return list;
         }
 
         public Vector3 Middle(int station) => stations[station].Middle;
+
+        public bool IsGarage(int station) => stations[station].Garage;
 
         /// <summary>The station within reach of a place, m; -1 for none.</summary>
         public int At(Vector3 place, float reach) => stations.FindIndex(s => s.Middle.DistanceTo2D(place) <= reach && Math.Abs(s.Middle.Z - place.Z) < 6f);
@@ -63,12 +66,12 @@ namespace RivalCars.Heat
         /// <summary>Every station is ready again, for a new run.</summary>
         public void Reset() => used.Clear();
 
-        /// <summary>Road node of the station nearest to a place; null with no stations.</summary>
+        /// <summary>Road node of the gas station nearest to a place, to put a car on; null with none. A garage's is at its door, where the game's shop starts.</summary>
         public Vector3? Nearest(Vector3 place)
         {
             Vector3? nearest = null;
             float least = float.MaxValue;
-            foreach ((Vector3 middle, Vector3 node) in stations)
+            foreach ((Vector3 middle, Vector3 node, _) in stations.Where(s => !s.Garage))
             {
                 float distance = Vector3.DistanceSquared2D(middle, place);
                 if (distance < least)

@@ -21,18 +21,26 @@ namespace RivalCars.Heat
         const float CallNear = 60f, CallRange = 450f;
         /// <summary>Rivals this close to a challenger take part, m.</summary>
         const float GroupRange = 150f;
+        /// <summary>A rival with no challenge starts a race after this long close to the player, s; and time between tries with no route, ms.</summary>
+        const float MeetTime = 1f;
+        const int TryMs = 1000;
         const int Flag = 38;
+        /// <summary>A fork this close shows at any speed, m.</summary>
+        const float LeastForkRange = 200f;
         static readonly Color GoalColor = Color.FromArgb(70, 90, 170, 255);
 
         readonly Fleet fleet;
         readonly Spawner spawner;
         readonly Action<string> log;
         readonly List<Rival> rivals = new List<Rival>();
+        /// <summary>By their Id: rivals that were in a race, and those logged.</summary>
+        readonly HashSet<int> raced = new HashSet<int>(), known = new HashSet<int>(), unraced = new HashSet<int>();
         RaceRoute route;
         Race race;
         Blip blip;
         Vector3? ownWaypoint;
-        int nextWaypoint, calledAt = -1;
+        int nextWaypoint, calledAt = -1, nextTry;
+        float met;
 
         public HeatRace(Fleet fleet, Spawner spawner, Action<string> log)
         {
@@ -54,6 +62,9 @@ namespace RivalCars.Heat
         /// <summary>To the goal, m.</summary>
         public float Left { get; private set; }
 
+        /// <summary>The next fork, close enough to show; null for none.</summary>
+        public Fork? Fork { get; private set; }
+
         /// <summary>Those still driving; none with no race on.</summary>
         public IReadOnlyList<Rival> Rivals => rivals.Where(IsDriving).ToList();
 
@@ -71,8 +82,11 @@ namespace RivalCars.Heat
             return true;
         }
 
-        /// <summary>Starts a race once a challenger drives off, or called rivals are here. True when one starts.</summary>
-        public bool Look(int now, Vehicle player, HeatConfig config, bool hot)
+        /// <summary>
+        /// Starts a race once a challenger drives off, called rivals are here, or the player meets a rival that doesn't
+        /// challenge them. True when one starts.
+        /// </summary>
+        public bool Look(int now, float dt, Vehicle player, HeatConfig config, bool hot)
         {
             if (On)
             {
@@ -82,15 +96,35 @@ namespace RivalCars.Heat
             {
                 return LookForCalled(now, player, config, hot);
             }
-            Rival challenger = fleet.Rivals.FirstOrDefault(r => r.Challenger != null && r.Challenger.DroveOff);
-            if (challenger == null)
+            LogRivals();
+            Vector3 way = CopDriver.WayOf(player);
+            List<Rival> able = fleet.Rivals.Where(r => IsDriving(r) && !raced.Contains(r.Id)).ToList();
+            Rival first = able.FirstOrDefault(r => r.Challenger != null && r.Challenger.DroveOff), close = first
+                ?? able.FirstOrDefault(r => (r.Challenger == null || !r.Challenger.Active) && Race.Meets(r.Car.Position.DistanceTo(player.Position), Vector3.Dot(CopDriver.WayOf(r.Car), way), player.Speed * Rival.ToKmh));
+            met = close != null ? met + dt : 0f;
+            if (close == null || (first == null && met < MeetTime) || now < nextTry)
             {
                 return false;
             }
-            challenger.Challenger = null;
-            Vector3 way = CopDriver.WayOf(player);
-            return Start(now, player, config, hot, fleet.Rivals.Where(r => r == challenger
-                || (r.Car.Position.DistanceTo(challenger.Car.Position) < GroupRange && Vector3.Dot(CopDriver.WayOf(r.Car), way) > 0.5f)));
+            nextTry = now + TryMs;
+            return Start(now, player, config, hot, able.Where(r => r == close
+                || (r.Car.Position.DistanceTo(close.Car.Position) < GroupRange && Vector3.Dot(CopDriver.WayOf(r.Car), way) > 0.5f)));
+        }
+
+        /// <summary>For the log: rivals that came, and challenges that ended with no race.</summary>
+        void LogRivals()
+        {
+            foreach (Rival rival in fleet.Rivals)
+            {
+                if (known.Add(rival.Id))
+                {
+                    log($"{rival.Label} came, {(rival.Challenger != null ? "to challenge" : "with no challenge")}");
+                }
+                if (rival.Challenger != null && !rival.Challenger.Active && !rival.Challenger.DroveOff && unraced.Add(rival.Id))
+                {
+                    log($"{rival.Label}: challenge over, {rival.Challenger.Result}");
+                }
+            }
         }
 
         bool LookForCalled(int now, Vehicle player, HeatConfig config, bool hot)
@@ -126,6 +160,7 @@ namespace RivalCars.Heat
             rivals.AddRange(field.Where(r => r.Wreck == null && r.Car.Exists()));
             foreach (Rival rival in rivals)
             {
+                raced.Add(rival.Id);
                 rival.Challenger = null;
                 rival.HeadStart = null;
                 // No slowing for radar in a race.
@@ -152,6 +187,8 @@ namespace RivalCars.Heat
             var field = new List<Racer>();
             Racer own = Of(at, CopDriver.WayOf(player));
             Left = Math.Max(0f, own.Left);
+            Fork? next = config.ForkArrow > 0f ? route.NextFork(at, CopDriver.WayOf(player)) : null;
+            Fork = next.HasValue && next.Value.Distance < Math.Max(LeastForkRange, player.Speed * config.ForkArrow) ? next : null;
             foreach (Rival rival in rivals)
             {
                 bool gone = !IsDriving(rival);
@@ -187,6 +224,8 @@ namespace RivalCars.Heat
             }
             rivals.Clear();
             race = null;
+            Fork = null;
+            met = 0f;
             if (blip != null && blip.Exists())
             {
                 blip.Delete();

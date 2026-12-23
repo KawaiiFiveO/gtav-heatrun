@@ -25,6 +25,8 @@ namespace RivalCars.Heat
         /// <summary>From a gas station's middle to use it, m; and time after the player's hit that a wrecked rival counts, ms.</summary>
         const float StationReach = 16f;
         const int RivalHitMs = 6000;
+        /// <summary>After a speed trap, police who see the player go after them for this long, ms.</summary>
+        const int TrapMs = 3000;
         /// <summary>A race is lost after this long out of the car, s.</summary>
         const float MostOnFoot = 15f;
 
@@ -48,7 +50,7 @@ namespace RivalCars.Heat
         HeatMeter heat;
         RunScore score;
         RunCar car;
-        int now, nextLog, nextRoad;
+        int now, nextLog, nextRoad, trapUntil;
         bool onHighway;
         float onFoot;
 
@@ -136,7 +138,7 @@ namespace RivalCars.Heat
             }
             else if (!scene.On)
             {
-                if (pursuit.State == Pursuit.Patrol)
+                if (pursuit.Free)
                 {
                     End();
                 }
@@ -180,12 +182,9 @@ namespace RivalCars.Heat
                 log.Event(I($"car flipped back, health {car.Health:0.00}"));
                 car.Flip();
             }
-            (int rammed, int shot) = police.Update(now, dt, player, pursuit.State, race.Rivals, config, heat.Level);
-            for (int i = 0; i < rammed + shot; i++)
+            foreach (TakedownKind kind in police.Update(now, dt, player, pursuit.State, race.Rivals, config, heat.Level))
             {
-                pursuit.Takedown();
-                bool weapon = i >= rammed;
-                Gain(weapon ? "Police car destroyed" : "Takedown!", weapon ? score.Shot() : score.Takedown(now, heat.Level), heat.Takedown());
+                Take(kind);
             }
             Entity target = (Entity)player.CurrentVehicle ?? player;
             TakeClocks();
@@ -213,6 +212,10 @@ namespace RivalCars.Heat
                 if (race.On)
                 {
                     HeatHud.DrawRace(config, race.Place, race.Field, race.Left);
+                    if (race.Fork is Fork fork)
+                    {
+                        HeatHud.DrawFork(config, fork);
+                    }
                 }
                 HeatHud.DrawHealth(config, police.Active, target.Position);
                 HeatHud.Draw(config, now, heat, score, car.Health, player.IsInVehicle() ? 1f : guard.Life.Left, pursuit, police.Active.Count(), bust.Level);
@@ -227,7 +230,7 @@ namespace RivalCars.Heat
         void Interrupt(string why)
         {
             log.Event("interrupted by " + why);
-            if (pursuit.State != Pursuit.Patrol)
+            if (!pursuit.Free)
             {
                 score.Lose();
             }
@@ -326,7 +329,7 @@ namespace RivalCars.Heat
                 }
                 return;
             }
-            if (race.Look(now, ride, config, pursuit.State != Pursuit.Patrol))
+            if (race.Look(now, dt, ride, config, !pursuit.Free))
             {
                 Notify(race.Hot ? "Hot race!" : "Race!");
             }
@@ -375,25 +378,52 @@ namespace RivalCars.Heat
             }
         }
 
-        /// <summary>Repairs the run car and cashes out the stakes at a gas station, driven through slowly with no police looking.</summary>
+        /// <summary>
+        /// At a gas station or garage, driven through slowly: repairs the run car, and cashes out the stakes with no police
+        /// looking.
+        /// </summary>
         void UseStation(Ped player)
         {
-            bool safe = pursuit.State == Pursuit.Patrol || (pursuit.State == Pursuit.Escaping && !police.PlayerSeen);
-            if (!safe || !car.IsUsable || !player.IsInVehicle(car.Car) || car.Car.Speed * ToKmh > config.StationSpeed)
+            if (!car.IsUsable || !player.IsInVehicle(car.Car) || car.Car.Speed * ToKmh > config.StationSpeed)
             {
                 return;
             }
             int station = stations.At(car.Car.Position, StationReach);
-            if (station < 0 || !stations.IsReady(station, now, config.StationCooldown) || (score.Stakes == 0 && car.Health > 0.995f))
+            if (station < 0)
             {
                 return;
             }
-            stations.Use(station, now);
-            car.Repair();
-            int points = score.CashOut();
-            bool best = SaveBest();
-            log.Event(I($"gas station {station + 1}: {points} cashed out, winnings {score.Winnings}"));
-            Notify(points > 0 ? I($"Repaired, {points:N0} cashed out{(best ? ", new best" : "")}") : "Repaired");
+            bool repairs = car.Health < 0.995f && stations.IsReady(station, now, config.StationCooldown);
+            bool cashes = score.Stakes > 0 && pursuit.State != Pursuit.Chase && !police.PlayerSeen;
+            if (repairs)
+            {
+                stations.Use(station, now);
+                car.Repair();
+            }
+            if (!repairs && !cashes)
+            {
+                return;
+            }
+            int points = cashes ? score.CashOut() : 0;
+            string cashed = I($"{points:N0} cashed out{(cashes && SaveBest() ? ", new best" : "")}");
+            log.Event(I($"{(stations.IsGarage(station) ? "garage" : "gas station")} {station + 1}: {(repairs ? "repaired, " : "")}{cashed}, stakes {score.Stakes}, winnings {score.Winnings}, {pursuit.State}"));
+            Notify(!repairs ? cashed : cashes ? "Repaired, " + cashed : score.Stakes > 0 ? "Repaired, no cashing out with police after you" : "Repaired");
+        }
+
+        void Take(TakedownKind kind)
+        {
+            if (kind == TakedownKind.Shot)
+            {
+                pursuit.Takedown();
+                Gain("Police car destroyed", score.Shot(), heat.Takedown(false));
+                return;
+            }
+            bool clean = kind == TakedownKind.Clean;
+            if (!clean)
+            {
+                pursuit.Takedown();
+            }
+            Gain(clean ? "Clean takedown!" : "Takedown!", score.Takedown(now, heat.Level, clean), heat.Takedown(clean));
         }
 
         void Close()
@@ -421,6 +451,7 @@ namespace RivalCars.Heat
             {
                 log.Event(I($"clocked at {kmh} km/h"));
                 Offend("speed trap");
+                trapUntil = now + TrapMs;
                 police.Adopt(now, officer, config, heat.Level);
                 if (kmh >= config.TrapSpeed)
                 {
@@ -429,10 +460,10 @@ namespace RivalCars.Heat
             }
         }
 
-        /// <summary>At Heat 0, police go after the player only for an offense they see.</summary>
+        /// <summary>Police on patrol go after the player only for an offense they see, or a speed trap.</summary>
         bool IsPursued(Ped player, Entity target)
         {
-            if (!police.PlayerSeen || heat.Level > 0 || pursuit.State != Pursuit.Patrol)
+            if (!police.PlayerSeen || pursuit.State != Pursuit.Patrol || now < trapUntil)
             {
                 return police.PlayerSeen;
             }
@@ -442,9 +473,10 @@ namespace RivalCars.Heat
                 int flags = GameApi.NodeFlags(target.Position);
                 onHighway = flags >= 0 && (flags & HighwayFlag) != 0;
             }
-            string offense = Offense.Of(target.Speed * ToKmh, onHighway, GameApi.IsShooting(player), GameApi.SinceHitPed(), GameApi.SinceHitVehicle(), config);
+            string offense = Offense.Of(heat.Level, target.Speed * ToKmh, onHighway, race.On, GameApi.IsShooting(player), GameApi.SinceHitPed(), GameApi.SinceHitVehicle(), config);
             if (offense != null)
             {
+                log.Event("police see " + offense);
                 Offend(offense);
             }
             return offense != null;
@@ -461,7 +493,7 @@ namespace RivalCars.Heat
 
         void UpdatePursuit(float dt, Ped player, Entity target)
         {
-            PursuitChange change = pursuit.Update(dt, IsPursued(player, target), config.LostAfter, config.EscapeTime[heat.Level]);
+            PursuitChange change = pursuit.Update(dt, IsPursued(player, target), config.LostAfter, config.EscapeTime[heat.Level], config.SearchTime);
             if (pursuit.State == Pursuit.Chase && heat.Chase(dt))
             {
                 log.Event(I($"Heat {heat.Level} by time in the chase"));
@@ -475,6 +507,10 @@ namespace RivalCars.Heat
             if (change == PursuitChange.Escaped)
             {
                 Gain("Escaped", score.Escape(pursuit.ChaseTime, heat.Level), heat.Escape(pursuit.Takedowns));
+            }
+            else if (change == PursuitChange.GaveUp)
+            {
+                Notify("Police gave up the search");
             }
         }
 
@@ -514,7 +550,7 @@ namespace RivalCars.Heat
             guard.Refill(player);
             police.Hold(now, QuietMs);
             driveBy.Reset("after the reset", now);
-            log.Event(I($"reset done: car {scene.Restored}, dead {player.IsDead}, at {player.Position.X:0}, {player.Position.Y:0}"));
+            log.Event(I($"reset done: car {scene.Restored}, dead {player.IsDead}, at {player.Position.X:0}, {player.Position.Y:0}, game's blue {message.GameBlue.R} {message.GameBlue.G} {message.GameBlue.B}"));
             if (!scene.Restored)
             {
                 Notify("Car not created");

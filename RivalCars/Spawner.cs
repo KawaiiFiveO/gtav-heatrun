@@ -52,6 +52,9 @@ namespace RivalCars
         /// <summary>Rivals of the last call.</summary>
         public List<Rival> Called { get; } = new List<Rival>();
 
+        /// <summary>Rivals don't come the other way.</summary>
+        public bool SameWayOnly { get; set; }
+
         /// <summary>Cars are loading.</summary>
         public bool Busy => cars.Count > 0;
 
@@ -123,7 +126,7 @@ namespace RivalCars
                 return;
             }
             float speed = ((Entity)player.CurrentVehicle ?? player).Speed * ToKmh;
-            kind = called ? SpawnKind.Overtaking : plan.Kind(forced ? 0f : fleet.Config.OncomingChance, speed, cars.Min(Cruise));
+            kind = called ? SpawnKind.Overtaking : plan.Kind(forced || SameWayOnly ? 0f : fleet.Config.OncomingChance, speed, cars.Min(Cruise));
             loadStart = nextLoad = now;
             loaded = 0;
             slowestLoading = slowestAfter = 0f;

@@ -71,6 +71,16 @@ namespace RivalCars.Heat
         }
 
         /// <summary>
+        /// Whether a rival with no challenge going on is close enough to race, by the distance, m, the cosine between both
+        /// ways, and the player's speed, km/h.
+        /// </summary>
+        public static bool Meets(float distance, float sameWay, float playerKmh)
+        {
+            const float Near = 70f, SameWay = 0.7f, Slowest = 60f;
+            return distance < Near && sameWay > SameWay && playerKmh > Slowest;
+        }
+
+        /// <summary>
         /// Highest speed of a rival by its lead over the player, m, and the player's speed, m/s: one far ahead eases off, as
         /// the game doesn't load roads that far from the player.
         /// </summary>

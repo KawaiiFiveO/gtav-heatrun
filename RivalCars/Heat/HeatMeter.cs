@@ -25,7 +25,8 @@ namespace RivalCars.Heat
         /// <summary>place is 1 for first.</summary>
         public bool Race(int place) => place >= 1 && place <= config.HeatRaces.Length && Add(config.HeatRaces[place - 1]);
 
-        public bool Takedown() => Add(config.HeatTakedown);
+        /// <summary>clean is for a police car that crashed on its own.</summary>
+        public bool Takedown(bool clean) => Add(clean ? config.HeatCleanTakedown : config.HeatTakedown);
 
         public bool Trap(float kmh) => kmh >= config.TrapSpeed && Add(config.HeatTrap + config.HeatTrapPer10 * (kmh - config.TrapSpeed) / 10f);
 

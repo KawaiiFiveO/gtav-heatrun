@@ -61,6 +61,64 @@ namespace RivalCars.Tests
         }
 
         [Fact]
+        public void ForksComeInOrderWithTheRoadToTake()
+        {
+            var sides = new HashSet<int>();
+            int forks = 0;
+            foreach ((MapRoad road, RaceRoute route) in Routes())
+            {
+                float? before = null;
+                for (int i = 1; i < road.Nodes.Length - 1; i++)
+                {
+                    Fork? fork = route.NextFork(road.Nodes[i].Position, road.Nodes[i].Direction);
+                    if (fork.HasValue)
+                    {
+                        sides.Add(fork.Value.Side);
+                        forks++;
+                        Assert.InRange(fork.Value.Distance, 0f, route.Length);
+                        Assert.True(before == null || fork.Value.Distance < before + 1f, $"road {road.Index}, node {i}: {fork.Value.Distance} after {before}");
+                        before = fork.Value.Distance;
+                    }
+                }
+            }
+            Assert.True(forks > 100 && sides.Contains(-1) && sides.Contains(1));
+        }
+
+        [Fact]
+        public void ForkSideIsTheRoadsOwn()
+        {
+            var human = new HumanRoads();
+            // North, then left and right.
+            Vector3 start = new Vector3(0f, 0f, 0f), fork = new Vector3(0f, 600f, 0f), left = new Vector3(-6000f, 7000f, 0f), right = new Vector3(6000f, 7000f, 0f);
+            RoadMap map = RoadMap.Of(human, (Straight(start, fork), new[] { 1, 2 }), (Straight(fork, left), new[] { 0 }), (Straight(fork, right), new[] { 0 }));
+            for (int seed = 1; seed < 12; seed++)
+            {
+                RaceRoute route = RaceRoute.Make(map, new Vector3(0f, 100f, 0f), new Vector3(0f, 1f, 0f), 3000f, new Random(seed));
+                Fork at = route.NextFork(new Vector3(0f, 200f, 0f), new Vector3(0f, 1f, 0f)).Value;
+                Assert.Equal(route.Goal.X < 0f ? -1 : 1, at.Side);
+                Assert.InRange(at.Distance, 395f, 405f);
+                Assert.Null(route.NextFork(new Vector3(9000f, 0f, 0f), new Vector3(0f, 1f, 0f)));
+            }
+        }
+
+        static Vector3[] Straight(Vector3 from, Vector3 to)
+        {
+            int count = (int)(from.DistanceTo(to) / 30f);
+            return Enumerable.Range(0, count + 1).Select(i => from + (to - from) * (i / (float)count)).ToArray();
+        }
+
+        [Fact]
+        public void PlacesAheadAreThatFar()
+        {
+            foreach (MapRoad road in Map.Roads.Where(r => r.Highway && !r.Street && !r.LaneChange && r.Length > 250f))
+            {
+                RoadNode node = Map.NodeAhead(road, 100f, 400f);
+                Assert.InRange(node.Position.DistanceTo(Map.PointAhead(road, 500f)), 0f, 170f);
+                Assert.InRange(Map.PointAhead(road, 100f).DistanceTo(node.Position), 60f, 620f);
+            }
+        }
+
+        [Fact]
         public void NoneOffTheMap() => Assert.Null(RaceRoute.Make(Map, new Vector3(9000f, 9000f, 0f), new Vector3(1f, 0f, 0f), 3000f, new Random(1)));
 
         [Fact]
@@ -131,6 +189,13 @@ namespace RivalCars.Tests
         [InlineData(11, "11th")]
         [InlineData(22, "22nd")]
         public void NamesPlaces(int place, string name) => Assert.Equal(name, Race.Ordinal(place));
+
+        [Theory]
+        [InlineData(40f, 1f, 150f, true)]
+        [InlineData(120f, 1f, 150f, false)]
+        [InlineData(40f, -1f, 150f, false)]
+        [InlineData(40f, 1f, 30f, false)]
+        public void RacesARivalCloseAndGoingTheSameWay(float distance, float way, float kmh, bool meets) => Assert.Equal(meets, Race.Meets(distance, way, kmh));
 
         [Fact]
         public void RivalsFarAheadEaseOff()

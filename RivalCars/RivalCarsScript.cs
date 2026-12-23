@@ -227,6 +227,7 @@ namespace RivalCars
             }
             if ((on && !Testing && !heat.Racing) || spawner.Busy)
             {
+                spawner.SameWayOnly = heat.On;
                 spawner.Update(now, dt, player, ReadSettings);
             }
             frameWatch.Mark("spawning and removal");

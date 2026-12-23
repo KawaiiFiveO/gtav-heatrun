@@ -265,6 +265,35 @@ namespace RivalCars
             }
         }
 
+        /// <summary>The node this far past a place on a road, m, or the first after it, going straight on at forks.</summary>
+        public RoadNode NodeAhead(MapRoad road, float along, float distance)
+        {
+            along = GoOn(ref road, along + distance);
+            int node = Array.FindIndex(road.Along, a => a >= along);
+            return road.Nodes[node < 0 ? road.Nodes.Length - 1 : node];
+        }
+
+        /// <summary>The place this far from a road's start, m, going straight on at forks.</summary>
+        public Vector3 PointAhead(MapRoad road, float distance)
+        {
+            float along = GoOn(ref road, distance);
+            int node = Math.Max(1, Array.FindIndex(road.Along, a => a >= along));
+            Vector3 from = road.Nodes[node - 1].Position, to = road.Nodes[node].Position;
+            return from + (to - from) * Math.Max(0f, Math.Min(1f, (along - road.Along[node - 1]) / Math.Max(0.1f, road.Along[node] - road.Along[node - 1])));
+        }
+
+        /// <summary>The road a distance from a road's start is on, and the distance along that one, m.</summary>
+        float GoOn(ref MapRoad road, float distance)
+        {
+            const int MostRoads = 60;
+            for (int i = 0; i < MostRoads && distance > road.Length; i++)
+            {
+                distance -= road.Length;
+                road = Straightest(road.Next, road.Nodes[road.Nodes.Length - 1].Direction, false);
+            }
+            return Math.Min(distance, road.Length);
+        }
+
         /// <summary>The road most in line with way at the place they share; null for none.</summary>
         public MapRoad Straightest(IReadOnlyList<int> roads, Vector3 way, bool back)
         {

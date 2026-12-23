@@ -9,14 +9,14 @@ namespace RivalCars.Tests
 {
     public class PursuitStateTests
     {
-        const float Dt = 0.1f, LostAfter = 1f, EscapeTime = 8f;
+        const float Dt = 0.1f, LostAfter = 1f, EscapeTime = 8f, SearchTime = 60f;
 
         static PursuitChange Run(PursuitState pursuit, float seconds, bool seen)
         {
             var last = PursuitChange.None;
             for (int i = 0; i < (int)Math.Round(seconds / Dt); i++)
             {
-                PursuitChange change = pursuit.Update(Dt, seen, LostAfter, EscapeTime);
+                PursuitChange change = pursuit.Update(Dt, seen, LostAfter, EscapeTime, SearchTime);
                 last = change == PursuitChange.None ? last : change;
             }
             return last;
@@ -45,8 +45,33 @@ namespace RivalCars.Tests
             Assert.Equal(PursuitChange.Found, Run(pursuit, 0.1f, true));
             Assert.Equal(0f, pursuit.Escape);
             Assert.Equal(PursuitChange.Lost, Run(pursuit, 8f, false));
+            Assert.False(pursuit.Free);
             Assert.Equal(PursuitChange.Escaped, Run(pursuit, 1.5f, false));
+            Assert.Equal(Pursuit.Searching, pursuit.State);
+            Assert.True(pursuit.Free);
+        }
+
+        [Fact]
+        public void PoliceSearchForAWhileAfterAnEscapeThenGiveUp()
+        {
+            var pursuit = new PursuitState();
+            Run(pursuit, 10f, true);
+            Assert.Equal(PursuitChange.Escaped, Run(pursuit, 50f, false));
+            Assert.Equal(Pursuit.Searching, pursuit.State);
+            Assert.Equal(PursuitChange.GaveUp, Run(pursuit, 12f, false));
             Assert.Equal(Pursuit.Patrol, pursuit.State);
+        }
+
+        [Fact]
+        public void BeingFoundInTheSearchStartsAnotherChase()
+        {
+            var pursuit = new PursuitState();
+            Run(pursuit, 10f, true);
+            Run(pursuit, 20f, false);
+            Assert.Equal(PursuitChange.Started, Run(pursuit, Dt, true));
+            Assert.Equal(Dt, pursuit.ChaseTime, 3);
+            Assert.Equal(PursuitChange.Escaped, Run(pursuit, 50f, false));
+            Assert.Equal(Pursuit.Searching, pursuit.State);
         }
 
         [Fact]
@@ -58,7 +83,7 @@ namespace RivalCars.Tests
             pursuit.Takedown();
             pursuit.Takedown();
             Run(pursuit, 10f, false);
-            Assert.Equal(Pursuit.Patrol, pursuit.State);
+            pursuit.Takedown();
             Assert.Equal(2, pursuit.Takedowns);
             Assert.InRange(pursuit.ChaseTime, 10.9f, 11.1f);
             Run(pursuit, Dt, true);
@@ -253,10 +278,13 @@ namespace RivalCars.Tests
         public void ReadsTheShippedFileInAnyCulture() => Culture.Run("pt-BR", () =>
         {
             StationList stations = StationList.Load(Shipped);
-            Assert.Equal(27, stations.Count);
+            Assert.Equal(32, stations.Count);
+            Assert.Equal(new[] { 27, 28, 29, 30, 31 }, Enumerable.Range(0, stations.Count).Where(stations.IsGarage));
             // Mission Row police station.
             Vector3 node = stations.Nearest(new Vector3(399f, -990f, 28f)).Value;
             Assert.Equal(new[] { 260.5f, -1260.5f }, new[] { node.X, node.Y });
+            // At a garage's door.
+            Assert.True(stations.Nearest(stations.Middle(29)).Value.DistanceTo(stations.Middle(29)) > 100f);
         });
 
         [Fact]
@@ -264,7 +292,7 @@ namespace RivalCars.Tests
         {
             using (var dir = new TempDir())
             {
-                Assert.Equal(1, StationList.Load(dir.File("a.csv", "x,y\n1,2,3,4,5,6\n1,2,3,4,5,six\n\n")).Count);
+                Assert.Equal(1, StationList.Load(dir.File("a.csv", "x,y\n1,2,3,4,5,6,gas\n1,2,3,4,5,six,gas\n1,2,3,4,5,6\n\n")).Count);
                 StationList none = StationList.Load(dir.File("missing.csv"));
                 Assert.Equal(0, none.Count);
                 Assert.Null(none.Nearest(Vector3.Zero));
@@ -272,37 +300,144 @@ namespace RivalCars.Tests
         }
     }
 
-    public class PlayerTrailTests
+    public class PoliceRadioTests
     {
-        static PlayerTrail North(float length)
+        static readonly Vector3 Player = new Vector3(1000f, 500f, 20f), Way = new Vector3(0f, 60f, 0f);
+
+        static PoliceRadio Heard(int seed = 1)
         {
-            var trail = new PlayerTrail();
-            for (float y = 0f; y <= length; y += 4f)
+            var radio = new PoliceRadio(new Random(seed));
+            radio.Update(0, true, Player, Way, 5f, 60f);
+            radio.Update(2000, true, Player, Way, 5f, 60f);
+            return radio;
+        }
+
+        [Fact]
+        public void ReportsLateAndNowAndThen()
+        {
+            var radio = new PoliceRadio(new Random(1));
+            int[] reports = Enumerable.Range(0, 200).Select(i => i * 100).Where(t => radio.Update(t, true, Player, Way, 5f, 60f)).ToArray();
+            Assert.Equal(new[] { 1500, 6500, 11500, 16500 }, reports);
+        }
+
+        [Fact]
+        public void NothingNewWithNoOneSeeingThePlayer()
+        {
+            PoliceRadio radio = Heard();
+            Assert.False(radio.Update(60000, false, Player * 2f, Way, 5f, 60f));
+            Assert.Equal(Player, radio.Seen);
+            radio.Clear();
+            Assert.False(radio.Heard);
+            Assert.False(radio.Update(60000, true, Player, Way, 5f, 60f));
+        }
+
+        [Fact]
+        public void PlacesAreOffByUpToTheError()
+        {
+            for (int seed = 1; seed < 30; seed++)
             {
-                trail.Add(new Vector3(0f, y, 0f), 0f);
+                PoliceRadio radio = Heard(seed);
+                Assert.True(radio.Heard);
+                Assert.InRange(radio.Place.DistanceTo(Player), 17.9f, 60.1f);
+                Assert.True(radio.PlaceFor(3).DistanceTo(radio.PlaceFor(4)) > 20f);
             }
-            return trail;
+        }
+    }
+
+    public class SearchAreaTests
+    {
+        static readonly Vector3 Lost = new Vector3(200f, -300f, 30f);
+
+        [Fact]
+        public void StartsWhereThePlayerWasHeaded()
+        {
+            var area = new SearchArea(new Random(1));
+            area.Begin(0, Lost, new Vector3(20f, 0f, 0f));
+            Assert.Equal(Lost + new Vector3(80f, 0f, 0f), area.Middle);
+            area.Begin(0, Lost, new Vector3(0f, 90f, 0f));
+            Assert.Equal(200f, area.Middle.DistanceTo(Lost), 1);
         }
 
         [Fact]
-        public void GivesPlacesBehindLatestFirst()
+        public void KnowsRoughlyWhereThePlayerIsAndNotExactly()
         {
-            float[] found = North(400f).Behind(new Vector3(0f, 400f, 0f), new Vector3(0f, 1f, 0f), 150f, 300f).Select(p => p.Position.Y).ToArray();
-            Assert.NotEmpty(found);
-            Assert.All(found, y => Assert.InRange(y, 100f, 250f));
-            Assert.Equal(found.OrderByDescending(y => y), found);
+            var area = new SearchArea(new Random(3));
+            area.Begin(0, Lost, Vector3.Zero);
+            Vector3 player = Lost;
+            float before = area.Radius;
+            for (int t = 0; t <= 60000; t += 100)
+            {
+                player += new Vector3(1.5f, 0f, 0f);
+                area.Update(t, 0.1f, player);
+                if (t > 0 && t % 9000 == 0)
+                {
+                    Assert.InRange(area.Middle.DistanceTo(player), area.Radius * 0.29f, area.Radius * 0.81f);
+                }
+            }
+            Assert.InRange(area.Radius, before * 2f, 400f);
         }
 
         [Fact]
-        public void LeavesOutPlacesAheadOfAPlayerWhoTurnedBack() =>
-            Assert.Empty(North(400f).Behind(new Vector3(0f, 400f, 0f), new Vector3(0f, -1f, 0f), 150f, 300f));
+        public void PoliceSpreadOutInTheArea()
+        {
+            for (int seed = 1; seed < 20; seed++)
+            {
+                var area = new SearchArea(new Random(seed));
+                area.Begin(0, Lost, Vector3.Zero);
+                area.Update(1000, 30f, Lost);
+                var places = new System.Collections.Generic.List<Vector3>();
+                for (int cop = 0; cop < 5; cop++)
+                {
+                    places.Add(area.Pick(places));
+                }
+                Assert.All(places, p => Assert.True(p.DistanceTo2D(area.Middle) <= area.Radius + 0.1f));
+                Assert.True(places.SelectMany((p, i) => places.Skip(i + 1).Select(o => o.DistanceTo2D(p))).Min() > area.Radius * 0.25f);
+            }
+        }
 
         [Fact]
-        public void StartsOverAfterAJump()
+        public void DoesNotSearchTheSamePlaceAgain()
         {
-            PlayerTrail trail = North(400f);
-            trail.Add(new Vector3(3000f, 0f, 0f), 0f);
-            Assert.DoesNotContain(trail.Behind(new Vector3(3000f, 0f, 0f), new Vector3(1f, 0f, 0f), 0f, 5000f), p => p.Position.X < 3000f);
+            var area = new SearchArea(new Random(7));
+            area.Begin(0, Lost, Vector3.Zero);
+            Vector3 first = area.Pick(Array.Empty<Vector3>());
+            area.Done(first);
+            Assert.True(area.Pick(Array.Empty<Vector3>()).DistanceTo2D(first) > 60f);
+        }
+    }
+
+    public class CopSightTests
+    {
+        static readonly Vector3 North = new Vector3(0f, 1f, 0f);
+
+        [Theory]
+        [InlineData(0f, 100f, false, true)]
+        [InlineData(80f, 60f, false, true)]
+        [InlineData(100f, 10f, false, false)]
+        [InlineData(0f, -100f, false, false)]
+        [InlineData(0f, -20f, false, true)]
+        [InlineData(0f, -100f, true, true)]
+        [InlineData(0f, 210f, true, false)]
+        public void SeesAheadAndAllAroundOnceAlert(float x, float y, bool alert, bool sees) =>
+            Assert.Equal(sees, CopSight.Reaches(Vector3.Zero, North, new Vector3(x, y, 0f), 200f, alert));
+    }
+
+    public class SpinOutsTests
+    {
+        static int Count(float times, float heavy, float grip)
+        {
+            var spins = new SpinOuts(new Random(5), times, heavy);
+            return Enumerable.Range(0, 1000000).Count(i => spins.Update(2f, grip));
+        }
+
+        [Fact]
+        public void HappenInHardCurvesAtTheRate()
+        {
+            // 2000 km.
+            Assert.InRange(Count(0.6f, 0f, 0.8f), 100, 140);
+            Assert.InRange(Count(0.6f, 1f, 0.8f), 210, 270);
+            Assert.Equal(0, Count(0.6f, 1f, 0.3f));
+            Assert.Equal(0, Count(0f, 1f, 1f));
         }
     }
 
@@ -563,6 +698,9 @@ namespace RivalCars.Tests
         }
 
         [Fact]
+        public void GetsGoingAheadOfAFastPlayer() => Assert.True(Run(new RoadChoice(), 1f, kmh: 220f, ahead: -120f));
+
+        [Fact]
         public void LeavesSlowOrTurnedPlayersToTheGame()
         {
             var choice = new RoadChoice();
@@ -571,7 +709,9 @@ namespace RivalCars.Tests
             Assert.True(Run(choice, 2f, kmh: 50f));
             Assert.False(Run(choice, 2f, kmh: 30f));
             Run(choice, 1f);
-            Assert.False(Run(choice, 2f, ahead: -80f));
+            Assert.False(Run(choice, 2f, kmh: 80f, ahead: -80f));
+            Run(choice, 1f);
+            Assert.False(Run(choice, 2f, ahead: -200f));
             Run(choice, 1f);
             Assert.False(Run(choice, 2f, way: -1f));
             Assert.False(Run(choice, 2f, cop: false));
@@ -580,10 +720,13 @@ namespace RivalCars.Tests
 
     public class CopStyleTests
     {
+        static readonly HeatConfig Config = HeatSettings.From("");
+        static readonly CarLimits Usual = new CarLimits { Top = 53f, Accel = 8f, Brake = 18f, Grip = 20f };
+
         [Fact]
         public void PoliceDriveAProfileHarderByHeat()
         {
-            Style smooth = Style.Presets.First(s => s.Name == "smooth"), low = CopStyle.From(smooth, 0), high = CopStyle.From(smooth, 5);
+            Style smooth = Style.Presets.First(s => s.Name == "smooth"), low = CopStyle.From(smooth, 0, Config), high = CopStyle.From(smooth, 5, Config);
             Assert.Equal(0.75f, smooth.Cornering);
             Assert.True(low.Cornering > smooth.Cornering && high.Cornering > low.Cornering);
             Assert.True(low.Clearance < smooth.Clearance && low.Weaving > smooth.Weaving);
@@ -593,7 +736,7 @@ namespace RivalCars.Tests
         public void KeepsWhatElseAProfileHas()
         {
             Style fast = Style.Presets.First(s => s.Name == "fast-straights");
-            Assert.Equal(fast.Lane, CopStyle.From(fast, 3).Lane);
+            Assert.Equal(fast.Lane, CopStyle.From(fast, 3, Config).Lane);
         }
 
         [Fact]
@@ -607,10 +750,40 @@ namespace RivalCars.Tests
         }
 
         [Fact]
-        public void PowerRaisesTheCarsLimits()
+        public void PoliceMakeMoreMistakesThanAnyRival()
         {
-            CarLimits car = CopStyle.Limits(new CarLimits { Top = 60f, Accel = 8f, Brake = 18f, Grip = 21f }, 0.5f);
-            Assert.Equal(new[] { 90f, 12f, 21f, 24.5f }, new[] { car.Top, car.Accel, car.Brake, car.Grip });
+            foreach (Style style in Style.Presets)
+            {
+                Style cop = CopStyle.From(style, 5, Config);
+                Assert.True(cop.CarHits > Style.Presets.Max(s => s.CarHits) && cop.WallHits > Style.Presets.Max(s => s.WallHits));
+            }
+        }
+
+        [Theory]
+        [InlineData(85f, 0, 85f * 0.9f)]
+        [InlineData(85f, 5, 85f * 1.06f)]
+        [InlineData(30f, 0, 200f / 3.6f)]
+        [InlineData(30f, 5, 200f / 3.6f)]
+        public void TopSpeedGoesByThePlayersCarWithAFloor(float player, int heat, float top) =>
+            Assert.Equal(top, CopStyle.Limits(Usual, 0f, player, Config, heat).Top, 2);
+
+        [Fact]
+        public void TrucksAreWorseAndModelsDiffer()
+        {
+            CarLimits car = CopStyle.Limits(Usual, 0f, 85f, Config, 3), truck = CopStyle.Limits(Usual, 1f, 85f, Config, 3);
+            Assert.True(truck.Top < car.Top && truck.Accel < car.Accel && truck.Brake < car.Brake);
+            Assert.Equal(0.75f, truck.Grip / car.Grip, 3);
+            float fast = CopStyle.Limits(new CarLimits { Top = 90f, Accel = 8f, Brake = 18f, Grip = 20f }, 0f, 85f, Config, 3).Top;
+            Assert.Equal(1.07f, fast / car.Top, 3);
+            Assert.Equal(new[] { 0f, 0.5f, 1f }, new[] { 1800f, 2200f, 8000f }.Select(CopStyle.Heaviness));
+        }
+
+        [Fact]
+        public void PowerRaisesTheRest()
+        {
+            CarLimits low = CopStyle.Limits(Usual, 0f, 85f, Config, 0), high = CopStyle.Limits(Usual, 0f, 85f, Config, 5);
+            Assert.Equal(new[] { 8.8f, 12.8f }, new[] { low.Accel, high.Accel });
+            Assert.True(high.Grip > low.Grip && high.Brake > low.Brake);
         }
     }
 
@@ -644,15 +817,23 @@ namespace RivalCars.Tests
         [InlineData(140f, true, null)]
         [InlineData(160f, true, "speeding")]
         public void SpeedingDependsOnTheRoad(float kmh, bool highway, string offense) =>
-            Assert.Equal(offense, Offense.Of(kmh, highway, false, -1, -1, Config));
+            Assert.Equal(offense, Offense.Of(0, kmh, highway, false, false, -1, -1, Config));
+
+        [Fact]
+        public void AfterThatOnlyRacesAndCrimesCount()
+        {
+            Assert.Null(Offense.Of(1, 300f, true, false, false, -1, -1, Config));
+            Assert.Equal("racing", Offense.Of(5, 80f, true, true, false, -1, -1, Config));
+            Assert.Equal("shooting", Offense.Of(5, 80f, true, false, true, -1, -1, Config));
+        }
 
         [Fact]
         public void CrimesCountAtAnySpeedWhileFresh()
         {
-            Assert.Equal("shooting", Offense.Of(0f, false, true, -1, -1, Config));
-            Assert.Equal("hit someone", Offense.Of(50f, false, false, 100, -1, Config));
-            Assert.Equal("hit a vehicle", Offense.Of(50f, false, false, 60000, 100, Config));
-            Assert.Null(Offense.Of(50f, false, false, 60000, 60000, Config));
+            Assert.Equal("shooting", Offense.Of(0, 0f, false, false, true, -1, -1, Config));
+            Assert.Equal("hit someone", Offense.Of(0, 50f, false, false, false, 100, -1, Config));
+            Assert.Equal("hit a vehicle", Offense.Of(0, 50f, false, false, false, 60000, 100, Config));
+            Assert.Null(Offense.Of(0, 50f, false, false, false, 60000, 60000, Config));
         }
     }
 

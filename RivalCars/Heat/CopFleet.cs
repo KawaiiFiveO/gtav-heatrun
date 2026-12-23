@@ -9,19 +9,45 @@ using RadarDetector;
 
 namespace RivalCars.Heat
 {
-    /// <summary>A run's police: creates and removes cars, looks for the player, and gives orders.</summary>
+    /// <summary>How a police car was taken down: by the player's car, with weapons, or crashed on its own in the chase.</summary>
+    enum TakedownKind { Rammed, Shot, Clean }
+
+    /// <summary>
+    /// A run's police: creates and removes cars, looks for the player, and gives orders. Each car acts by what it knows: those
+    /// that see the player chase, and the others go by radio.
+    /// </summary>
     sealed class CopFleet
     {
         const float ToKmh = 3.6f;
-        const int LookMs = 200, TryMs = 250, LoadMs = 10000, SpawnGapMs = 2500, KeepWreckMs = 20000;
-        /// <summary>Patrols start this far away, and are removed past PatrolEnd, m.</summary>
-        const float PatrolNear = 300f, PatrolFar = 600f, PatrolEnd = 800f;
+        const int LookMs = 200, TryMs = 250, LoadMs = 10000, KeepWreckMs = 20000;
+        /// <summary>Time between new patrols, ms.</summary>
+        const int LeastPatrolGapMs = 5000, MostPatrolGapMs = 15000;
+        /// <summary>Patrols are removed this far away, m.</summary>
+        const float PatrolEnd = 1100f;
+        /// <summary>New cars come up to this much farther than the closest they can, m; and farther for a fast player, by this time of driving, s, up to FarStart, m.</summary>
+        const float StartSpan = 250f, StartTime = 6f, FarStart = 600f;
+        /// <summary>A car that appears this far away in plain view isn't noticed, m.</summary>
+        const float Unnoticed = 500f;
         /// <summary>Free of vehicles around a new car; to the right of a road node; a wreck is kept this close, m.</summary>
         const float Clear = 9f, LaneOffset = 3f, WreckRange = 150f;
         /// <summary>Officers get out this close to a player on foot; a place searched counts as reached, m.</summary>
         const float FightRange = 40f, Reached = 30f;
-        /// <summary>A car is moved after standing still for this long out of view, s, and this far from the player, m.</summary>
-        const float StuckTime = 5f, StuckRange = 40f;
+        /// <summary>A place is searched for this long at most, ms.</summary>
+        const int SearchMs = 20000;
+        /// <summary>A car that lost the player is removed after standing still for this long out of view, s, and this far from them, m.</summary>
+        const float StuckTime = 5f, StuckRange = 100f;
+        /// <summary>A crash counts as one in the chase this long after the car was in it, s.</summary>
+        const float CrashTime = 8f;
+        /// <summary>Police go this far ahead of the player, by their speed, s, and at least and at most, m.</summary>
+        const float AheadTime = 8f, AheadLeast = 300f, AheadMost = 700f;
+        /// <summary>Speed of a new car, on the road ahead and elsewhere, m/s.</summary>
+        const float AheadStart = 20f, Start = 10f;
+        /// <summary>Player's road of the map is this close, m.</summary>
+        const float OnRoad = 14f;
+        /// <summary>An officer handed over keeps the player in sight this long, ms.</summary>
+        const int HandedMs = 2500;
+        /// <summary>Until the first car in a run, a speed for the player's, m/s.</summary>
+        const float UsualTop = 80f;
         /// <summary>A stopped car this close to the player isn't broken down, m.</summary>
         const float Beside = 15f;
         /// <summary>Crashes this close to the player do the Heat level's damage, m.</summary>
@@ -32,25 +58,28 @@ namespace RivalCars.Heat
         const float RivalRange = 500f;
         /// <summary>Above this speed, m/s, patrols start ahead of the player, within AheadAngle to each side, rad.</summary>
         const float FastPlayer = 20f, AheadAngle = 0.9f;
-        /// <summary>An officer handed over keeps the player in sight this long, ms.</summary>
-        const int HandedMs = 2500;
 
         readonly List<Cop> cops = new List<Cop>();
-        readonly PlayerTrail trail = new PlayerTrail();
         readonly Fleet fleet;
         readonly Random random;
+        readonly PoliceRadio radio;
+        readonly SearchArea area;
         readonly Action<string> log;
         int nextId = 1, nextTry, nextSpawn, loadStart;
         string carName;
-        Vector3 lastSeen;
-        int nextMap;
+        Vector3 lastSeen, lastWay;
+        int nextMap, rideModel;
         bool playerOnMap;
+        float rideTop = UsualTop;
+        Pursuit before;
 
         /// <summary>fleet has the roads and profiles.</summary>
         public CopFleet(Fleet fleet, Action<string> log)
         {
             this.fleet = fleet;
             random = fleet.Random;
+            radio = new PoliceRadio(random);
+            area = new SearchArea(random);
             this.log = log;
         }
 
@@ -64,14 +93,15 @@ namespace RivalCars.Heat
         /// <summary>Distance to the nearest that can arrest the player, m; not those after rivals.</summary>
         public float Nearest(Vector3 player) => Active.Where(c => c.Prey == null).Select(c => c.Body.Position.DistanceTo(player)).DefaultIfEmpty(float.MaxValue).Min();
 
-        /// <summary>racing are the rivals of a race. Returns the takedowns since the last frame: by the player's car, and with weapons.</summary>
-        public (int Rammed, int Shot) Update(int now, float dt, Ped player, Pursuit state, IReadOnlyList<Rival> racing, HeatConfig config, int heat)
+        /// <summary>racing are the rivals of a race. Returns the takedowns since the last frame.</summary>
+        public List<TakedownKind> Update(int now, float dt, Ped player, Pursuit state, IReadOnlyList<Rival> racing, HeatConfig config, int heat)
         {
             Vehicle ride = player.CurrentVehicle;
             Entity target = (Entity)ride ?? player;
-            if (ride != null)
+            if (ride != null && ride.Model.Hash != rideModel)
             {
-                trail.Add(ride.Position, ride.Heading);
+                rideModel = ride.Model.Hash;
+                rideTop = Rival.LimitsOf(ride.Model).Top;
             }
             foreach (Cop gone in cops.Where(c => !c.Exists).ToList())
             {
@@ -85,36 +115,44 @@ namespace RivalCars.Heat
             {
                 nextMap = now + LookMs;
                 playerOnMap = ride != null && CopDriver.OnMap(fleet, ride);
-                ShareRivals(state, racing, target.Position);
+                ShareRivals(now, state, racing, target.Position, config);
                 foreach (Cop cop in Active)
                 {
                     cop.OnMap = CopDriver.OnMap(fleet, cop.Car);
                     cop.PreyOnMap = cop.Prey != null && CopDriver.OnMap(fleet, cop.Prey.Car);
                 }
             }
+            Inform(now, dt, target, state, config, heat);
             float weather = fleet.Config.InRain(Function.Call<float>(Hash.GET_RAIN_LEVEL));
-            int rammed = 0, shot = 0, slot = 0;
+            var takedowns = new List<TakedownKind>();
+            int slot = 0;
             foreach (Cop cop in Active.OrderBy(c => c.Car.Position.DistanceToSquared(target.Position)).ToList())
             {
-                if (CheckCondition(cop, now, dt, player, target, config))
+                if (CheckCondition(cop, now, dt, player, target, config) is TakedownKind kind)
                 {
-                    rammed += cop.Condition.ByWeapon ? 0 : 1;
-                    shot += cop.Condition.ByWeapon ? 1 : 0;
+                    takedowns.Add(kind);
                 }
                 if (!cop.Condition.Disabled)
                 {
                     cop.Update(dt);
                     cop.SetDamage(now, target, NearRange);
-                    Look(cop, now, target, config.Sight[heat]);
+                    Look(cop, now, target, state, config, heat);
                     Rival prey = cop.Prey;
                     Vehicle chased = prey?.Car ?? ride;
+                    bool knows = state == Pursuit.Chase && cop.Knows(now, config.LostAfter);
+                    bool chases = chased != null && state == Pursuit.Chase && (prey != null || knows);
+                    if (knows && prey == null)
+                    {
+                        cop.Chases(now);
+                        cop.Forget();
+                    }
                     // One car after a rival can always attack.
                     bool attacker = prey != null || cop.Attacking || cops.Count(c => c.Prey == null && c.Attacking) < config.Attackers[heat];
-                    if (state == Pursuit.Chase && chased != null && cop.TakesRoad(now, dt, chased, prey != null ? cop.PreyOnMap : playerOnMap))
+                    CopTask was = cop.Task;
+                    if (chases && cop.TakesRoad(now, dt, chased, prey != null ? cop.PreyOnMap : playerOnMap))
                     {
-                        bool started = cop.Task != CopTask.Road;
-                        cop.DriveRoad(now, dt, chased, fleet, config, heat, attacker, prey != null ? 0 : slot++, weather, log);
-                        if (started)
+                        cop.DriveRoad(now, dt, chased, rideTop, fleet, config, heat, attacker, prey != null ? 0 : slot++, weather, log);
+                        if (was != CopTask.Road)
                         {
                             cop.SetSiren(true, true);
                         }
@@ -122,11 +160,10 @@ namespace RivalCars.Heat
                     else
                     {
                         cop.LeaveRoad();
-                        if (state == Pursuit.Chase && chased != null)
+                        if (chases)
                         {
-                            CopTask before = cop.Task;
                             cop.ChaseSlow(now, dt, prey?.Driver ?? player, chased, config, heat, attacker, random);
-                            if (before == CopTask.None || before == CopTask.Patrol || before == CopTask.Search)
+                            if (was != CopTask.Chase && was != CopTask.Ram && was != CopTask.Block)
                             {
                                 cop.SetSiren(true, true);
                             }
@@ -134,15 +171,16 @@ namespace RivalCars.Heat
                         else
                         {
                             cop.StopAttack();
-                            Direct(cop, now, player, state);
+                            Direct(cop, now, player, state, knows);
                         }
                     }
-                    cop.ShowBlip(config.CopBlips, state != Pursuit.Patrol, now);
+                    cop.ShowBlip(config.CopBlips, state == Pursuit.Chase || state == Pursuit.Escaping, now);
                 }
             }
             if (PlayerSeen || state == Pursuit.Patrol)
             {
                 lastSeen = target.Position;
+                lastWay = target.Velocity;
             }
             if (now >= nextTry)
             {
@@ -150,11 +188,77 @@ namespace RivalCars.Heat
                 Clean(now, target, state, config);
                 Fill(now, target, state, config, heat);
             }
-            return (rammed, shot);
+            return takedowns;
         }
 
-        /// <summary>In a race with a chase on, one police car goes after each rival, and at least one stays with the player.</summary>
-        void ShareRivals(Pursuit state, IReadOnlyList<Rival> racing, Vector3 player)
+        /// <summary>What police without sight of the player go by: the radio in a chase, and the area to search after it.</summary>
+        void Inform(int now, float dt, Entity target, Pursuit state, HeatConfig config, int heat)
+        {
+            bool searching = state == Pursuit.Escaping || state == Pursuit.Searching, searched = before == Pursuit.Escaping || before == Pursuit.Searching;
+            if (state != before)
+            {
+                if (searching != searched)
+                {
+                    cops.ForEach(c => c.Forget());
+                }
+                if (state != Pursuit.Chase)
+                {
+                    radio.Clear();
+                }
+                if (searching && !searched)
+                {
+                    area.Begin(now, lastSeen, lastWay);
+                }
+                before = state;
+            }
+            if (searching)
+            {
+                area.Update(now, dt, target.Position);
+            }
+            else if (state == Pursuit.Chase && radio.Update(now, PlayerSeen, target.Position, target.Velocity, config.RadioEvery, config.RadioError))
+            {
+                SendAhead(now, config, heat);
+            }
+        }
+
+        /// <summary>After a report, sends cars that are ahead of the player already farther ahead, up to the Heat level's number.</summary>
+        void SendAhead(int now, HeatConfig config, int heat)
+        {
+            Vector3 way = Flatland.Flat(radio.Velocity);
+            if (radio.Velocity.Length() < 3f || !PlaceAhead(radio.Seen, way, Math.Max(AheadLeast, Math.Min(AheadMost, radio.Velocity.Length() * AheadTime)), out Vector3 place))
+            {
+                return;
+            }
+            float left = radio.Seen.DistanceTo(place);
+            foreach (Cop cop in Active.Where(c => c.Ahead && Vector3.Dot(c.Car.Position - radio.Seen, way) < 0f))
+            {
+                cop.Forget();
+            }
+            IEnumerable<Cop> able = Active.Where(c => c.Prey == null && c.Driving && !c.Ahead && !c.Knows(now, config.LostAfter) && c.Car.Position.DistanceTo(place) < left * 0.8f);
+            foreach (Cop cop in able.OrderBy(c => c.Car.Position.DistanceTo(place)).Take(Math.Max(0, config.Ahead[heat] - Active.Count(c => c.Ahead))).ToList())
+            {
+                cop.Ahead = true;
+                log(I($"cop {cop.Id} sent ahead: {cop.Car.Position.DistanceTo(place):0} m to go, {left:0} m ahead of the player"));
+            }
+            foreach (Cop cop in Active.Where(c => c.Ahead))
+            {
+                cop.Goal = place;
+            }
+        }
+
+        /// <summary>A place on the player's road ahead of them, where they go if they go straight on.</summary>
+        bool PlaceAhead(Vector3 from, Vector3 way, float distance, out Vector3 place)
+        {
+            if (fleet.Map.Find(from, way, OnRoad, out MapRoad road, out float along))
+            {
+                place = fleet.Map.NodeAhead(road, along, distance).Position;
+                return true;
+            }
+            return GameApi.TrafficHeading(from + way * distance, out _, out place);
+        }
+
+        /// <summary>In a race with a chase on, one police car goes after each rival, and at least one that sees the player, or is the closest, stays with them.</summary>
+        void ShareRivals(int now, Pursuit state, IReadOnlyList<Rival> racing, Vector3 player, HeatConfig config)
         {
             List<Rival> rivals = state == Pursuit.Chase ? racing.Where(r => r.Car.Position.DistanceTo(player) < RivalRange).ToList() : new List<Rival>();
             foreach (Cop cop in cops.Where(c => c.Prey != null))
@@ -175,7 +279,8 @@ namespace RivalCars.Heat
                 }
                 return;
             }
-            List<Cop> free = own.Where(c => c.Driving && !c.Attacking).ToList();
+            Cop stays = own.OrderBy(c => c.Knows(now, config.LostAfter) ? 0 : 1).ThenBy(c => c.Car.Position.DistanceTo(player)).First();
+            List<Cop> free = own.Where(c => c != stays && c.Driving && !c.Attacking).ToList();
             List<Rival> alone = rivals.Where(r => !cops.Any(c => c.Prey == r)).ToList();
             foreach ((int cop, int rival) in RivalChase.Share(free.Select(c => c.Car.Position).ToList(), alone.Select(r => r.Car.Position).ToList(), own.Count - 1))
             {
@@ -191,8 +296,7 @@ namespace RivalCars.Heat
             {
                 Remove(cop, "cleared", true);
             }
-            trail.Clear();
-            carName = null;
+            Reset();
         }
 
         /// <summary>Deletes the cars out of view, and gives the others back to the game.</summary>
@@ -202,8 +306,14 @@ namespace RivalCars.Heat
             {
                 Remove(cop, "run ended", !cop.Exists || !PlayerView.Sees(cop.Car.Position));
             }
-            trail.Clear();
+            Reset();
+        }
+
+        void Reset()
+        {
             carName = null;
+            radio.Clear();
+            before = Pursuit.Patrol;
         }
 
         /// <summary>Takes over a speed trap's car and officer, who have seen the player.</summary>
@@ -218,15 +328,26 @@ namespace RivalCars.Heat
             GameApi.Claim(car);
             GameApi.Claim(officer);
             car.IsPositionFrozen = false;
-            var cop = new Cop(nextId++, car, officer, config, heat) { Sees = true, NextLook = now + HandedMs };
+            Cop cop = Make(car, officer, config, heat);
+            cop.Look(now, true);
+            cop.NextLook = now + HandedMs;
             cops.Add(cop);
             log(I($"cop {cop.Id} taken over from a speed trap: {car.DisplayName}"));
+        }
+
+        Cop Make(Vehicle car, Ped officer, HeatConfig config, int heat)
+        {
+            var cop = new Cop(nextId++, car, officer, config, heat, rideTop);
+            CarLimits own = Rival.LimitsOf(car.Model), limits = cop.LimitsNow(config, heat, rideTop);
+            log(I($"cop {cop.Id}, {car.DisplayName}: {Rival.MassOf(car.Model):0} kg, {own.Top * ToKmh:0} km/h, grip {own.Grip:0.0}; up to {limits.Top * ToKmh:0} km/h, {limits.Accel:0.0} m/s2, grip {limits.Grip:0.0} after the player's {rideTop * ToKmh:0} km/h"));
+            return cop;
         }
 
         /// <summary>No new cars for a time, ms.</summary>
         public void Hold(int now, int ms) => nextSpawn = now + ms;
 
-        bool CheckCondition(Cop cop, int now, float dt, Ped player, Entity target, HeatConfig config)
+        /// <summary>The kind of takedown in the frame the car is disabled in, where it is one.</summary>
+        TakedownKind? CheckCondition(Cop cop, int now, float dt, Ped player, Entity target, HeatConfig config)
         {
             if (HitBy(cop.Car, target, true) || HitBy(cop.Car, player, true) || HitBy(cop.Officer, player, true))
             {
@@ -239,19 +360,21 @@ namespace RivalCars.Heat
                 Function.Call(Hash.CLEAR_ENTITY_LAST_DAMAGE_ENTITY, cop.Car.Handle);
                 Function.Call(Hash.CLEAR_ENTITY_LAST_DAMAGE_ENTITY, cop.Officer.Handle);
             }
-            bool holding = !cop.Driving || cop.Task == CopTask.Patrol || cop.Car.Position.DistanceTo(target.Position) < Beside;
+            bool after = cop.Task == CopTask.Road || cop.Task == CopTask.Chase || cop.Task == CopTask.Ram || cop.Task == CopTask.Block;
+            bool holding = !cop.Driving || !after || cop.Car.Position.DistanceTo(target.Position) < Beside;
             if (!cop.Condition.Update(dt, cop.Car.IsDead ? 0f : cop.Car.BodyHealth, cop.Car.Speed, cop.Car.IsUpsideDown, holding, cop.Officer.IsDead || cop.Car.IsDead, config))
             {
-                return false;
+                return null;
             }
-            bool takedown = cop.Condition.IsTakedown(config);
-            log(I($"cop {cop.Id} disabled{(takedown ? cop.Condition.ByWeapon ? ", takedown with a weapon" : ", takedown" : "")}: body {cop.Car.BodyHealth:0}, engine {cop.Car.EngineHealth:0}, {cop.Car.Speed * ToKmh:0} km/h, officer dead {cop.Officer.IsDead}"));
+            TakedownKind? kind = cop.Condition.IsTakedown(config) ? cop.Condition.ByWeapon ? TakedownKind.Shot : TakedownKind.Rammed
+                : cop.Prey == null && cop.Chased(now, CrashTime) ? TakedownKind.Clean : (TakedownKind?)null;
+            log(I($"cop {cop.Id} disabled{(kind.HasValue ? ", takedown: " + kind : "")}: {cop.Doing}, body {cop.Car.BodyHealth:0}, engine {cop.Car.EngineHealth:0}, {cop.Car.Speed * ToKmh:0} km/h, {cop.Car.Position.DistanceTo(target.Position):0} m away, on its roof {cop.Car.IsUpsideDown}, officer dead {cop.Officer.IsDead}"));
             cop.Disable(now);
-            if (takedown && config.Explode)
+            if (kind.HasValue && kind != TakedownKind.Clean && config.Explode)
             {
                 cop.LightFuse(now);
             }
-            return takedown;
+            return kind;
         }
 
         /// <summary>orCar counts damage by the attacker's car, too.</summary>
@@ -268,7 +391,7 @@ namespace RivalCars.Heat
             return !Function.Call<bool>(Hash.IS_ENTITY_TOUCHING_ENTITY, cop.Car.Handle, target.Handle) && (HitBy(cop.Car, player, false) || HitBy(cop.Officer, player, false));
         }
 
-        static void Look(Cop cop, int now, Entity target, float range)
+        static void Look(Cop cop, int now, Entity target, Pursuit state, HeatConfig config, int heat)
         {
             if (now < cop.NextLook)
             {
@@ -276,38 +399,68 @@ namespace RivalCars.Heat
             }
             const int MapAndObjects = 17;
             cop.NextLook = now + LookMs;
-            cop.Sees = cop.Body.Position.DistanceTo(target.Position) <= range
-                && Function.Call<bool>(Hash.HAS_ENTITY_CLEAR_LOS_TO_ENTITY, cop.Body.Handle, target.Handle, MapAndObjects);
+            bool alert = state == Pursuit.Chase && (cop.Ahead || cop.Knows(now, config.LostAfter));
+            cop.Look(now, CopSight.Reaches(cop.Body.Position, cop.Body.ForwardVector, target.Position, config.Sight[heat], alert)
+                && Function.Call<bool>(Hash.HAS_ENTITY_CLEAR_LOS_TO_ENTITY, cop.Body.Handle, target.Handle, MapAndObjects));
         }
 
-        /// <summary>Orders with no chase, and for a player on foot.</summary>
-        void Direct(Cop cop, int now, Ped player, Pursuit state)
+        /// <summary>Orders for those not after a car: on patrol, by radio, in a search, and for a player on foot. knows is whether it sees the player in a chase.</summary>
+        void Direct(Cop cop, int now, Ped player, Pursuit state, bool knows)
         {
-            CopTask before = cop.Task;
-            switch (state)
+            CopTask was = cop.Task;
+            if (state == Pursuit.Chase)
             {
-                case Pursuit.Patrol:
-                    cop.Order(CopTask.Patrol, player, Vector3.Zero, now);
-                    break;
-                case Pursuit.Chase:
+                if (knows)
+                {
                     bool close = cop.Body.Position.DistanceTo(player.Position) < FightRange;
-                    cop.Order(close ? CopTask.Fight : CopTask.Approach, player, player.Position, now);
-                    break;
-                default:
-                    cop.Order(CopTask.Search, player, lastSeen, now);
-                    if (cop.Task == CopTask.Search && cop.Searching && cop.Car.Position.DistanceTo(lastSeen) < Reached)
-                    {
-                        cop.Wander();
-                    }
-                    break;
+                    cop.Order(close ? CopTask.Fight : CopTask.Respond, player, player.Position, now);
+                }
+                else if (cop.Ahead && (cop.OnMap || !cop.Goal.HasValue))
+                {
+                    cop.Order(CopTask.Ahead, player, Vector3.Zero, now);
+                }
+                else if (radio.Heard)
+                {
+                    cop.Order(CopTask.Respond, player, cop.Ahead ? cop.Goal.Value : radio.PlaceFor(cop.Id), now);
+                }
+                else
+                {
+                    cop.Order(CopTask.Patrol, player, Vector3.Zero, now);
+                }
             }
-            if (cop.Task != before)
+            else if (state == Pursuit.Patrol)
             {
-                cop.SetSiren(state != Pursuit.Patrol, state == Pursuit.Chase);
+                cop.Order(CopTask.Patrol, player, Vector3.Zero, now);
+            }
+            else
+            {
+                Search(cop, now, player);
+            }
+            if (cop.Task != was)
+            {
+                bool called = cop.Task != CopTask.Patrol;
+                cop.SetSiren(called, called && state == Pursuit.Chase);
             }
         }
 
-        /// <summary>Removes far patrols and old wrecks, and moves cars left behind in a chase, while any sees the player.</summary>
+        /// <summary>Each car goes from place to place in the area, away from the others.</summary>
+        void Search(Cop cop, int now, Ped player)
+        {
+            if (cop.Goal is Vector3 goal && (now > cop.GoalUntil || cop.Car.Position.DistanceTo2D(goal) < Reached))
+            {
+                area.Done(goal);
+                cop.Goal = null;
+            }
+            if (!cop.Goal.HasValue)
+            {
+                Vector3 place = area.Pick(Active.Where(c => c != cop && c.Goal.HasValue).Select(c => c.Goal.Value).ToList());
+                cop.Goal = GameApi.TrafficHeading(place, out _, out Vector3 node) ? node : place;
+                cop.GoalUntil = now + SearchMs;
+            }
+            cop.Order(CopTask.Search, player, cop.Goal.Value, now);
+        }
+
+        /// <summary>Removes old wrecks, far patrols, and cars that lost the player and are far behind or stuck.</summary>
         void Clean(int now, Entity target, Pursuit state, HeatConfig config)
         {
             foreach (Cop cop in cops.ToList())
@@ -319,33 +472,36 @@ namespace RivalCars.Heat
                     {
                         Remove(cop, "wreck", !PlayerView.Sees(cop.Car.Position));
                     }
+                    continue;
                 }
-                else if (state == Pursuit.Chase && cop.Driving)
+                if (cop.Prey != null || cop.Knows(now, config.LostAfter))
                 {
-                    bool late = cop.Prey == null && PlayerSeen && (distance > config.LeaveBehind || (cop.Stuck > StuckTime && distance > StuckRange));
-                    if (late && !PlayerView.Sees(cop.Car.Position) && Behind(target, config.ComeFrom, config.LeaveBehind, out Vector3 position, out float heading))
-                    {
-                        log(I($"cop {cop.Id} moved closer: {distance:0} m to {position.DistanceTo(target.Position):0} m, {cop.Car.Speed * ToKmh:0} km/h"));
-                        cop.MoveTo(position, heading, CopTactics.StartSpeed(target.Speed));
-                    }
+                    continue;
                 }
-                else if (distance > PatrolEnd && !PlayerView.Sees(cop.Car.Position))
+                bool chase = state == Pursuit.Chase, stuck = chase && !cop.Ahead && cop.Driving && cop.Stuck > StuckTime && distance > StuckRange;
+                if ((stuck || distance > (chase ? config.GiveUp : PatrolEnd)) && !PlayerView.Sees(cop.Car.Position))
                 {
-                    Remove(cop, "far away", true);
+                    Remove(cop, I($"{(stuck ? "stuck" : "far away")}, {distance:0} m"), true);
                 }
             }
         }
 
-        /// <summary>Creates a car when there are too few: on patrol, around the player; in a chase, behind, while any sees the player.</summary>
+        /// <summary>
+        /// Creates a car when there are too few: on patrol, around the player; in a chase, once it's on the radio, on the road
+        /// ahead of a fast player, or around a slow one.
+        /// </summary>
         void Fill(int now, Entity target, Pursuit state, HeatConfig config, int heat)
         {
-            int wanted = state == Pursuit.Patrol ? config.Patrols[heat] : state == Pursuit.Chase && PlayerSeen ? config.Cops[heat] : 0;
+            bool chase = state == Pursuit.Chase;
+            int wanted = state == Pursuit.Patrol ? config.Patrols[heat] : chase && PlayerSeen && radio.Heard ? config.Cops[heat] : 0;
             if (now < nextSpawn || Active.Count() >= wanted || !Load(now, config.Cars[heat]))
             {
                 return;
             }
-            bool found = state == Pursuit.Chase ? Behind(target, config.ComeFrom, config.LeaveBehind, out Vector3 position, out float heading) : Around(target, out position, out heading);
-            if (!found)
+            bool ahead = chase && playerOnMap && target.Speed > FastPlayer;
+            Vector3 position;
+            float heading;
+            if (!(ahead ? OnRoadAhead(target, config, out position, out heading) : Around(target, config, out position, out heading)))
             {
                 return;
             }
@@ -358,12 +514,13 @@ namespace RivalCars.Heat
             }
             GameApi.Claim(car);
             GameApi.Claim(officer);
-            var cop = new Cop(nextId++, car, officer, config, heat);
-            car.Velocity = car.ForwardVector * (state == Pursuit.Chase ? CopTactics.StartSpeed(target.Speed) : 10f);
+            Cop cop = Make(car, officer, config, heat);
+            cop.Ahead = ahead;
+            car.Velocity = car.ForwardVector * (ahead ? AheadStart : Start);
             cops.Add(cop);
-            log(I($"cop {cop.Id} created: {carName}, {state}, {position.DistanceTo(target.Position):0} m away"));
+            log(I($"cop {cop.Id} created: {carName}, {state}{(ahead ? ", ahead" : "")}, {position.DistanceTo(target.Position):0} m away"));
             carName = null;
-            nextSpawn = now + SpawnGapMs;
+            nextSpawn = now + (chase ? (int)(config.BackupEvery * 1000f) : random.Next(LeastPatrolGapMs, MostPatrolGapMs));
         }
 
         /// <summary>Picks a car, and is true once it and its officer are loaded.</summary>
@@ -398,32 +555,43 @@ namespace RivalCars.Heat
             return name.Contains("sheriff") ? "s_m_y_sheriff_01" : name.StartsWith("fbi", StringComparison.Ordinal) ? "s_m_m_fibsec_01" : "s_m_y_cop_01";
         }
 
-        /// <summary>A free place out of view where the player has been.</summary>
-        bool Behind(Entity target, float least, float most, out Vector3 position, out float heading)
+        /// <summary>The closest a car can appear, m: farther from a fast player, who is there sooner.</summary>
+        static float NearestStart(Entity target, HeatConfig config) => Math.Max(config.AppearFrom, Math.Min(FarStart, target.Speed * StartTime));
+
+        /// <summary>A free place out of view on the player's road ahead, going their way.</summary>
+        bool OnRoadAhead(Entity target, HeatConfig config, out Vector3 position, out float heading)
         {
-            foreach ((Vector3 place, float way) in trail.Behind(target.Position, target.ForwardVector, least, most))
+            const float Step = 50f;
+            position = Vector3.Zero;
+            heading = 0f;
+            if (!fleet.Map.Find(target.Position, Flatland.Flat(target.Velocity), OnRoad, out MapRoad road, out float along))
             {
-                if (IsFree(place))
+                return false;
+            }
+            float least = NearestStart(target, config);
+            for (float distance = least; distance <= least + StartSpan; distance += Step)
+            {
+                RoadNode node = fleet.Map.NodeAhead(road, along, distance);
+                position = node.Beside(node.Lanes.Last);
+                if (position.DistanceTo(target.Position) >= config.AppearFrom && IsFree(position, target.Position))
                 {
-                    position = place;
-                    heading = way;
+                    heading = Roads.HeadingOf(node.Direction);
                     return true;
                 }
             }
-            position = Vector3.Zero;
-            heading = 0f;
             return false;
         }
 
         /// <summary>A free place out of view on a road around the player, ahead when they're fast; one try at random.</summary>
-        bool Around(Entity target, out Vector3 position, out float heading)
+        bool Around(Entity target, HeatConfig config, out Vector3 position, out float heading)
         {
             position = Vector3.Zero;
             heading = 0f;
-            GameApi.RequestNodes(target.Position, PatrolFar);
+            float least = NearestStart(target, config);
+            GameApi.RequestNodes(target.Position, least + StartSpan);
             Vector3 way = target.Velocity;
             double angle = target.Speed > FastPlayer ? Math.Atan2(way.Y, way.X) + (random.NextDouble() * 2.0 - 1.0) * AheadAngle : random.NextDouble() * Math.PI * 2.0;
-            double away = PatrolNear + random.NextDouble() * (PatrolFar - PatrolNear);
+            double away = least + random.NextDouble() * StartSpan;
             Vector3 near = target.Position + new Vector3((float)(Math.Cos(angle) * away), (float)(Math.Sin(angle) * away), 0f);
             if (!GameApi.TrafficHeading(near, out heading, out Vector3 node))
             {
@@ -432,10 +600,11 @@ namespace RivalCars.Heat
             double turn = heading * Math.PI / 180.0;
             position = node + new Vector3((float)Math.Cos(turn), (float)Math.Sin(turn), 0f) * LaneOffset;
             float distance = position.DistanceTo(target.Position);
-            return distance >= PatrolNear && distance <= PatrolEnd && IsFree(position);
+            return distance >= config.AppearFrom && distance <= PatrolEnd - 100f && IsFree(position, target.Position);
         }
 
-        static bool IsFree(Vector3 place) => World.GetNearbyVehicles(place, Clear).Length == 0 && !PlayerView.Sees(place);
+        static bool IsFree(Vector3 place, Vector3 player) =>
+            World.GetNearbyVehicles(place, Clear).Length == 0 && (place.DistanceTo(player) > Unnoticed || !PlayerView.Sees(place));
 
         void Remove(Cop cop, string why, bool delete)
         {

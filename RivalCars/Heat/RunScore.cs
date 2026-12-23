@@ -37,11 +37,12 @@ namespace RivalCars.Heat
         public int Race(int place, bool hot, int heat) =>
             place >= 1 && place <= config.Races.Length ? Add(config.Races[place - 1] * (hot ? config.HotRace : 1f), heat) : 0;
 
-        public int Takedown(int now, int heat)
+        /// <summary>clean is for a police car that crashed on its own.</summary>
+        public int Takedown(int now, int heat, bool clean)
         {
             Combo = InCombo(now) ? Combo + 1 : 1;
             comboEnd = now + (int)(config.ComboTime * 1000f);
-            return Add(config.Takedown + (Combo - 1) * config.ComboStep, heat);
+            return Add((clean ? config.CleanTakedown : config.Takedown) + (Combo - 1) * config.ComboStep, heat);
         }
 
         /// <summary>A police car taken down with weapons: no combo, and no Heat bonus.</summary>

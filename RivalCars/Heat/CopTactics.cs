@@ -161,9 +161,6 @@ namespace RivalCars.Heat
         /// <summary>By distance behind the player, m.</summary>
         public static float BoostAt(HeatConfig config, int heat, float behind) => config.CatchPower[heat] * Math.Max(0f, Math.Min(1f, behind / FullBoost));
 
-        /// <summary>Of a car put behind the player, by the player's speed, m/s.</summary>
-        public static float StartSpeed(float player) => Math.Max(10f, Math.Min(85f, player + 3f));
-
         static bool HasRoom(CopView view, int side) => (side > 0 ? view.RightRoom : view.LeftRoom) >= BesideRoom;
 
         /// <summary>A share of a gap, m, as speed, from -slower to faster, m/s.</summary>
@@ -175,8 +172,9 @@ namespace RivalCars.Heat
     {
         /// <summary>Player's least speed for RoadDriver, to start and to go on, km/h: slower, the game's chase boxes them in.</summary>
         const float StartKmh = 60f, StayKmh = 40f;
-        /// <summary>Player at most this far behind the police car, which can't turn around, m.</summary>
-        const float MostBehind = 40f;
+        /// <summary>Player at most this far behind the police car, which can't turn around, m; farther over FastKmh, as they pass soon.</summary>
+        const float MostBehind = 40f, MostBehindFast = 150f;
+        const float FastKmh = 100f;
         /// <summary>Time for a change, s; OffMap when only the player is off the map, often for a moment beside the road.</summary>
         const float ToRoad = 0.3f, ToGame = 0.8f, OffMap = 2.5f;
         float changing;
@@ -186,7 +184,7 @@ namespace RivalCars.Heat
         /// <summary>playerAhead is along the police car's way, m; sameWay is the cosine between both ways.</summary>
         public bool Update(float dt, bool copOnMap, bool playerOnMap, float playerKmh, float playerAhead, float sameWay)
         {
-            bool drives = copOnMap && playerKmh > (Road ? StayKmh : StartKmh) && playerAhead > -MostBehind && sameWay > 0.2f, road = drives && playerOnMap;
+            bool drives = copOnMap && playerKmh > (Road ? StayKmh : StartKmh) && playerAhead > -(playerKmh > FastKmh ? MostBehindFast : MostBehind) && sameWay > 0.2f, road = drives && playerOnMap;
             changing = road != Road ? changing + dt : 0f;
             if (changing > (road ? ToRoad : drives ? OffMap : ToGame))
             {
@@ -205,7 +203,8 @@ namespace RivalCars.Heat
     /// <summary>Driving profiles of rivals, as police drive them. No game calls.</summary>
     static class CopStyle
     {
-        public static Style From(Style style, int heat)
+        /// <summary>With more mistakes than rivals make.</summary>
+        public static Style From(Style style, int heat, HeatConfig config)
         {
             Style own = style.Copy();
             own.Pace = 1f;
@@ -217,14 +216,37 @@ namespace RivalCars.Heat
             own.Drift = Math.Min(0.3f, style.Drift);
             own.Throttle = 1f;
             own.Pressure = 0f;
-            // Misjudged passes make for takedowns by traffic, but rarely.
-            own.CarHits = Math.Min(0.2f, style.CarHits);
-            own.WallHits = Math.Min(0.1f, style.WallHits);
+            own.CarHits = Math.Max(config.CopCarHits, style.CarHits);
+            own.WallHits = Math.Max(config.CopWallHits, style.WallHits);
+            own.Consistency = Math.Min(0.6f, style.Consistency);
             return own;
         }
 
-        /// <summary>A car's limits with the Heat level's power, a share.</summary>
-        public static CarLimits Limits(CarLimits car, float power) =>
-            new CarLimits { Top = Math.Min(115f, car.Top * (1f + power)), Accel = car.Accel * (1f + power), Brake = car.Brake * (1f + power / 3f), Grip = car.Grip * (1f + power / 3f) };
+        /// <summary>0 for a car to 1 for a truck, by weight, kg.</summary>
+        public static float Heaviness(float mass)
+        {
+            const float Car = 1900f, Truck = 2500f;
+            return Math.Max(0f, Math.Min(1f, (mass - Car) / (Truck - Car)));
+        }
+
+        /// <summary>
+        /// Limits of a police car on the freeway: top speed by the player's car's, playerTop, m/s, with a floor, and the rest
+        /// by its own and the Heat level's power. Each model differs a little, and heavy ones are slower and corner worse.
+        /// </summary>
+        public static CarLimits Limits(CarLimits own, float heavy, float playerTop, HeatConfig config, int heat)
+        {
+            // The game's police cars are weak for freeways: a usual one's top speed, m/s, and the least acceleration, m/s².
+            const float UsualTop = 53f, LeastAccel = 7f;
+            // Shares a model's top speed varies by at most, and that a truck loses.
+            const float Vary = 0.07f, TopLoss = 0.08f, AccelLoss = 0.2f, BrakeLoss = 0.15f, GripLoss = 0.25f;
+            float power = config.CopPower[heat], vary = Math.Max(-Vary, Math.Min(Vary, own.Top / UsualTop - 1f));
+            return new CarLimits
+            {
+                Top = Math.Max(config.CopLeastTop, playerTop * config.CopTop[heat]) * (1f + vary) * (1f - TopLoss * heavy),
+                Accel = Math.Max(LeastAccel, own.Accel) * (1f + power) * (1f - AccelLoss * heavy),
+                Brake = own.Brake * (1f + power / 3f) * (1f - BrakeLoss * heavy),
+                Grip = own.Grip * (1f + power / 3f) * (1f - GripLoss * heavy),
+            };
+        }
     }
 }

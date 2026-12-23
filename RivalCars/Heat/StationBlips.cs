@@ -5,10 +5,10 @@ using RadarDetector;
 
 namespace RivalCars.Heat
 {
-    /// <summary>Gas stations on the map during a run; faint while they can't be used again yet.</summary>
+    /// <summary>Gas stations and garages on the map during a run; faint while they can't be used again yet.</summary>
     sealed class StationBlips
     {
-        const int GasStation = 361, Faint = 90, Full = 255;
+        const int GasStation = 361, Garage = 72, Faint = 90, Full = 255;
         readonly List<Blip> blips = new List<Blip>();
         readonly List<bool> ready = new List<bool>();
 
@@ -19,7 +19,7 @@ namespace RivalCars.Heat
                 Blip blip = GameApi.CreateBlip(stations.Middle(i));
                 if (blip != null)
                 {
-                    Function.Call(Hash.SET_BLIP_SPRITE, blip.Handle, GasStation);
+                    Function.Call(Hash.SET_BLIP_SPRITE, blip.Handle, stations.IsGarage(i) ? Garage : GasStation);
                     Function.Call(Hash.SET_BLIP_AS_SHORT_RANGE, blip.Handle, true);
                     Function.Call(Hash.SET_BLIP_SCALE, blip.Handle, 0.8f);
                 }

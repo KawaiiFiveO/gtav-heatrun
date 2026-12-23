@@ -36,9 +36,10 @@ namespace RivalCars
         const float TrafficRange = 380f;
         /// <summary>
         /// Speed lost in one hit, m/s, that's a crash: the driver loses control for CrashTime, s, and the game's physics takes
-        /// over. Running into traffic from behind takes more than a wall or a head-on hit. Over WreckLoss, the rival is out.
+        /// over. Running into traffic from behind takes more than a wall or a head-on hit. Over WreckLoss, the rival is out; police are
+        /// sooner.
         /// </summary>
-        const float CrashLoss = 14f, RearEndLoss = 24f, WreckLoss = 42f, CrashTime = 3f;
+        const float CrashLoss = 14f, RearEndLoss = 24f, WreckLoss = 42f, PoliceWreckLoss = 28f, CrashTime = 3f;
         /// <summary>Turns the body to the road, with the lean wanted, at this share of the gap per s, with this much of it per s
         /// on all wheels, where the suspension does the rest, and off them.</summary>
         const float UprightRate = 6f, OnWheels = 2f, OffWheels = 12f;
@@ -124,6 +125,8 @@ namespace RivalCars
         /// <summary>The body's angle to the road, deg.</summary>
         public float Tilt;
         public bool Pushing;
+        /// <summary>Turning now, rad/s, positive left.</summary>
+        public float YawRate { get; private set; }
         public readonly CarLimits Limits;
         /// <summary>Null while there's no route, and the game drives.</summary>
         public RoadDriver Road { get; private set; }
@@ -320,6 +323,13 @@ namespace RivalCars
                 : CarLimits.FromHandling(0.33f, estimate / 1.15f, 0.8f, 2.2f, estimate);
         }
 
+        /// <summary>kg; a usual car's with no handling data.</summary>
+        public static float MassOf(Model model)
+        {
+            HandlingData handling = HandlingData.GetByVehicleModel(model);
+            return handling.IsValid ? handling.Mass : 1600f;
+        }
+
         /// <summary>False with no road of the map here.</summary>
         bool FollowMap(int now, Vector3 position)
         {
@@ -489,6 +499,7 @@ namespace RivalCars
             }
             Motion m = Road.Step(time, dt, position, velocity, forward, Pushing);
             LimitKmh = Road.Limit * ToKmh;
+            YawRate = m.YawRate;
             // With every wheel down, the road's slope; otherwise extra gravity, to come down sooner.
             bool down = Car.IsOnAllWheels;
             float climb = !down ? velocity.Z - AirGravity * dt : velocity.Z + (m.Climb - velocity.Z) * Math.Min(1f, 8f * dt);
@@ -598,7 +609,7 @@ namespace RivalCars
             {
                 log("crash " + Crashes + " beside: " + Surroundings(Flatland.Flat(before), velocity));
             }
-            if (lost > WreckLoss)
+            if (lost > (Police ? PoliceWreckLoss : WreckLoss))
             {
                 Wreck = "crashed out";
                 Car.EngineHealth = 150f;
@@ -635,6 +646,20 @@ namespace RivalCars
                 crashed = Math.Max(crashed, seconds);
                 wanted = Vector3.Zero;
             }
+        }
+
+        /// <summary>Spins to the inside of the curve, left to the game's physics for a time, s.</summary>
+        public void SpinOut(float seconds)
+        {
+            const float Rate = 3.5f;
+            if (Road == null || crashed > 0f)
+            {
+                return;
+            }
+            log(string.Format(CultureInfo.InvariantCulture, "spins out at {0:0} km/h", Kmh));
+            Vector3 spin = Car.LocalRotationVelocity;
+            Car.LocalRotationVelocity = new Vector3(spin.X, spin.Y, YawRate < 0f ? -Rate : Rate);
+            Knock(seconds);
         }
 
         void EndHold(int now, Vector3 position, Vector3 velocity)

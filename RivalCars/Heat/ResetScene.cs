@@ -21,7 +21,7 @@ namespace RivalCars.Heat
         const string Sounds = "WastedSounds", Flash = "ScreenFlash", Bed = "Bed", TitleHit = "TextHit";
         const float SlowMotion = 0.3f, TitleY = 0.4f, TitleSize = 2.2f;
         const int TitleAfterMs = 700, TitleMs = 3700, FadeMs = 600, ReviveMs = 1500, LeastLoadMs = 1000, MostLoadMs = 12000;
-        static readonly Color Red = Color.FromArgb(200, 40, 40), Blue = Color.FromArgb(93, 182, 229);
+        static readonly Color Red = Color.FromArgb(200, 40, 40);
 
         readonly Stopwatch time = new Stopwatch();
         readonly Action hidden;
@@ -89,7 +89,7 @@ namespace RivalCars.Heat
                     }
                     else
                     {
-                        PlayerView.DrawText(busted ? "BUSTED" : "WASTED", 0.5f, TitleY, TitleSize, busted ? Blue : Red, true, PlayerView.Pricedown);
+                        PlayerView.DrawText(busted ? "BUSTED" : "WASTED", 0.5f, TitleY, TitleSize, busted ? BigMessage.Cyan : Red, true, PlayerView.Pricedown);
                     }
                     if (ms >= TitleMs)
                     {
@@ -205,6 +205,7 @@ namespace RivalCars.Heat
         void End()
         {
             stage = Stage.None;
+            message.Restore();
             Function.Call(Hash.SET_TIME_SCALE, 1f);
             Function.Call(Hash.ANIMPOSTFX_STOP, Effect);
             Game.Player.Character.IsInvincible = false;

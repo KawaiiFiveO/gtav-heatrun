@@ -1,14 +1,18 @@
 namespace RivalCars.Heat
 {
-    /// <summary>What police start a chase for at Heat 0. No game calls.</summary>
+    /// <summary>What police on patrol start a chase for. No game calls.</summary>
     static class Offense
     {
         /// <summary>A hit counts for this long, ms.</summary>
         const int HitMs = 1500;
 
-        /// <summary>Short text for the log; null for none. Times since hits are ms, below 0 for never.</summary>
-        public static string Of(float kmh, bool highway, bool shooting, int sinceHitPed, int sinceHitVehicle, HeatConfig config)
+        /// <summary>Short text for the log; null for none. Speeding counts at Heat 0 only. Times since hits are ms, below 0 for never.</summary>
+        public static string Of(int heat, float kmh, bool highway, bool racing, bool shooting, int sinceHitPed, int sinceHitVehicle, HeatConfig config)
         {
+            if (racing)
+            {
+                return "racing";
+            }
             if (shooting)
             {
                 return "shooting";
@@ -21,7 +25,7 @@ namespace RivalCars.Heat
             {
                 return "hit a vehicle";
             }
-            return kmh > (highway ? config.HighwayLimit : config.SpeedLimit) ? "speeding" : null;
+            return heat == 0 && kmh > (highway ? config.HighwayLimit : config.SpeedLimit) ? "speeding" : null;
         }
     }
 }

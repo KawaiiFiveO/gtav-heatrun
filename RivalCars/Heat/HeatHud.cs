@@ -46,6 +46,10 @@ namespace RivalCars.Heat
                 y += PlayerView.DrawText(I($"ESCAPING   {cops} police"), x, y, size, Police, false);
                 y = Bar(x, y, size, pursuit.Escape, Police);
             }
+            else if (pursuit.State == Pursuit.Searching)
+            {
+                y += PlayerView.DrawText("Police searching", x, y, size, Police, false);
+            }
             if (bust > 0f)
             {
                 y += PlayerView.DrawText("BUSTED", x, y, size, Color.Red, false);
@@ -102,6 +106,21 @@ namespace RivalCars.Heat
         public static void DrawRace(HeatConfig config, int place, int field, float left)
         {
             PlayerView.DrawText(I($"{Race.Ordinal(place)} of {field}   {Compass.Distance(left)}"), config.CompassX, config.CompassY + 0.04f, 0.6f, place == 1 ? Good : Plain, true);
+        }
+
+        const string ArrowSet = "commonmenu", Arrow = "arrowright";
+
+        /// <summary>An arrow under the race's text to the road to take at a fork, and the distance to it.</summary>
+        public static void DrawFork(HeatConfig config, Fork fork)
+        {
+            const float Height = 0.07f, Under = 0.115f, Turn = 45f, Up = -90f;
+            float y = config.CompassY + Under;
+            // Draws nothing until it's loaded.
+            Function.Call(Hash.REQUEST_STREAMED_TEXTURE_DICT, ArrowSet, false);
+            Function.Call(Hash.DRAW_SPRITE, ArrowSet, Arrow, config.CompassX, y, Height / Function.Call<float>(Hash.GET_ASPECT_RATIO, false), Height, Up + Turn * fork.Side,
+                (int)Flag.R, (int)Flag.G, (int)Flag.B, 255, false, 0);
+            string way = fork.Side < 0 ? "Keep left" : fork.Side > 0 ? "Keep right" : "Straight on";
+            PlayerView.DrawText(way + "   " + Compass.Distance(fork.Distance), config.CompassX, y + Height / 2f, 0.4f, Plain, true);
         }
 
         /// <summary>A bar over each police car in view and close; empty when it's disabled.</summary>

@@ -5,6 +5,13 @@ using GTA.Math;
 
 namespace RivalCars.Heat
 {
+    /// <summary>A fork on a race's route: distance to it, m, and the road to take, -1 for left, 0 for between others, and 1 for right.</summary>
+    struct Fork
+    {
+        public float Distance;
+        public int Side;
+    }
+
     /// <summary>A race's roads over the road map, from the player to the goal. No game calls.</summary>
     sealed class RaceRoute
     {
@@ -19,6 +26,8 @@ namespace RivalCars.Heat
         readonly List<MapRoad> roads = new List<MapRoad>();
         /// <summary>Distance of each road's start from the first one's, m.</summary>
         readonly List<float> starts = new List<float>();
+        /// <summary>By distance from the first road's start, m.</summary>
+        readonly List<Fork> forks = new List<Fork>();
         float goalAlong;
 
         RaceRoute(RoadMap map)
@@ -54,12 +63,24 @@ namespace RivalCars.Heat
             }
             route.SetGoal(needed);
             route.Length = route.goalAlong - along;
+            route.FindForks();
             return route.Length > distance / 2f ? route : null;
         }
 
         /// <summary>Distance to the goal along the route, below 0 past it, m; null off the route, or against it.</summary>
-        public float? Left(Vector3 position, Vector3 way) =>
-            map.Find(position, Flatland.Flat(way), Reach, out MapRoad road, out float along, out _, r => roads.Contains(r)) ? goalAlong - starts[roads.IndexOf(road)] - along : (float?)null;
+        public float? Left(Vector3 position, Vector3 way) => goalAlong - Along(position, way);
+
+        /// <summary>The next fork before the goal; null for none, or off the route.</summary>
+        public Fork? NextFork(Vector3 position, Vector3 way)
+        {
+            float? along = Along(position, way);
+            int next = along.HasValue ? forks.FindIndex(f => f.Distance > along) : -1;
+            return next < 0 ? (Fork?)null : new Fork { Distance = forks[next].Distance - along.Value, Side = forks[next].Side };
+        }
+
+        /// <summary>From the first road's start, m; null off the route, or against it.</summary>
+        float? Along(Vector3 position, Vector3 way) =>
+            map.Find(position, Flatland.Flat(way), Reach, out MapRoad road, out float along, out _, r => roads.Contains(r)) ? starts[roads.IndexOf(road)] + along : (float?)null;
 
         /// <summary>Distance from the route, up to one node's spacing too much, m.</summary>
         public float Away(Vector3 position) => roads.SelectMany(r => r.Nodes).Min(n => Flatland.Flatten(n.Position - position).Length());
@@ -70,6 +91,40 @@ namespace RivalCars.Heat
         {
             starts.Add(roads.Count == 0 ? 0f : End);
             roads.Add(road);
+        }
+
+        void FindForks()
+        {
+            for (int i = 1; i < roads.Count && starts[i] < goalAlong; i++)
+            {
+                if (SideOf(roads[i - 1], roads[i]) is int side)
+                {
+                    forks.Add(new Fork { Distance = starts[i], Side = side });
+                }
+            }
+        }
+
+        /// <summary>Side of the road to take next among those that part from it; null where none does.</summary>
+        int? SideOf(MapRoad from, MapRoad to)
+        {
+            // Roads can run side by side at first: they're compared where they're this far apart, m, up to a distance, m.
+            const float Parted = 5f, Step = 20f, Farthest = 240f;
+            Vector3 right = Flatland.Right(from.Nodes[from.Nodes.Length - 1].Direction);
+            bool left = false, rightward = false;
+            foreach (MapRoad other in from.Next.Select(n => map.Roads[n]).Where(r => r != to && !r.LaneChange))
+            {
+                for (float d = Step; d <= Farthest; d += Step)
+                {
+                    float gap = Vector3.Dot(map.PointAhead(other, d) - map.PointAhead(to, d), right);
+                    if (Math.Abs(gap) >= Parted)
+                    {
+                        left |= gap < 0f;
+                        rightward |= gap > 0f;
+                        break;
+                    }
+                }
+            }
+            return left && rightward ? 0 : left ? 1 : rightward ? -1 : (int?)null;
         }
 
         /// <summary>A road after the last, at random, mostly straight on along highways; none twice, and no lane changes or streets where there are others.</summary>

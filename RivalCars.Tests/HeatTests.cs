@@ -51,11 +51,16 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { 150f, 175f, 200f, 225f, 250f, 300f }, c.Sight);
                 Assert.Equal(new[] { 0.3f, 0.4f, 0.5f, 0.65f, 0.8f, 1f }, c.CatchPower);
                 Assert.Equal(new[] { 6f, 6f, 6.5f, 7f, 7.5f, 8f }, c.EscapeTime);
-                Assert.Equal(new[] { 250f, 120f, 400f, 10f, 100f, 150f }, new[] { c.LeaveBehind, c.ComeFrom, c.WreckHealth, c.TakedownWindow, c.SpeedLimit, c.HighwayLimit });
+                Assert.Equal(new[] { 350f, 600f, 6f, 400f, 10f, 100f, 150f }, new[] { c.AppearFrom, c.GiveUp, c.BackupEvery, c.WreckHealth, c.TakedownWindow, c.SpeedLimit, c.HighwayLimit });
                 Assert.Equal(new[] { 15f, 10f, 4f, 0.6f }, new[] { c.BustSpeed, c.BustRange, c.BustTime, c.PlayerDamage });
                 Assert.Equal(new[] { 1, 1, 1, 2, 2, 3 }, c.Attackers);
                 Assert.Equal(new[] { 8f, 7f, 6f, 5f, 4f, 3f }, c.AttackEvery);
                 Assert.Equal(new[] { 40f, 50f }, new[] { c.CatchUp, c.RamRange });
+                Assert.Equal(new[] { 0.9f, 0.93f, 0.96f, 1f, 1.03f, 1.06f }, c.CopTop);
+                Assert.Equal(new[] { 0, 1, 1, 2, 2, 3 }, c.Ahead);
+                Assert.Equal(new[] { 60f, 5f, 60f, 200f / 3.6f }, new[] { c.SearchTime, c.RadioEvery, c.RadioError, c.CopLeastTop });
+                Assert.Equal(new[] { 2.5f, 1.5f, 0.6f, 8f, 10f }, new[] { c.CopCarHits, c.CopWallHits, c.CopSpins, c.ForkArrow, c.HeatCleanTakedown });
+                Assert.Equal(200, c.CleanTakedown);
                 Assert.Equal(new[] { "fast", "fast-straights", "reckless" }, c.CopProfiles);
                 Assert.True(c.CopBlips && c.CosmeticDamage && c.Explode && !c.Log && !c.Overlay);
             }
@@ -112,11 +117,11 @@ namespace RivalCars.Tests
         public void FirstOffenseGoesStraightToOne()
         {
             HeatMeter heat = New();
-            heat.Takedown();
+            heat.Takedown(false);
             Assert.True(heat.Offend());
             Assert.Equal(1, heat.Level);
             Assert.Equal(0f, heat.Meter);
-            heat.Takedown();
+            heat.Takedown(false);
             Assert.False(heat.Offend());
             Assert.Equal(25f, heat.Meter);
         }
@@ -136,10 +141,10 @@ namespace RivalCars.Tests
             HeatMeter heat = New("[Heat]\nHeatTakedown = 100\n");
             for (int i = 0; i < HeatMeter.MaxLevel; i++)
             {
-                Assert.True(heat.Takedown());
+                Assert.True(heat.Takedown(false));
             }
-            Assert.False(heat.Takedown());
-            Assert.False(heat.Takedown());
+            Assert.False(heat.Takedown(false));
+            Assert.False(heat.Takedown(false));
             Assert.Equal(HeatMeter.MaxLevel, heat.Level);
             Assert.Equal(100f, heat.Meter);
         }
@@ -202,12 +207,12 @@ namespace RivalCars.Tests
         public void TakedownsInARowAreWorthMore()
         {
             RunScore score = New();
-            Assert.Equal(200, score.Takedown(1000, 0));
-            Assert.Equal(300, score.Takedown(11000, 0));
-            Assert.Equal(400, score.Takedown(20000, 0));
+            Assert.Equal(200, score.Takedown(1000, 0, false));
+            Assert.Equal(300, score.Takedown(11000, 0, false));
+            Assert.Equal(400, score.Takedown(20000, 0, false));
             Assert.True(score.InCombo(30000));
             Assert.False(score.InCombo(30001));
-            Assert.Equal(200, score.Takedown(30001, 0));
+            Assert.Equal(200, score.Takedown(30001, 0, false));
             Assert.Equal(1, score.Combo);
         }
 
@@ -255,20 +260,33 @@ namespace RivalCars.Tests
         public void WeaponsEarnBasePointsAndNoCombo()
         {
             RunScore score = New();
-            Assert.Equal(400, score.Takedown(1000, 2));
+            Assert.Equal(400, score.Takedown(1000, 2, false));
             Assert.Equal(200, score.Shot());
             Assert.Equal(1, score.Combo);
-            Assert.Equal(600, score.Takedown(2000, 2));
+            Assert.Equal(600, score.Takedown(2000, 2, false));
+        }
+
+        [Fact]
+        public void CleanTakedownsEarnPointsAndLessHeat()
+        {
+            HeatConfig config = HeatSettings.From("[Score]\nTakedown = 300\nCleanTakedown = 150\n");
+            var score = new RunScore(config);
+            Assert.Equal(300, score.Takedown(1000, 2, true));
+            Assert.Equal(800, score.Takedown(2000, 2, false));
+            HeatMeter clean = new HeatMeter(config), rammed = new HeatMeter(config);
+            clean.Takedown(true);
+            rammed.Takedown(false);
+            Assert.Equal(new[] { 10f, 25f }, new[] { clean.Meter, rammed.Meter });
         }
 
         [Fact]
         public void LosingEndsTheCombo()
         {
             RunScore score = New();
-            score.Takedown(1000, 0);
+            score.Takedown(1000, 0, false);
             score.Lose();
             Assert.False(score.InCombo(1500));
-            Assert.Equal(200, score.Takedown(2000, 0));
+            Assert.Equal(200, score.Takedown(2000, 0, false));
         }
     }
 }

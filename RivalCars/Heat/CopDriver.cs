@@ -14,23 +14,21 @@ namespace RivalCars.Heat
         const float Reach = 14f;
         /// <summary>Within this, m, places are compared along the road; farther, by distance.</summary>
         const float Near = 150f;
-        /// <summary>Police cars at least as fast and strong as this, m/s and m/s²; the game's are slow for freeways.</summary>
-        const float LeastTop = 62f, LeastAccel = 7f;
+        /// <summary>A car that spins out is left to the game's physics this long, s.</summary>
+        const float SpinTime = 2.2f;
 
         readonly Rival driver;
         readonly CopTactics tactics;
+        readonly SpinOuts spins;
 
-        /// <summary>profile and tactics are the officer's, kept from one road driver to the next.</summary>
-        public CopDriver(Fleet fleet, int id, Vehicle car, Ped officer, HeatConfig config, int heat, Style profile, CopTactics tactics, Action<string> log)
+        /// <summary>profile, tactics, and spins are the officer's, kept from one road driver to the next.</summary>
+        public CopDriver(Fleet fleet, int id, Vehicle car, Ped officer, CarLimits limits, HeatConfig config, int heat, Style profile, CopTactics tactics, SpinOuts spins, Action<string> log)
         {
-            CarLimits limits = Rival.LimitsOf(car.Model);
-            limits.Top = Math.Max(LeastTop, limits.Top);
-            limits.Accel = Math.Max(LeastAccel, limits.Accel);
-            limits = CopStyle.Limits(limits, config.CopPower[heat]);
-            Style style = CopStyle.From(profile, heat);
+            Style style = CopStyle.From(profile, heat, config);
             string name = string.Format(CultureInfo.InvariantCulture, "police {0}", id);
             driver = new Rival(id, name, car, officer, style, fleet.Human, fleet.Map, 1f, fleet.Random.Next(), limits, log) { FollowChance = 1f, Police = true };
             this.tactics = tactics;
+            this.spins = spins;
             // Rivals' cars are made stronger; police cars take damage as before.
             Function.Call(Hash.SET_VEHICLE_STRONG, car.Handle, false);
             driver.Start(car.Speed);
@@ -57,6 +55,10 @@ namespace RivalCars.Heat
             driver.RamTarget = tactics.Hitting ? player : null;
             driver.InLineWith = tactics.Aim is float aim ? player.Position + Flatland.Right(WayOf(player)) * aim : (Vector3?)null;
             driver.Update(now, dt);
+            if (spins.Update(driver.Car.Speed * dt, Math.Abs(driver.YawRate) * driver.Car.Speed / driver.Limits.Grip))
+            {
+                driver.SpinOut(SpinTime);
+            }
         }
 
         /// <summary>Leaves the car to the game's physics for a time, s, after the player's hit.</summary>

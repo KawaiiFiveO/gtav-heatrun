@@ -6,13 +6,13 @@ using RadarDetector;
 
 namespace RivalCars.Heat
 {
-    enum CopTask { None, Patrol, Road, Chase, Ram, Block, Approach, Fight, Search, Return }
+    enum CopTask { None, Patrol, Road, Chase, Ram, Block, Respond, Ahead, Fight, Search, Return }
 
     /// <summary>A police car created by HeatRun, and its officer.</summary>
     sealed class Cop
     {
         const int NormalStyle = 786603, SwerveAroundAll = 786468;
-        const float PatrolSpeed = 18f, ApproachSpeed = 35f, SearchSpeed = 25f;
+        const float PatrolSpeed = 18f, RespondSpeed = 42f, AheadSpeed = 22f, SearchSpeed = 20f;
         const int Red = 1, Blue = 3, FlashMs = 400;
         /// <summary>A car this slow isn't getting anywhere, m/s.</summary>
         const float StuckSpeed = 1f;
@@ -21,19 +21,25 @@ namespace RivalCars.Heat
         /// <summary>From a takedown to the explosion, ms.</summary>
         const int FuseMs = 400;
         /// <summary>Damage factor away from the player, for crashes of its own.</summary>
-        const float OwnDamage = 0.5f;
+        const float OwnDamage = 1f;
         /// <summary>After driving into the player, damage stays low for this long, ms: cars hit more than once in a crash.</summary>
         const int RamMs = 700;
         /// <summary>Highest engine power factor in the game's chase.</summary>
         const float MostPower = 2f;
         /// <summary>Changes of the damage factor smaller than this are left out.</summary>
         const float DamageStep = 0.1f;
+        /// <summary>A place to drive to that moved by less isn't a new one, m.</summary>
+        const float SamePlace = 15f;
 
         public readonly int Id;
         public readonly Vehicle Car;
         public readonly Ped Officer;
         public readonly CopCondition Condition;
         readonly float power, fullDamage, rammedDamage;
+        /// <summary>The model's.</summary>
+        readonly CarLimits own;
+        /// <summary>0 for a car to 1 for a truck.</summary>
+        readonly float heavy;
         Blip blip;
         int blipColor, nextOrder, explodeAt;
         float damage = OwnDamage;
@@ -41,6 +47,7 @@ namespace RivalCars.Heat
         CopDriver road;
         Style profile;
         CopTactics tactics;
+        SpinOuts spins;
         SlowTactics slow;
         readonly RoadChoice choice = new RoadChoice();
         /// <summary>Closing speeds toward each other before a hit, m/s.</summary>
@@ -50,9 +57,17 @@ namespace RivalCars.Heat
         /// <summary>More engine power to catch up in the game's chase, as a share.</summary>
         float boost;
         Rival prey;
+        Vector3 ordered;
+        int seenAt = -1, chasedAt = -1;
 
-        public Cop(int id, Vehicle car, Ped officer, HeatConfig config, int heat)
+        /// <summary>playerTop is the player's car's top speed, m/s.</summary>
+        public Cop(int id, Vehicle car, Ped officer, HeatConfig config, int heat, float playerTop)
         {
+            // Top speed taken from and added to the car's own in the game's tasks, at most, as shares.
+            const float MostSlower = -0.2f, MostFaster = 1.5f;
+            own = Rival.LimitsOf(car.Model);
+            heavy = CopStyle.Heaviness(Rival.MassOf(car.Model));
+            float topGain = Math.Max(MostSlower, Math.Min(MostFaster, LimitsNow(config, heat, playerTop).Top / own.Top - 1f));
             Id = id;
             Car = car;
             Officer = officer;
@@ -62,7 +77,7 @@ namespace RivalCars.Heat
             fullDamage = config.Damage[heat];
             rammedDamage = config.RammedDamage;
             Function.Call(Hash.SET_VEHICLE_DAMAGE_SCALE, car.Handle, OwnDamage);
-            Function.Call(Hash.MODIFY_VEHICLE_TOP_SPEED, car.Handle, power * 100f);
+            Function.Call(Hash.MODIFY_VEHICLE_TOP_SPEED, car.Handle, topGain * 100f);
             Function.Call(Hash.SET_VEHICLE_ENGINE_ON, car.Handle, true, true, false);
             Function.Call(Hash.SET_PED_AS_COP, officer.Handle, true);
             Function.Call(Hash.SET_PED_KEEP_TASK, officer.Handle, true);
@@ -75,14 +90,23 @@ namespace RivalCars.Heat
 
         public CopTask Task { get; private set; }
 
+        /// <summary>On the freeway, at a Heat level, with the player in a car of this top speed, m/s.</summary>
+        public CarLimits LimitsNow(HeatConfig config, int heat, float playerTop) => CopStyle.Limits(own, heavy, playerTop, config, heat);
+
         /// <summary>At the last look.</summary>
-        public bool Sees { get; set; }
+        public bool Sees { get; private set; }
+
+        /// <summary>Sent ahead of the player, to wait for them.</summary>
+        public bool Ahead { get; set; }
+
+        /// <summary>Where it's sent ahead, or searches; null for nowhere.</summary>
+        public Vector3? Goal { get; set; }
+
+        /// <summary>When it searches somewhere else instead, game time, ms.</summary>
+        public int GoalUntil { get; set; }
 
         /// <summary>Game time, ms.</summary>
         public int NextLook { get; set; }
-
-        /// <summary>On the way to the place it searches.</summary>
-        public bool Searching { get; private set; }
 
         public int DisabledAt { get; private set; }
 
@@ -90,6 +114,28 @@ namespace RivalCars.Heat
         public float Stuck { get; private set; }
 
         public bool Exists => Car.Exists() && Officer.Exists();
+
+        /// <summary>It sees the player, or did this short a time ago, s.</summary>
+        public bool Knows(int now, float memory) => Sees || (seenAt >= 0 && now - seenAt < memory * 1000f);
+
+        public void Look(int now, bool sees)
+        {
+            Sees = sees;
+            seenAt = sees ? now : seenAt;
+        }
+
+        /// <summary>It's after the player now.</summary>
+        public void Chases(int now) => chasedAt = now;
+
+        /// <summary>It was after the player this short a time ago, s.</summary>
+        public bool Chased(int now, float within) => chasedAt >= 0 && now - chasedAt < within * 1000f;
+
+        /// <summary>For the next chase or search.</summary>
+        public void Forget()
+        {
+            Ahead = false;
+            Goal = null;
+        }
 
         /// <summary>For the log and the overlay.</summary>
         public string Doing => (prey != null ? "Rival:" : "") + (road != null ? "Road:" + road.Move : Task.ToString());
@@ -184,14 +230,15 @@ namespace RivalCars.Heat
         }
 
         /// <summary>One frame on the freeway after the player. slot is the place in line by distance.</summary>
-        public void DriveRoad(int now, float dt, Vehicle player, Fleet fleet, HeatConfig config, int heat, bool attacker, int slot, float weather, Action<string> log)
+        public void DriveRoad(int now, float dt, Vehicle player, float playerTop, Fleet fleet, HeatConfig config, int heat, bool attacker, int slot, float weather, Action<string> log)
         {
             slow?.Stop();
             if (road == null)
             {
                 profile = profile ?? CopDriver.Pick(fleet, config);
                 tactics = tactics ?? new CopTactics(config, heat, fleet.Random);
-                road = new CopDriver(fleet, Id, Car, Officer, config, heat, profile, tactics, log);
+                spins = spins ?? new SpinOuts(fleet.Random, config.CopSpins, heavy);
+                road = new CopDriver(fleet, Id, Car, Officer, LimitsNow(config, heat, playerTop), config, heat, profile, tactics, spins, log);
                 Task = CopTask.Road;
             }
             tactics.Heat = heat;
@@ -240,8 +287,8 @@ namespace RivalCars.Heat
         public void Hit() => road?.Knock(HitDamage.Knock(playerClosing, copClosing));
 
         /// <summary>
-        /// Gives a task when it's another one than before, or to a place that moves, every few seconds. An officer out of the
-        /// car gets back in first, aside from a fight.
+        /// Gives a task when it's another one than before, or goes to another place, and some again every few seconds. An
+        /// officer out of the car gets back in first, aside from a fight.
         /// </summary>
         public void Order(CopTask task, Ped player, Vector3 place, int now)
         {
@@ -250,13 +297,14 @@ namespace RivalCars.Heat
                 task = CopTask.Return;
             }
             bool attack = task == CopTask.Ram || task == CopTask.Block;
-            bool again = (attack || task == CopTask.Approach || task == CopTask.Return) && now >= nextOrder;
-            if (task == Task && !again)
+            bool goes = task == CopTask.Respond || task == CopTask.Search, moved = goes && place.DistanceTo(ordered) > SamePlace;
+            bool again = (attack || task == CopTask.Return) && now >= nextOrder;
+            if (task == Task && !again && !moved)
             {
                 return;
             }
             Task = task;
-            Searching = task == CopTask.Search;
+            ordered = place;
             nextOrder = now + (attack ? 1500 : 4000);
             int officer = Officer.Handle, car = Car.Handle;
             switch (task)
@@ -278,10 +326,13 @@ namespace RivalCars.Heat
                     Function.Call(Hash.TASK_VEHICLE_MISSION_PED_TARGET, officer, car, player.Handle, task == CopTask.Ram ? RamMission : BlockMission,
                         Math.Max(Least, Math.Min(Most, rideSpeed + Faster)), SwerveAroundAll, 0f, Straight, true);
                     break;
-                case CopTask.Approach:
+                case CopTask.Ahead:
+                    Function.Call(Hash.TASK_VEHICLE_DRIVE_WANDER, officer, car, AheadSpeed, SwerveAroundAll);
+                    break;
+                case CopTask.Respond:
                 case CopTask.Search:
                     Function.Call(Hash.TASK_VEHICLE_DRIVE_TO_COORD_LONGRANGE, officer, car, place.X, place.Y, place.Z,
-                        task == CopTask.Approach ? ApproachSpeed : SearchSpeed, SwerveAroundAll, 15f);
+                        task == CopTask.Respond ? RespondSpeed : SearchSpeed, SwerveAroundAll, 15f);
                     break;
                 case CopTask.Fight:
                     const int Threat = 16;
@@ -292,13 +343,6 @@ namespace RivalCars.Heat
                     Function.Call(Hash.TASK_ENTER_VEHICLE, officer, car, 15000, DriverSeat, 2f, Normal, 0);
                     break;
             }
-        }
-
-        /// <summary>After a search has reached its place.</summary>
-        public void Wander()
-        {
-            Searching = false;
-            Function.Call(Hash.TASK_VEHICLE_DRIVE_WANDER, Officer.Handle, Car.Handle, SearchSpeed, SwerveAroundAll);
         }
 
         /// <summary>Lights, and the siren's sound.</summary>
@@ -364,18 +408,6 @@ namespace RivalCars.Heat
                 explodeAt = 0;
                 Function.Call(Hash.EXPLODE_VEHICLE, Car.Handle, true, false);
             }
-        }
-
-        public void MoveTo(Vector3 position, float heading, float speed)
-        {
-            Car.Position = position;
-            Car.Heading = heading;
-            Function.Call<bool>(Hash.SET_VEHICLE_ON_GROUND_PROPERLY, Car.Handle, 5f);
-            Car.Velocity = Car.ForwardVector * speed;
-            Stuck = 0f;
-            road = null;
-            // The task starts over from here.
-            Task = CopTask.None;
         }
 
         public void Delete()
