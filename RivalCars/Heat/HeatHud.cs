@@ -89,7 +89,6 @@ namespace RivalCars.Heat
         public static void DrawCar(HeatConfig config, RunRules rules, float car, float life)
         {
             const float Icon = 30f, Inside = 32f, Wide = 218f, High = 13f, Row = 24f;
-            const int MostIcons = 8;
             Draw.At(config.CarX, config.CarY, config.HudScale);
             Color color = car < LowHealth ? Bad : Plain;
             Draw.Icon("wrench", Icon / 2f - 3f, 0f, Icon, color);
@@ -97,17 +96,9 @@ namespace RivalCars.Heat
             float y = -Row;
             if (rules.CountsRepairs)
             {
-                if (Draw.Textured && config.Repairs <= MostIcons)
-                {
-                    for (int i = 0; i < config.Repairs; i++)
-                    {
-                        Draw.Icon("wrench", Inside + 14f + i * Row, y, 23f, i < rules.RepairsLeft ? Plain : Unlit);
-                    }
-                }
-                else
-                {
-                    Draw.Text(I($"{rules.RepairsLeft} REPAIRS"), Inside + 6f, y, 13f, Plain);
-                }
+                Color left = rules.RepairsLeft > 0 ? Plain : Unlit;
+                Draw.Icon("wrench", Inside + 14f, y, 23f, left);
+                Draw.Text(Draw.Textured ? I($"x {rules.RepairsLeft}") : I($"{rules.RepairsLeft} REPAIRS"), Inside + (Draw.Textured ? 30f : 6f), y, 13f, left);
                 y -= Row;
             }
             if (life < 1f)

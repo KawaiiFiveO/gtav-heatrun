@@ -289,6 +289,21 @@ namespace RivalCars.Tests
         }
 
         [Fact]
+        public void RepairsLeftAreOneWrenchAndTheirNumber()
+        {
+            HeatConfig config = HeatSettings.From("");
+            var draw = new RecordingDraw(config, Usual, true);
+            Show(draw, () => HeatHud.DrawCar(config, new RunRules(RunMode.Yolo, 5), 1f, 1f));
+            // The car's own, and the one for repairs.
+            Assert.Equal(2, draw.Items.Count(i => i.Name == "icon_wrench"));
+            // "x" and "5".
+            Assert.Equal(2, draw.Items.Count(i => i.Name == HudFont.Texture));
+            draw.Items.Clear();
+            Show(draw, () => HeatHud.DrawCar(config, new RunRules(RunMode.Endless, 0), 1f, 1f));
+            Assert.Single(draw.Items, i => i.Name == "icon_wrench");
+        }
+
+        [Fact]
         public void WithNoTexturesIconsHaveWords()
         {
             RecordingDraw plain = Busy(Usual, false);
