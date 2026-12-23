@@ -273,6 +273,7 @@ namespace RivalCars.Heat
                 Gain("Roadblock", score.Roadblock(), false, RunSound.Points);
                 voices?.Want(now, police.BlockHit ? CopLine.RoadblockHit : CopLine.RoadblockPassed);
             }
+            police.UpdateRoadPatrols(now, dt, target, pursuit.State, race.Route, race.On ? race.Left : (float?)null, config, heat.Level);
             TakeClocks();
             UpdatePursuit(dt, player, target);
             UpdateRivals(target);

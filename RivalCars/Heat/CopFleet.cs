@@ -71,6 +71,10 @@ namespace RivalCars.Heat
         const float RamReach = 7f;
         /// <summary>A rival farther than this from the player isn't chased, m.</summary>
         const float RivalRange = 500f;
+        /// <summary>From one police car to the next of those together on the player's road, m; and their speed at first, m/s.</summary>
+        const float PatrolGap = 130f, PatrolStart = 22f;
+        /// <summary>Over the middle of a car, eyes that see over the freeway's low walls, m.</summary>
+        const float Eyes = 0.7f;
         /// <summary>Above this speed, m/s, patrols start ahead of the player, within AheadAngle to each side, rad.</summary>
         const float FastPlayer = 20f, AheadAngle = 0.9f;
 
@@ -82,6 +86,9 @@ namespace RivalCars.Heat
         readonly Helicopter helicopter;
         readonly Roadblock roadblock;
         readonly BackupWaves waves;
+        readonly RoadPatrols roadPatrols;
+        /// <summary>Places for police on the player's road, whose cars aren't there yet.</summary>
+        readonly Queue<RoadNode> places = new Queue<RoadNode>();
         readonly Action<string> log;
         int nextId = 1, nextTry, nextPatrol, nextBackup, loadStart;
         string carName;
@@ -92,7 +99,9 @@ namespace RivalCars.Heat
         int nextMap, rideModel;
         bool playerOnMap;
         float rideTop = UsualTop;
-        Pursuit before;
+        Pursuit before, patrolBefore;
+        bool raced;
+        int quietUntil;
 
         /// <summary>fleet has the roads and profiles.</summary>
         public CopFleet(Fleet fleet, Action<string> log)
@@ -105,6 +114,7 @@ namespace RivalCars.Heat
             helicopter = new Helicopter(log);
             roadblock = new Roadblock(random, log);
             waves = new BackupWaves(random);
+            roadPatrols = new RoadPatrols(random);
         }
 
         public HeliShift Heli { get; } = new HeliShift();
@@ -295,16 +305,98 @@ namespace RivalCars.Heat
         /// <summary>Roadblocks on the player's road ahead, a race's route or the road straight on. True in the frame the player gets past one.</summary>
         public bool UpdateRoadblock(int now, float dt, Entity target, Pursuit state, RaceRoute route, HeatConfig config, int heat)
         {
-            Func<float, RoadNode?> Ahead()
+            return roadblock.Update(now, dt, target, state == Pursuit.Chase && heat >= config.RoadblockFrom, state == Pursuit.Escaping, PlayerSeen, () => RoadAhead(target, route), config, heat);
+        }
+
+        /// <summary>Nodes by their distance ahead of the player, on a race's route or the road straight on; null off the freeway.</summary>
+        Func<float, RoadNode?> RoadAhead(Entity target, RaceRoute route)
+        {
+            Vector3 way = Flatland.Flat(target.Velocity);
+            if (route != null)
             {
-                Vector3 way = Flatland.Flat(target.Velocity);
-                if (route != null)
-                {
-                    return route.Ahead(target.Position, way);
-                }
-                return fleet.Map.Find(target.Position, way, OnRoad, out MapRoad road, out float along) ? distance => fleet.Map.NodeAhead(road, along, distance) : (Func<float, RoadNode?>)null;
+                return route.Ahead(target.Position, way);
             }
-            return roadblock.Update(now, dt, target, state == Pursuit.Chase && heat >= config.RoadblockFrom, state == Pursuit.Escaping, PlayerSeen, Ahead, config, heat);
+            return fleet.Map.Find(target.Position, way, OnRoad, out MapRoad road, out float along) ? distance => fleet.Map.NodeAhead(road, along, distance) : (Func<float, RoadNode?>)null;
+        }
+
+        /// <summary>
+        /// With no chase, puts police on the player's road ahead now and then, for them to meet: around the middle of a race,
+        /// too. toGoal is the race's distance left, m; route and toGoal are null with none on.
+        /// </summary>
+        public void UpdateRoadPatrols(int now, float dt, Entity target, Pursuit state, RaceRoute route, float? toGoal, HeatConfig config, int heat)
+        {
+            bool racing = route != null;
+            if (racing && !raced)
+            {
+                roadPatrols.StartRace(route.Length);
+            }
+            else if (!racing && (raced || state != patrolBefore))
+            {
+                roadPatrols.Rest(config.RoadPatrolEvery[heat]);
+            }
+            raced = racing;
+            patrolBefore = state;
+            roadPatrols.Drive(target.Speed * dt);
+            if (state != Pursuit.Patrol || now < quietUntil)
+            {
+                places.Clear();
+                return;
+            }
+            if (places.Count > 0)
+            {
+                CreateOnRoad(now, target, config, heat);
+                return;
+            }
+            if (config.RoadPatrol[heat] == 0 || target.Speed < FastPlayer || !(roadPatrols.Due(target.Speed, toGoal) is float distance) || !(RoadAhead(target, route) is Func<float, RoadNode?> ahead))
+            {
+                return;
+            }
+            roadPatrols.Rest(config.RoadPatrolEvery[heat], distance);
+            for (int i = 0; i < config.RoadPatrol[heat]; i++)
+            {
+                if (ahead(distance + i * PatrolGap) is RoadNode node)
+                {
+                    places.Enqueue(node);
+                }
+            }
+            log(I($"{places.Count} police on patrol {distance:0} m ahead on the player's road{(toGoal.HasValue ? I($", {toGoal.Value:0} m to the goal") : "")}"));
+        }
+
+        /// <summary>The next car of those together, or none where the player is too close by now.</summary>
+        void CreateOnRoad(int now, Entity target, HeatConfig config, int heat)
+        {
+            if (!Load(now, config, heat))
+            {
+                return;
+            }
+            RoadNode node = places.Dequeue();
+            Vector3 place = node.Beside(node.Lanes.Offset(random.Next(node.Lanes.Count)));
+            if (place.DistanceTo(target.Position) < config.AppearFrom || !IsFree(place, target.Position) || !(Create(place, Roads.HeadingOf(node.Direction), PatrolStart, config, heat) is Cop cop))
+            {
+                log("no room for police on the player's road");
+                return;
+            }
+            cop.OnFreeway = true;
+            log(I($"cop {cop.Id} created: {cop.Car.DisplayName}, on the player's road, {place.DistanceTo(target.Position):0} m away"));
+        }
+
+        /// <summary>A car of the model picked by Load, and its officer; null when the game has no room for them. speed is m/s.</summary>
+        Cop Create(Vector3 position, float heading, float speed, HeatConfig config, int heat)
+        {
+            Vehicle car = GameApi.CreateVehicle(new Model(carName), position, heading);
+            Ped officer = car == null ? null : GameApi.CreateCop(car, new Model(OfficerFor(carName)));
+            if (officer == null)
+            {
+                car?.Delete();
+                return null;
+            }
+            GameApi.Claim(car);
+            GameApi.Claim(officer);
+            Cop cop = Make(car, officer, config, heat);
+            car.Velocity = car.ForwardVector * speed;
+            cops.Add(cop);
+            carName = null;
+            return cop;
         }
 
         /// <summary>On its way to a place that the player still has in front of them.</summary>
@@ -463,6 +555,8 @@ namespace RivalCars.Heat
             meetUntil = -1;
             radio.Clear();
             before = Pursuit.Patrol;
+            places.Clear();
+            quietUntil = 0;
         }
 
         /// <summary>Takes over a speed trap's car and officer, who have seen the player.</summary>
@@ -493,7 +587,7 @@ namespace RivalCars.Heat
         }
 
         /// <summary>No new cars for a time, ms.</summary>
-        public void Hold(int now, int ms) => nextPatrol = nextBackup = now + ms;
+        public void Hold(int now, int ms) => nextPatrol = nextBackup = quietUntil = now + ms;
 
         /// <summary>The kind of takedown in the frame the car is disabled in, where it is one.</summary>
         TakedownKind? CheckCondition(Cop cop, int now, float dt, Ped player, Entity target, HeatConfig config)
@@ -553,7 +647,8 @@ namespace RivalCars.Heat
             bool chasing = state == Pursuit.Chase && cop.Knows(now, config.LostAfter);
             bool reaches = CopSight.Reaches(cop.Body.Position, cop.Body.ForwardVector, target.Position, config.View[heat], chasing);
             cop.InTheOpen = (reaches || cop.Body.Position.DistanceTo(target.Position) < config.CopHealth)
-                && Function.Call<bool>(Hash.HAS_ENTITY_CLEAR_LOS_TO_ENTITY, cop.Body.Handle, target.Handle, MapAndObjects);
+                && (Function.Call<bool>(Hash.HAS_ENTITY_CLEAR_LOS_TO_ENTITY, cop.Body.Handle, target.Handle, MapAndObjects)
+                    || GameApi.MapClear(cop.Body.Position + Vector3.WorldUp * Eyes, target.Position + Vector3.WorldUp * Eyes));
             cop.Look(now, reaches && cop.InTheOpen);
         }
 
@@ -648,7 +743,7 @@ namespace RivalCars.Heat
         {
             bool chase = state == Pursuit.Chase;
             bool wanted = state == Pursuit.Patrol ? Active.Count() < config.Patrols[heat] : chase && PlayerSeen && waves.Left > 0;
-            if (now < (chase ? nextBackup : nextPatrol) || !wanted || !Load(now, config, heat))
+            if (now < (chase ? nextBackup : nextPatrol) || !wanted || places.Count > 0 || !Load(now, config, heat))
             {
                 return;
             }
@@ -671,22 +766,14 @@ namespace RivalCars.Heat
                     return;
                 }
             }
-            Vehicle car = GameApi.CreateVehicle(new Model(carName), position, heading);
-            Ped officer = car == null ? null : GameApi.CreateCop(car, new Model(OfficerFor(carName)));
-            if (officer == null)
+            string model = carName;
+            if (!(Create(position, heading, behind ? Math.Min(MostStart, target.Speed) : Start, config, heat) is Cop cop))
             {
-                car?.Delete();
                 return;
             }
-            GameApi.Claim(car);
-            GameApi.Claim(officer);
-            Cop cop = Make(car, officer, config, heat);
             cop.Ahead = fast && !behind;
             cop.Goal = cop.Ahead ? meet : (Vector3?)null;
-            car.Velocity = car.ForwardVector * (behind ? Math.Min(MostStart, target.Speed) : Start);
-            cops.Add(cop);
-            log(I($"cop {cop.Id} created: {carName}, {state}{(behind ? ", behind" : cop.Ahead ? I($", from a road {position.DistanceTo(meet):0} m from a place {meet.DistanceTo(target.Position):0} m ahead") : "")}, {position.DistanceTo(target.Position):0} m away"));
-            carName = null;
+            log(I($"cop {cop.Id} created: {model}, {state}{(behind ? ", behind" : cop.Ahead ? I($", from a road {position.DistanceTo(meet):0} m from a place {meet.DistanceTo(target.Position):0} m ahead") : "")}, {position.DistanceTo(target.Position):0} m away"));
             Reinforced |= chase && waves.Came(config.WaveShortest, config.WaveLongest);
             // With no road near, the rest of a wave comes from behind at once.
             meetUntil = behind && waves.Left > 0 ? now - 1 : -1;

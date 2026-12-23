@@ -12,7 +12,7 @@ namespace RivalCars.Heat
     sealed class Cop
     {
         const int NormalStyle = 786603, SwerveAroundAll = 786468;
-        const float PatrolSpeed = 18f, RespondSpeed = 42f, AheadSpeed = 22f, SearchSpeed = 20f;
+        const float PatrolSpeed = 18f, FreewaySpeed = 25f, RespondSpeed = 42f, AheadSpeed = 22f, SearchSpeed = 20f;
         const int Red = 1, Blue = 3, FlashMs = 400;
         /// <summary>A car this slow isn't getting anywhere, m/s.</summary>
         const float StuckSpeed = 1f;
@@ -106,6 +106,9 @@ namespace RivalCars.Heat
 
         /// <summary>When it searches somewhere else instead, game time, ms.</summary>
         public int GoalUntil { get; set; }
+
+        /// <summary>It patrols the freeway.</summary>
+        public bool OnFreeway { get; set; }
 
         /// <summary>Game time, ms.</summary>
         public int NextLook { get; set; }
@@ -334,7 +337,7 @@ namespace RivalCars.Heat
             switch (task)
             {
                 case CopTask.Patrol:
-                    Function.Call(Hash.TASK_VEHICLE_DRIVE_WANDER, officer, car, PatrolSpeed, NormalStyle);
+                    Function.Call(Hash.TASK_VEHICLE_DRIVE_WANDER, officer, car, OnFreeway ? FreewaySpeed : PatrolSpeed, NormalStyle);
                     break;
                 case CopTask.Chase:
                     // With no behavior flags, which each rule something out: it can ram, block, pull up, and spin the player out.

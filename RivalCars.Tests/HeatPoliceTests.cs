@@ -676,6 +676,61 @@ namespace RivalCars.Tests
         }
     }
 
+    public class RoadPatrolsTests
+    {
+        const float Speed = 70f, Dt = 0.1f;
+
+        /// <summary>Where they're put along the player's way, m, over a drive of length, m; the last race's goal is at its end.</summary>
+        static List<float> Drive(RoadPatrols patrols, float length, bool race, float every = 1e6f)
+        {
+            var at = new List<float>();
+            for (float driven = 0f; driven < length; driven += Speed * Dt)
+            {
+                patrols.Drive(Speed * Dt);
+                if (patrols.Due(Speed, race ? length - driven : (float?)null) is float ahead)
+                {
+                    Assert.True(ahead >= 550f);
+                    at.Add(driven + ahead);
+                    patrols.Rest(every, ahead);
+                }
+            }
+            return at;
+        }
+
+        [Fact]
+        public void AreAroundTheMiddleOfARace()
+        {
+            for (int seed = 0; seed < 50; seed++)
+            {
+                var patrols = new RoadPatrols(new Random(seed));
+                patrols.StartRace(5000f);
+                Assert.InRange(Assert.Single(Drive(patrols, 5000f, true)), 1990f, 3010f);
+            }
+        }
+
+        [Fact]
+        public void ComeEveryFewKmWithNoRace()
+        {
+            var patrols = new RoadPatrols(new Random(3));
+            patrols.Rest(3000f);
+            List<float> at = Drive(patrols, 60000f, false, 3000f);
+            Assert.InRange(at.Count, 20, 40);
+            Assert.All(at.Zip(at.Skip(1), (a, b) => b - a), gap => Assert.InRange(gap, 1400f, 3100f));
+        }
+
+        [Fact]
+        public void AreNotPutByTheGoal()
+        {
+            var patrols = new RoadPatrols(new Random(3));
+            patrols.StartRace(5000f);
+            // A chase went on past the middle: they're next, as soon as there's room.
+            patrols.Drive(4000f);
+            Assert.Equal(550f, patrols.Due(Speed, 2000f));
+            Assert.Null(patrols.Due(Speed, 1200f));
+            Assert.Equal(630f, patrols.Due(90f, null));
+        }
+    }
+
     public class BackupWavesTests
     {
         /// <summary>Times cars came at, s, with most police and one lost every lost s; a car comes a second.</summary>
@@ -1267,9 +1322,18 @@ namespace RivalCars.Tests
             Assert.Equal(offense, Offense.Of(0, kmh, highway, false, false, -1, -1, Config));
 
         [Fact]
-        public void AfterThatOnlyRacesAndCrimesCount()
+        public void SpeedingCanCountAtHeat0Only()
         {
-            Assert.Null(Offense.Of(1, 300f, true, false, false, -1, -1, Config));
+            HeatConfig only = HeatSettings.From("[Police]\nSpeedingAnyHeat = false\n");
+            Assert.Equal("speeding", Offense.Of(5, 160f, true, false, false, -1, -1, Config));
+            Assert.Null(Offense.Of(5, 140f, true, false, false, -1, -1, Config));
+            Assert.Equal("speeding", Offense.Of(0, 160f, true, false, false, -1, -1, only));
+            Assert.Null(Offense.Of(1, 300f, true, false, false, -1, -1, only));
+        }
+
+        [Fact]
+        public void RacesAndCrimesCountAtAnyHeat()
+        {
             Assert.Equal("racing", Offense.Of(5, 80f, true, true, false, -1, -1, Config));
             Assert.Equal("shooting", Offense.Of(5, 80f, true, false, true, -1, -1, Config));
         }

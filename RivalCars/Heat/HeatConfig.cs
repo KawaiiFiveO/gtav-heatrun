@@ -48,6 +48,9 @@ namespace RivalCars.Heat
         // By Heat level.
         /// <summary>Police cars around with no chase, and in one.</summary>
         public int[] Patrols, Cops;
+        /// <summary>Those together on the player's road ahead with no chase; and the player's driving from some to the next, m.</summary>
+        public int[] RoadPatrol;
+        public float[] RoadPatrolEvery;
         /// <summary>Model names.</summary>
         public string[][] Cars;
         /// <summary>
@@ -62,6 +65,8 @@ namespace RivalCars.Heat
 
         /// <summary>At Heat 0, police start a chase over these, on streets and highways, km/h.</summary>
         public float SpeedLimit, HighwayLimit;
+        /// <summary>They do at any other Heat level, too.</summary>
+        public bool SpeedingAnyHeat;
         /// <summary>Police cars that can attack at once, and time between a car's attacks, s.</summary>
         public int[] Attackers;
         public float[] AttackEvery;
@@ -196,6 +201,8 @@ namespace RivalCars.Heat
                 BestYolo = Math.Max(0, ini.GetValue("Score", "BestYolo", 0)),
                 Patrols = Levels(ini, "Patrols", 0f, 12f, 2, 3, 4, 4, 5, 6).Select(n => (int)n).ToArray(),
                 Cops = Levels(ini, "Cops", 1f, 12f, 2, 3, 4, 5, 6, 8).Select(n => (int)n).ToArray(),
+                RoadPatrol = Levels(ini, "RoadPatrol", 0f, 6f, 1, 1, 2, 2, 3, 3).Select(n => (int)n).ToArray(),
+                RoadPatrolEvery = Levels(ini, "RoadPatrolEvery", 1f, 50f, 6, 5, 4, 4, 3, 3).Select(k => k * 1000f).ToArray(),
                 Cars = DefaultCars.Select((cars, level) => Names(ini.GetValue("Police", "Cars" + level, cars))).ToArray(),
                 Damage = Levels(ini, "Damage", 0.1f, 20f, 4f, 3.8f, 3.6f, 3.4f, 3.2f, 3f),
                 CopPower = Levels(ini, "CopPower", 0f, 200f, 10, 20, 30, 40, 50, 60).Select(p => p / 100f).ToArray(),
@@ -230,6 +237,7 @@ namespace RivalCars.Heat
                 Explode = ini.GetValue("Police", "Explode", true),
                 SpeedLimit = Clamp(ini.GetValue("Police", "SpeedLimit", 100f), 30f, 500f),
                 HighwayLimit = Clamp(ini.GetValue("Police", "HighwayLimit", 150f), 30f, 500f),
+                SpeedingAnyHeat = ini.GetValue("Police", "SpeedingAnyHeat", true),
                 CopBlips = ini.GetValue("Police", "CopBlips", true),
                 BustSpeed = Clamp(ini.GetValue("Busted", "BustSpeed", 15f), 1f, 100f),
                 BustRange = Clamp(ini.GetValue("Busted", "BustRange", 10f), 3f, 50f),
