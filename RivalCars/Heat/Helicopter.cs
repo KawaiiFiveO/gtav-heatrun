@@ -41,6 +41,9 @@ namespace RivalCars.Heat
 
         public bool Leaving => leftAt >= 0;
 
+        /// <summary>Null with no helicopter, or one that leaves.</summary>
+        public Vector3? Place => Exists && !Leaving && heli.Exists() ? heli.Position : (Vector3?)null;
+
         /// <summary>Null with no helicopter.</summary>
         public Ped Pilot => Exists && pilot.Exists() ? pilot : null;
 

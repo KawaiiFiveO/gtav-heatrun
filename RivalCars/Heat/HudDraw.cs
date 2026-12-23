@@ -14,7 +14,7 @@ namespace RivalCars.Heat
     class HudDraw
     {
         public const float ScreenHeight = 1080f;
-        const string Dictionary = "heatrun";
+        const string Parts = "heatrun", Map = "heatmap";
         /// <summary>Not loaded after this counts as not installed, ms.</summary>
         const int MissingAfterMs = 10000;
         /// <summary>Draw order layers: bands and bars, under icons and text; and the default.</summary>
@@ -25,8 +25,7 @@ namespace RivalCars.Heat
         float aspect = 16f / 9f, originX, originY, scale = 1f;
         Size screen = new Size(1920, 1080);
         bool gameFont;
-        int requestedAt = -1;
-        bool missing;
+        readonly TextureFile parts = new TextureFile(Parts), map = new TextureFile(Map);
 
         /// <summary>Textures and rectangles drawn since Begin.</summary>
         public int Count { get; private set; }
@@ -34,30 +33,75 @@ namespace RivalCars.Heat
         /// <summary>From heatrun.ytd; otherwise from rectangles.</summary>
         public bool Textured { get; private set; }
 
-        /// <summary>Loads heatrun.ytd, where it's installed. Call each frame.</summary>
-        public void Load(int now)
+        /// <summary>heatmap.ytd, with the round map, is there.</summary>
+        public bool HasMap { get; private set; }
+
+        /// <summary>Loads heatrun.ytd, and with withMap heatmap.ytd, where they're installed. Call each frame.</summary>
+        public void Load(int now, bool withMap)
         {
-            if (missing || Textured)
+            Textured = parts.Load(now);
+            HasMap = withMap && map.Load(now);
+            if (!withMap)
             {
-                return;
+                map.Release();
             }
-            if (requestedAt < 0)
-            {
-                requestedAt = now;
-            }
-            Function.Call(Hash.REQUEST_STREAMED_TEXTURE_DICT, Dictionary, false);
-            Textured = Function.Call<bool>(Hash.HAS_STREAMED_TEXTURE_DICT_LOADED, Dictionary);
-            missing = !Textured && now - requestedAt > MissingAfterMs;
         }
 
-        /// <summary>Looks for heatrun.ytd again.</summary>
+        /// <summary>Looks for files that weren't there again.</summary>
         public void Retry()
         {
-            missing = false;
-            requestedAt = -1;
+            parts.Retry();
+            map.Retry();
         }
 
-        public static void Release() => Function.Call(Hash.SET_STREAMED_TEXTURE_DICT_AS_NO_LONGER_NEEDED, Dictionary);
+        public void Release()
+        {
+            parts.Release();
+            map.Release();
+        }
+
+        /// <summary>A file with textures, which may not be installed.</summary>
+        sealed class TextureFile
+        {
+            readonly string name;
+            int requestedAt = -1;
+            bool loaded, missing;
+
+            public TextureFile(string name)
+            {
+                this.name = name;
+            }
+
+            /// <summary>True once it's there.</summary>
+            public bool Load(int now)
+            {
+                if (loaded || missing)
+                {
+                    return loaded;
+                }
+                requestedAt = requestedAt < 0 ? now : requestedAt;
+                Function.Call(Hash.REQUEST_STREAMED_TEXTURE_DICT, name, false);
+                loaded = Function.Call<bool>(Hash.HAS_STREAMED_TEXTURE_DICT_LOADED, name);
+                missing = !loaded && now - requestedAt > MissingAfterMs;
+                return loaded;
+            }
+
+            public void Retry()
+            {
+                missing = false;
+                requestedAt = -1;
+            }
+
+            public void Release()
+            {
+                if (requestedAt >= 0)
+                {
+                    Function.Call(Hash.SET_STREAMED_TEXTURE_DICT_AS_NO_LONGER_NEEDED, name);
+                }
+                loaded = false;
+                Retry();
+            }
+        }
 
         /// <summary>Call at the start of a frame's HUD.</summary>
         public void Begin(HeatConfig config)
@@ -75,14 +119,17 @@ namespace RivalCars.Heat
             gameFont = config.GameFont;
             screen = size;
             aspect = size.Width / (float)size.Height;
-            Textured = textured;
+            Textured = HasMap = textured;
         }
 
-        /// <summary>Places that follow are from here, 0 to 1 across and down the screen, and scaled.</summary>
-        public void At(float x, float y, float size)
+        /// <summary>Of the screen, in the same pixels.</summary>
+        public float ScreenWidth => ScreenHeight * aspect;
+
+        /// <summary>Places that follow are from here, 0 to 1 across and down the screen, and right and down from it in pixels, and scaled.</summary>
+        public void At(float x, float y, float size, float right = 0f, float down = 0f)
         {
-            originX = x * ScreenHeight * aspect;
-            originY = y * ScreenHeight;
+            originX = x * ScreenHeight * aspect + right * size;
+            originY = y * ScreenHeight + down * size;
             scale = size;
         }
 
@@ -94,6 +141,13 @@ namespace RivalCars.Heat
                 Put(name, originX + x * scale, originY + y * scale, width * scale, height * scale, 0f, 0f, 1f, 1f, color, Front);
             }
         }
+
+        /// <summary>A texture of the round map around its middle, turned to the right by turn, deg.</summary>
+        public void MapPart(string name, float x, float y, float width, float height, float turn, Color color, bool front) =>
+            Put(name, originX + x * scale, originY + y * scale, width * scale, height * scale, 0f, 0f, 1f, 1f, color, front ? Front : Behind, Map, turn);
+
+        public void MapPart(MapPiece p, Color color) =>
+            Put(p.Texture, originX + p.X * scale, originY + p.Y * scale, p.Width * scale, p.Height * scale, p.U1, p.V1, p.U2, p.V2, color, Behind, Map, p.Turn);
 
         public void Icon(string name, float x, float y, float size, Color color) => Texture("icon_" + name, x, y, size, size, color);
 
@@ -195,22 +249,22 @@ namespace RivalCars.Heat
 
         bool FontHas(string text) => Textured && !gameFont && HudText.Pieces(text) != null;
 
-        void Put(string name, float x, float y, float width, float height, float u1, float v1, float u2, float v2, Color color, int layer)
+        void Put(string name, float x, float y, float width, float height, float u1, float v1, float u2, float v2, Color color, int layer, string file = Parts, float turn = 0f)
         {
             if (width > 0f)
             {
                 Count++;
-                PutTexture(name, x / ScreenHeight / aspect, y / ScreenHeight, width / ScreenHeight / aspect, height / ScreenHeight, u1, v1, u2, v2, color, layer);
+                PutTexture(name, x / ScreenHeight / aspect, y / ScreenHeight, width / ScreenHeight / aspect, height / ScreenHeight, u1, v1, u2, v2, color, layer, file, turn);
             }
         }
 
         // The game's; places are 0 to 1 across and down the screen.
 
         /// <summary>Every SHVDN script shares the draw order, so it's set back.</summary>
-        protected virtual void PutTexture(string name, float x, float y, float width, float height, float u1, float v1, float u2, float v2, Color color, int layer)
+        protected virtual void PutTexture(string name, float x, float y, float width, float height, float u1, float v1, float u2, float v2, Color color, int layer, string file, float turn)
         {
             Function.Call(Hash.SET_SCRIPT_GFX_DRAW_ORDER, layer);
-            Function.Call(Hash.DRAW_SPRITE_ARX_WITH_UV, Dictionary, name, x, y, width, height, u1, v1, u2, v2, 0f, (int)color.R, (int)color.G, (int)color.B, (int)color.A, 0);
+            Function.Call(Hash.DRAW_SPRITE_ARX_WITH_UV, file, name, x, y, width, height, u1, v1, u2, v2, turn, (int)color.R, (int)color.G, (int)color.B, (int)color.A, 0);
             Function.Call(Hash.SET_SCRIPT_GFX_DRAW_ORDER, DefaultLayer);
         }
 

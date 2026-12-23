@@ -1,0 +1,151 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using GTA.Math;
+using RivalCars.Heat;
+using Xunit;
+
+namespace RivalCars.Tests
+{
+    public class MapViewTests
+    {
+        const float Radius = 112f, Range = 300f;
+
+        static MapView View(Vector3 middle, float heading) => new MapView(middle, heading, Radius, Range);
+
+        [Theory]
+        // North up: east is to the right.
+        [InlineData(0f, 100f, 0f, 1f, 0f)]
+        [InlineData(0f, 0f, 100f, 0f, -1f)]
+        // Facing west: west is up, and north to the right.
+        [InlineData(90f, -100f, 0f, 0f, -1f)]
+        [InlineData(90f, 0f, 100f, 1f, 0f)]
+        // Facing east.
+        [InlineData(-90f, 100f, 0f, 0f, -1f)]
+        public void TurnsWithTheView(float heading, float east, float north, float x, float y)
+        {
+            (float atX, float atY) = View(new Vector3(500f, 800f, 30f), heading).At(new Vector3(500f + east, 800f + north, 0f));
+            float scale = Radius / Range * 100f;
+            Assert.Equal(x * scale, atX, 3);
+            Assert.Equal(y * scale, atY, 3);
+        }
+
+        [Fact]
+        public void ArrowsPointWhereTheyGo()
+        {
+            Assert.Equal(0f, View(Vector3.Zero, 37f).TurnOf(37f), 3);
+            // North up, and going west: to the left.
+            Assert.Equal(-90f, View(Vector3.Zero, 0f).TurnOf(90f), 3);
+            Assert.Equal(20f, View(Vector3.Zero, 370f).TurnOf(-10f), 3);
+        }
+
+        [Fact]
+        public void ColumnsCoverTheCircleAndHideUnderTheRing()
+        {
+            float band = Radius * MapTiles.RingBand, last = 0f;
+            var columns = MapView.Columns(Radius, band).ToList();
+            foreach ((float from, float to, float high) in columns)
+            {
+                Assert.Equal(last, from, 3);
+                Assert.True(high * high + from * from >= Radius * Radius - 0.5f);
+                Assert.InRange(Math.Sqrt(high * high + to * to), 0.0, Radius + band + 0.01);
+                last = to;
+            }
+            Assert.InRange(last, Radius - 0.51f, Radius);
+            Assert.InRange(columns.Count, 5, 9);
+        }
+
+        [Theory]
+        [InlineData(-300f, -900f, 0f)]
+        [InlineData(1200f, 2500f, 63f)]
+        // At corners of tiles, and off the map.
+        [InlineData(396f, 4004f, 128f)]
+        [InlineData(390f, -92f, 211f)]
+        [InlineData(-3600f, 8000f, 300f)]
+        public void TilesShowEveryPlaceWhereItIs(float x, float y, float heading)
+        {
+            var middle = new Vector3(x, y, 0f);
+            MapView view = View(middle, heading);
+            List<MapPiece> pieces = view.Tiles();
+            Assert.InRange(pieces.Count, 1, 52);
+            var random = new Random(4);
+            for (int i = 0; i < 400; i++)
+            {
+                double angle = random.NextDouble() * Math.PI * 2.0, far = Math.Sqrt(random.NextDouble()) * (Range - 2f);
+                Vector3 place = middle + new Vector3((float)(Math.Cos(angle) * far), (float)(Math.Sin(angle) * far), 0f);
+                float column = (place.X - MapTiles.West) / MapTiles.Side, row = (MapTiles.North - place.Y) / MapTiles.Side;
+                if (column < 0f || row < 0f || column >= MapTiles.Columns || row >= MapTiles.Rows)
+                {
+                    continue;
+                }
+                (float atX, float atY) = view.At(place);
+                var shown = new List<(string Tile, float U, float V)>();
+                foreach (MapPiece p in pieces)
+                {
+                    // Turned back to the texture's own directions.
+                    double turn = p.Turn * Math.PI / 180.0;
+                    float dx = atX - p.X, dy = atY - p.Y, across = (float)(dx * Math.Cos(turn) + dy * Math.Sin(turn)), down = (float)(-dx * Math.Sin(turn) + dy * Math.Cos(turn));
+                    if (Math.Abs(across) <= p.Width / 2f && Math.Abs(down) <= p.Height / 2f)
+                    {
+                        shown.Add((p.Texture, p.U1 + (across / p.Width + 0.5f) * (p.U2 - p.U1), p.V1 + (down / p.Height + 0.5f) * (p.V2 - p.V1)));
+                    }
+                }
+                (string tile, float u, float v) = Assert.Single(shown);
+                Assert.Equal(MapTiles.NameOf((int)column, (int)row), tile);
+                // Within 1 m.
+                Assert.Equal(column - (int)column, u, 3);
+                Assert.Equal(row - (int)row, v, 3);
+            }
+        }
+
+        [Fact]
+        public void LinesEndAtTheEdge()
+        {
+            MapView view = View(Vector3.Zero, 0f);
+            List<MapPiece> line = view.Line(new[] { new Vector3(-1000f, 0f, 0f), new Vector3(0f, 0f, 0f), new Vector3(0f, 1000f, 0f), new Vector3(900f, 1000f, 0f) }, 7f, "line", "dot");
+            Assert.Equal(new[] { "dot", "line", "line" }, line.Select(p => p.Texture));
+            Assert.Equal(new[] { Radius, Radius }, line.Where(p => p.Texture == "line").Select(p => (float)Math.Round(p.Width, 2)));
+            Assert.Equal(new[] { (-Radius / 2f, 0f), (0f, -Radius / 2f) }, line.Where(p => p.Texture == "line").Select(p => ((float)Math.Round(p.X, 2) + 0f, (float)Math.Round(p.Y, 2) + 0f)));
+            Assert.Equal(-90f, line[2].Turn, 2);
+            Assert.Empty(view.Line(new[] { new Vector3(-1000f, 500f, 0f), new Vector3(1000f, 500f, 0f) }, 7f, "line", "dot"));
+            Assert.Empty(view.Line(Array.Empty<Vector3>(), 7f, "line", "dot"));
+        }
+
+        [Fact]
+        public void FarPlacesAreOnTheEdge()
+        {
+            MapView view = View(Vector3.Zero, 0f);
+            (float x, float y) = view.OnMap(new Vector3(3000f, 0f, 0f), out bool inside);
+            Assert.False(inside);
+            Assert.Equal((Radius, 0f), ((float)Math.Round(x, 2), (float)Math.Round(y, 2)));
+            view.OnMap(new Vector3(100f, 100f, 0f), out inside);
+            Assert.True(inside);
+        }
+
+        [Fact]
+        public void TheSearchShowsWhereItsOnTheMap()
+        {
+            MapView view = View(Vector3.Zero, 0f);
+            Assert.Empty(view.Circle("disc", new Vector3(2000f, 0f, 0f), 200f));
+            List<MapPiece> whole = view.Circle("disc", Vector3.Zero, 100f);
+            Assert.All(whole, p => Assert.True(p.U1 >= -0.001f && p.U2 <= 1.001f && p.V1 >= -0.001f && p.V2 <= 1.001f));
+            float area = whole.Sum(p => p.Width * p.Height), side = 200f * Radius / Range;
+            Assert.Equal(side * side, area, 0);
+            Assert.NotEmpty(view.Circle("disc", new Vector3(350f, 0f, 0f), 200f));
+        }
+
+        [Fact]
+        public void ShowsMoreAtSpeed()
+        {
+            var zoom = new MapZoom();
+            Assert.Equal(200f, zoom.Update(0.1f, 0f, 200f, 450f));
+            float after = zoom.Update(0.1f, 90f, 200f, 450f);
+            Assert.InRange(after, 201f, 230f);
+            for (int i = 0; i < 100; i++)
+            {
+                after = zoom.Update(0.1f, 90f, 200f, 450f);
+            }
+            Assert.InRange(after, 445f, 450f);
+        }
+    }
+}

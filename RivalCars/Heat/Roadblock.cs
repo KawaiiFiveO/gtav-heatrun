@@ -61,6 +61,9 @@ namespace RivalCars.Heat
         /// <summary>One is set up, or being so.</summary>
         public bool Exists => layout != null;
 
+        /// <summary>Null with none, or once the player got past it.</summary>
+        public Vector3? Place => Exists && !Passed ? node.Position : (Vector3?)null;
+
         /// <summary>The player got past it.</summary>
         public bool Passed { get; private set; }
 

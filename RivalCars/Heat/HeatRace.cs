@@ -30,6 +30,8 @@ namespace RivalCars.Heat
         /// <summary>From a race spot with no race yet, until it's given up, and farthest that its rivals take part, m.</summary>
         const float SpotLeave = 2000f, SpotRange = 700f;
         const int Flag = 38;
+        /// <summary>Of the way on the round map; the game's line has fewer.</summary>
+        const int MostWayPoints = 250;
         /// <summary>A fork this close shows at any speed, m.</summary>
         const float LeastForkRange = 200f;
         /// <summary>A race spot shows on the road from this far, m; its cylinder's radius and height, and its flag's height over the road and size, m.</summary>
@@ -89,6 +91,8 @@ namespace RivalCars.Heat
         public float? ForfeitIn => race.ForfeitIn;
         public float? LastIn => race.LastIn;
 
+        /// <summary>The player's way to the goal, over the road; empty with no race on.</summary>
+        public IReadOnlyList<Vector3> WayLine { get; private set; } = Array.Empty<Vector3>();
 
         /// <summary>To the goal, m.</summary>
         public float Left { get; private set; }
@@ -314,6 +318,7 @@ namespace RivalCars.Heat
                 Function.Call(Hash.SET_BLIP_SPRITE, blip.Handle, Flag);
             }
             way = route;
+            WayLine = way.Line(MostWayPoints);
             guided = config.Guide != RaceGuide.None;
             ownWaypoint = guided && Game.IsWaypointActive ? World.WaypointPosition : (Vector3?)null;
             nextWaypoint = now;
@@ -379,6 +384,7 @@ namespace RivalCars.Heat
                 return;
             }
             way = next;
+            WayLine = way.Line(MostWayPoints);
             log(string.Format(CultureInfo.InvariantCulture, "race: {0}, {1:0} m to the goal", way == route ? "back on the route" : "another way", way.Left(at, facing) ?? 0f));
             if (config.Guide == RaceGuide.Route)
             {
@@ -421,6 +427,7 @@ namespace RivalCars.Heat
             rivals.Clear();
             waiting.Clear();
             Standings = Array.Empty<RivalRow>();
+            WayLine = Array.Empty<Vector3>();
             race = null;
             Fork = null;
             met = 0f;

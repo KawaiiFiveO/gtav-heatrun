@@ -86,10 +86,17 @@ namespace RivalCars.Heat
         }
 
         /// <summary>The run car's health, with the repairs left where they're counted; and the player's, on foot.</summary>
-        public static void DrawCar(HeatConfig config, RunRules rules, float car, float life)
+        public static void DrawCar(HeatConfig config, RunRules rules, float car, float life, bool overMap = false)
         {
             const float Icon = 30f, Inside = 32f, Wide = 218f, High = 13f, Row = 24f;
-            Draw.At(config.CarX, config.CarY, config.HudScale);
+            if (overMap)
+            {
+                Draw.At(MapHud.MiddleX(config), config.MapY, config.HudScale, -(Inside + Wide) / 2f, MapHud.HealthAt(config));
+            }
+            else
+            {
+                Draw.At(config.CarX, config.CarY, config.HudScale);
+            }
             Color color = car < LowHealth ? Bad : Plain;
             Draw.Icon("wrench", Icon / 2f - 3f, 0f, Icon, color);
             Draw.Bar(Inside, 0f, Wide, High, car, color);

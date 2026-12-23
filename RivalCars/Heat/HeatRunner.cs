@@ -62,6 +62,7 @@ namespace RivalCars.Heat
         /// <summary>By rival, game time the player last hit them, ms.</summary>
         readonly Dictionary<int, int> rivalHits = new Dictionary<int, int>();
         readonly DriveByWatch driveBy;
+        readonly MapZoom zoom = new MapZoom();
         HeatConfig config;
         HeatMeter heat;
         RunScore score;
@@ -69,7 +70,8 @@ namespace RivalCars.Heat
         RunCar car;
         /// <summary>Null outside a run, and with voices off.</summary>
         IPoliceVoices voices;
-        int now, nextLog, nextRoad, nextShare, trapUntil;
+        int now, nextLog, nextRoad, nextShare, nextName, trapUntil;
+        string street = "", areaName = "";
         bool onHighway;
         /// <summary>As of the last frame: a helicopter is there, and the way through a roadblock shows.</summary>
         bool helicopter, blockShown;
@@ -130,7 +132,7 @@ namespace RivalCars.Heat
             now = gameTime;
             if (config.On)
             {
-                HeatHud.Draw.Load(now);
+                HeatHud.Draw.Load(now, On && config.ShowMap);
             }
             HeatHud.Draw.Begin(config);
             if (On)
@@ -161,7 +163,7 @@ namespace RivalCars.Heat
         public void Dispose()
         {
             Stop("script stop");
-            HudDraw.Release();
+            HeatHud.Draw.Release();
             log.Dispose();
         }
 
@@ -345,7 +347,12 @@ namespace RivalCars.Heat
                 DrawWay(target);
                 HeatHud.DrawHealth(config, police.Active, target.Position);
                 HeatHud.DrawScore(config, heat, score);
-                HeatHud.DrawCar(config, rules, car.Health, player.IsInVehicle() ? 1f : guard.Life.Left);
+                bool map = config.ShowMap && HeatHud.Draw.HasMap;
+                if (map)
+                {
+                    DrawMap(dt, target);
+                }
+                HeatHud.DrawCar(config, rules, car.Health, player.IsInVehicle() ? 1f : guard.Life.Left, map);
                 HeatHud.DrawPursuit(config, pursuit, police.Active.Count(), police.Heli, bust.Level);
                 if (config.Overlay)
                 {
@@ -365,6 +372,68 @@ namespace RivalCars.Heat
             IReadOnlyList<Rival> racing = race.Rivals;
             IEnumerable<RivalRow> near = meter.Leads.Where(l => !racing.Contains(l.Rival)).Select(l => new RivalRow { Name = l.Rival.Name, Car = l.Rival.CarName, Lead = l.Lead });
             HeatHud.DrawRivals(config, fleet.Config.AdvantageX, fleet.Config.AdvantageY, RivalRow.Shown(race.Standings, near, Most));
+        }
+
+        /// <summary>The round map, in place of the game's.</summary>
+        void DrawMap(float dt, Entity target)
+        {
+            const int NameMs = 500, FlashMs = 400, Stations = 3;
+            if (config.MapAlone)
+            {
+                GameHud.Hide();
+            }
+            Vector3 at = target.Position;
+            if (now >= nextName)
+            {
+                nextName = now + NameMs;
+                street = GameApi.StreetName(at);
+                areaName = GameApi.AreaName(at);
+            }
+            bool chase = pursuit.State == Pursuit.Chase, searched = pursuit.State == Pursuit.Escaping || pursuit.State == Pursuit.Searching;
+            var scene = new MapScene
+            {
+                Player = at,
+                Heading = target.Heading,
+                View = GameplayCamera.Rotation.Z,
+                Range = zoom.Update(dt, target.Speed, config.MapNear, config.MapFar),
+                Way = race.WayLine,
+                Chase = chase || pursuit.State == Pursuit.Escaping,
+                Flash = now / FlashMs % 2 == 0,
+                Street = street,
+                Area = areaName,
+            };
+            if (searched)
+            {
+                (scene.SearchMiddle, scene.SearchRadius) = police.SearchPlace;
+            }
+            int nearest = 0;
+            foreach (int station in stations.Nearby(at, Stations))
+            {
+                scene.Marks.Add(new MapMark { Kind = stations.IsGarage(station) ? MapMarkKind.Garage : MapMarkKind.Station, Place = stations.Middle(station), OnEdge = nearest++ == 0, Faint = !stations.IsReady(station, now, config.StationCooldown) });
+            }
+            if (race.On)
+            {
+                scene.Marks.Add(new MapMark { Kind = MapMarkKind.Goal, Place = race.Goal, OnEdge = true });
+            }
+            else
+            {
+                int spot = spots.Nearest(at);
+                scene.Marks.AddRange(spots.Active.Select(s => new MapMark { Kind = MapMarkKind.Spot, Place = spots.Place(s), OnEdge = s == spot }));
+            }
+            scene.Marks.AddRange(fleet.Rivals.Where(r => r.Car.Exists() && r.Wreck == null).Select(r => new MapMark { Kind = MapMarkKind.Rival, Place = r.Car.Position, Heading = r.Car.Heading }));
+            if (config.CopBlips)
+            {
+                scene.Marks.AddRange(police.Active.Select(c => new MapMark { Kind = MapMarkKind.Police, Place = c.Body.Position }));
+                if (police.HelicopterPlace is Vector3 heli)
+                {
+                    scene.Marks.Add(new MapMark { Kind = MapMarkKind.Helicopter, Place = heli });
+                }
+                if (police.RoadblockPlace is Vector3 block)
+                {
+                    scene.Marks.Add(new MapMark { Kind = MapMarkKind.Roadblock, Place = block, OnEdge = true });
+                }
+            }
+            MapHud.Show(config, scene);
         }
 
         /// <summary>For the compass; null for none.</summary>
@@ -506,6 +575,8 @@ namespace RivalCars.Heat
             UseRunSettings();
             message.Load();
             HeatHud.Draw.Retry();
+            zoom.Reset();
+            nextName = 0;
             fleet.Messages = text => Say(text, MessageKind.Info, RunSound.None);
             helicopter = blockShown = helicopterSaw = carLow = busting = raceSeen = helicopterCalled = false;
             chases = 0;
@@ -774,6 +845,7 @@ namespace RivalCars.Heat
                 readSettings,
                 () => fleet.Messages = null,
                 race.End,
+                GameHud.Show,
                 stationBlips.Remove,
                 spotBlips.Remove,
                 message.Release,

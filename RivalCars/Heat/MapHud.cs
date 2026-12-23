@@ -1,0 +1,133 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using GTA.Math;
+
+namespace RivalCars.Heat
+{
+    enum MapMarkKind { Station, Garage, Spot, Goal, Police, Rival, Helicopter, Roadblock }
+
+    /// <summary>A place on the round map; those with OnEdge show at its edge while they're farther. Heading is for those with an arrow, deg.</summary>
+    struct MapMark
+    {
+        public MapMarkKind Kind;
+        public Vector3 Place;
+        public float Heading;
+        public bool OnEdge, Faint;
+    }
+
+    /// <summary>What's on the round map in a frame.</summary>
+    sealed class MapScene
+    {
+        public Vector3 Player;
+        /// <summary>The player's, and the camera's, deg.</summary>
+        public float Heading, View;
+        /// <summary>To each side, m.</summary>
+        public float Range;
+        /// <summary>The way to a race's goal; empty for none.</summary>
+        public IReadOnlyList<Vector3> Way = Array.Empty<Vector3>();
+        public readonly List<MapMark> Marks = new List<MapMark>();
+        /// <summary>Police search there, m; 0 for no search.</summary>
+        public Vector3 SearchMiddle;
+        public float SearchRadius;
+        /// <summary>Police are after the player.</summary>
+        public bool Chase;
+        /// <summary>Changes twice a second.</summary>
+        public bool Flash;
+        public string Street = "", Area = "";
+    }
+
+    /// <summary>A round map in place of the game's, with the street and the area under it. Sizes are in pixels of a screen 1080 high.</summary>
+    static class MapHud
+    {
+        static readonly Color Plain = Color.White, Ground = Color.FromArgb(232, 16, 22, 40), Roads = Color.FromArgb(190, 204, 228), Way = Color.FromArgb(255, 204, 0), Search = Color.FromArgb(95, 225, 25, 50),
+            Money = Color.FromArgb(246, 236, 84), Red = Color.FromArgb(255, 70, 70), Blue = Color.FromArgb(80, 150, 255), Pink = Color.FromArgb(255, 110, 160), Soft = Color.FromArgb(205, 210, 222);
+        /// <summary>The car's health stands this far over the map.</summary>
+        const float HealthOver = 24f;
+
+        /// <summary>Its middle, 0 to 1 across the screen; farther in where a narrow screen would cut it off.</summary>
+        public static float MiddleX(HeatConfig config)
+        {
+            const float Margin = 4f;
+            float edge = (config.MapRadius * MapTiles.RingSize + Margin) * config.HudScale / HeatHud.Draw.ScreenWidth;
+            return Math.Max(edge, Math.Min(1f - edge, config.MapX));
+        }
+
+        /// <summary>From the map's middle to the car's health over it.</summary>
+        public static float HealthAt(HeatConfig config) => -config.MapRadius * (1f + MapTiles.RingBand) - HealthOver;
+
+        public static void Show(HeatConfig config, MapScene scene)
+        {
+            const float WayWide = 7f, PlayerSize = 34f, StreetRow = 22f, AreaRow = 41f, StreetLetters = 15.5f, AreaLetters = 10.9f;
+            HudDraw draw = HeatHud.Draw;
+            float radius = config.MapRadius, size = radius * 2f;
+            var view = new MapView(scene.Player, config.MapRotate ? scene.View : 0f, radius, scene.Range);
+            draw.At(MiddleX(config), config.MapY, config.HudScale);
+            draw.MapPart("map_disc", 0f, 0f, size * 256f / 252f, size * 256f / 252f, 0f, Ground, false);
+            Pieces(view.Tiles(), Roads);
+            if (scene.SearchRadius > 0f)
+            {
+                Pieces(view.Circle("map_disc", scene.SearchMiddle, scene.SearchRadius), Search);
+            }
+            Pieces(view.Line(scene.Way, WayWide, "map_line", "map_dot"), Way);
+            Color ring = !scene.Chase ? Plain : scene.Flash ? Red : Blue;
+            draw.MapPart("map_ring", 0f, 0f, size * MapTiles.RingSize, size * MapTiles.RingSize, 0f, ring, false);
+            foreach (MapMark mark in scene.Marks.OrderBy(m => m.Kind == MapMarkKind.Police ? 1 : 0))
+            {
+                Mark(draw, view, mark, scene);
+            }
+            draw.MapPart("map_player", 0f, 0f, PlayerSize, PlayerSize, view.TurnOf(scene.Heading), Plain, true);
+            float under = radius * (1f + MapTiles.RingBand);
+            draw.Text(scene.Street.ToUpperInvariant(), 0f, under + StreetRow, StreetLetters, Plain, Align.Center);
+            draw.Text(scene.Area.ToUpperInvariant(), 0f, under + AreaRow, AreaLetters, Soft, Align.Center);
+        }
+
+        static void Pieces(List<MapPiece> pieces, Color color)
+        {
+            foreach (MapPiece p in pieces)
+            {
+                HeatHud.Draw.MapPart(p, color);
+            }
+        }
+
+        static void Mark(HudDraw draw, MapView view, MapMark mark, MapScene scene)
+        {
+            const float Icon = 25f, Small = 21f, Arrow = 25f, BlockSize = 34f;
+            const int FaintAlpha = 110;
+            (float x, float y) = view.OnMap(mark.Place, out bool inside);
+            if (!inside && !mark.OnEdge)
+            {
+                return;
+            }
+            Color Of(Color color) => mark.Faint ? Color.FromArgb(FaintAlpha, color) : color;
+            switch (mark.Kind)
+            {
+                case MapMarkKind.Station:
+                    draw.Icon("pump", x, y, Icon, Of(Money));
+                    break;
+                case MapMarkKind.Garage:
+                    draw.Icon("wrench", x, y, Icon, Of(Money));
+                    break;
+                case MapMarkKind.Spot:
+                    draw.Icon("goal", x, y, Icon, Of(Money));
+                    break;
+                case MapMarkKind.Goal:
+                    draw.Icon("goal", x, y, Icon * 1.25f, Plain);
+                    break;
+                case MapMarkKind.Police:
+                    draw.Icon("police", x, y, Small, scene.Chase && scene.Flash ? Red : Blue);
+                    break;
+                case MapMarkKind.Helicopter:
+                    draw.Icon("helicopter", x, y, Icon * 1.2f, scene.Flash ? Red : Blue);
+                    break;
+                case MapMarkKind.Rival:
+                    draw.MapPart("map_rival", x, y, Arrow, Arrow, view.TurnOf(mark.Heading), Pink, true);
+                    break;
+                case MapMarkKind.Roadblock:
+                    draw.MapPart("map_block", x, y, BlockSize, BlockSize, 0f, Plain, true);
+                    break;
+            }
+        }
+    }
+}

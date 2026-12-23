@@ -137,6 +137,13 @@ namespace RivalCars.Heat
         /// <summary>The player hit a car of the roadblock they got past last.</summary>
         public bool BlockHit => roadblock.Hit;
 
+        /// <summary>Where police search for a player they lost: its middle, and radius, m.</summary>
+        public (Vector3 Middle, float Radius) SearchPlace => (area.Middle, area.Radius);
+
+        /// <summary>Null with none there.</summary>
+        public Vector3? HelicopterPlace => helicopter.Place;
+        public Vector3? RoadblockPlace => roadblock.Place;
+
         /// <summary>The way through a roadblock ahead; null for none.</summary>
         public Fork? BlockGap => roadblock.Gap;
 

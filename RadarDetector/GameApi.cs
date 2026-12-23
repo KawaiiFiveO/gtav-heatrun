@@ -174,6 +174,8 @@ namespace RadarDetector
             Function.Call(Hash.DRAW_MARKER, type, at.X, at.Y, at.Z, 0f, 0f, 0f, 0f, 0f, 0f,
                 size.X, size.Y, size.Z, (int)color.R, (int)color.G, (int)color.B, (int)color.A, false, faceCamera, 2, false, 0, 0, false);
 
+        /// <summary>The area's name, in the game's language.</summary>
+        public static string AreaName(Vector3 pos) => World.GetZoneLocalizedName(pos) ?? "";
 
         public static string StreetName(Vector3 pos)
         {

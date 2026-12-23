@@ -20,14 +20,19 @@ namespace RivalCars.Tests
             public float X, Y, Width, Height, U1, V1, U2, V2;
             public Color Color;
             public int Layer;
+            /// <summary>To the right, deg.</summary>
+            public float Turn;
         }
 
         public readonly List<Item> Items = new List<Item>();
 
         public RecordingDraw(HeatConfig config, Size screen, bool textured) => Begin(config, screen, textured);
 
-        protected override void PutTexture(string name, float x, float y, float width, float height, float u1, float v1, float u2, float v2, Color color, int layer) =>
-            Items.Add(new Item { Name = name, X = x, Y = y, Width = width, Height = height, U1 = u1, V1 = v1, U2 = u2, V2 = v2, Color = color, Layer = layer });
+        /// <summary>Textures of the round map, or the others.</summary>
+        public int Counted(bool map) => Items.Count(i => i.Name.StartsWith("map_", StringComparison.Ordinal) == map);
+
+        protected override void PutTexture(string name, float x, float y, float width, float height, float u1, float v1, float u2, float v2, Color color, int layer, string file, float turn) =>
+            Items.Add(new Item { Name = name, X = x, Y = y, Width = width, Height = height, U1 = u1, V1 = v1, U2 = u2, V2 = v2, Color = color, Layer = layer, Turn = turn });
 
         protected override void PutRect(float x, float y, float width, float height, Color color) =>
             Items.Add(new Item { Name = "rect", X = x + width / 2f, Y = y + height / 2f, Width = width, Height = height, Color = color });
@@ -75,7 +80,11 @@ namespace RivalCars.Tests
                 HeatHud.DrawMark(config, 0.22f, 0.45f, 0.7f, 1f);
                 HeatHud.DrawMark(config, 0.78f, 0.5f, 0.25f, 0.8f);
                 HeatHud.DrawScore(config, heat, score);
-                HeatHud.DrawCar(config, new RunRules(RunMode.Yolo, 3), 0.64f, 0.8f);
+                if (draw.HasMap)
+                {
+                    DrawMap(config, true);
+                }
+                HeatHud.DrawCar(config, new RunRules(RunMode.Yolo, 3), 0.64f, 0.8f, draw.HasMap);
                 HeatHud.DrawPursuit(config, pursuit, 6, heli, 0f);
                 HeatHud.DrawMessages(config, messages, 2000);
             });
@@ -117,10 +126,41 @@ namespace RivalCars.Tests
             {
                 HeatHud.DrawCompass(config, Stations(), 0, Vector3.Zero, 20f, new Vector3(1200f, 900f, 0f));
                 HeatHud.DrawScore(config, new HeatMeter(config), new RunScore(config, 0));
-                HeatHud.DrawCar(config, new RunRules(RunMode.Endless, 0), 0.9f, 1f);
+                DrawMap(config, false);
+                HeatHud.DrawCar(config, new RunRules(RunMode.Endless, 0), 0.9f, 1f, true);
                 HeatHud.DrawPursuit(config, pursuit, 3, new HeliShift(), 0f);
             });
             return draw;
+        }
+
+        static readonly RoadMap Roads = RoadMap.Load(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "roadmap.csv"), new HumanRoads());
+
+        /// <summary>The round map on a freeway through the city, with a race on, or police searching.</summary>
+        static void DrawMap(HeatConfig config, bool racing)
+        {
+            Assert.True(Roads.Find(new Vector3(-400f, -500f, 25f), new Vector3(1f, 0f, 0f), 80f, out MapRoad road, out float along) || Roads.Find(new Vector3(-400f, -500f, 25f), new Vector3(-1f, 0f, 0f), 80f, out road, out along));
+            RoadNode at = Roads.NodeAhead(road, along, 0f);
+            float heading = (float)(Math.Atan2(-at.Direction.X, at.Direction.Y) * 180.0 / Math.PI);
+            var scene = new MapScene { Player = at.Position, Heading = heading, View = heading - 4f, Range = racing ? 420f : 260f, Flash = true, Chase = racing, Street = racing ? "Del Perro Fwy" : "Vinewood Blvd", Area = racing ? "Little Seoul" : "Downtown Vinewood" };
+            Vector3 Ahead(float distance, float side = 0f) => Roads.NodeAhead(road, along, distance).Beside(side);
+            if (racing)
+            {
+                scene.Way = RaceRoute.Make(Roads, at.Position, at.Direction, 5000f, new Random(5)).Line(250);
+                scene.Marks.Add(new MapMark { Kind = MapMarkKind.Goal, Place = scene.Way[scene.Way.Count - 1], OnEdge = true });
+                scene.Marks.Add(new MapMark { Kind = MapMarkKind.Rival, Place = Ahead(130f), Heading = heading });
+                scene.Marks.Add(new MapMark { Kind = MapMarkKind.Rival, Place = Ahead(230f), Heading = heading });
+                scene.Marks.Add(new MapMark { Kind = MapMarkKind.Roadblock, Place = Ahead(700f), OnEdge = true });
+                scene.Marks.AddRange(new[] { -90f, -140f, -220f }.Select((d, i) => new MapMark { Kind = MapMarkKind.Police, Place = at.Position + at.Direction * d + Flatland.Right(at.Direction) * (i * 6f - 6f) }));
+            }
+            else
+            {
+                scene.SearchMiddle = Ahead(80f, 60f);
+                scene.SearchRadius = 170f;
+                scene.Marks.Add(new MapMark { Kind = MapMarkKind.Spot, Place = at.Position + new Vector3(900f, 1200f, 0f), OnEdge = true });
+                scene.Marks.AddRange(new[] { new Vector3(120f, 90f, 0f), new Vector3(-60f, 150f, 0f) }.Select(d => new MapMark { Kind = MapMarkKind.Police, Place = at.Position + d }));
+            }
+            scene.Marks.Add(new MapMark { Kind = MapMarkKind.Station, Place = at.Position + new Vector3(-160f, 210f, 0f), OnEdge = true });
+            MapHud.Show(config, scene);
         }
 
         static void Show(HudDraw draw, Action show)
@@ -161,8 +201,9 @@ namespace RivalCars.Tests
         {
             RecordingDraw busy = Busy(Usual, true);
             Assert.Equal(busy.Items.Count, busy.Count);
-            Assert.InRange(busy.Count, 60, 190);
-            Assert.InRange(Busy(Usual, true, "[Hud]\nFont = Game\n").Items.Count(i => i.Name != "text"), 30, 70);
+            Assert.InRange(busy.Count, 60, 270);
+            Assert.InRange(busy.Counted(true), 10, 60);
+            Assert.InRange(Busy(Usual, true, "[Hud]\nFont = Game\n").Items.Count(i => i.Name != "text" && !i.Name.StartsWith("map_", StringComparison.Ordinal)), 30, 80);
         }
 
         [Fact]
@@ -331,7 +372,7 @@ namespace RivalCars.Tests
             Directory.CreateDirectory(folder);
             foreach ((string name, RecordingDraw draw) in new[] { ("chase", Busy(Usual, true)), ("busted", Caught(Usual, true)), ("search", Search()), ("plain", Busy(Usual, false)), ("game-font", Busy(Usual, true, "[Hud]\nFont = Game\n")) })
             {
-                string[] rows = draw.Items.Select(i => string.Join("\t", new object[] { i.Name, i.X, i.Y, i.Width, i.Height, i.U1, i.V1, i.U2, i.V2, i.Color.R, i.Color.G, i.Color.B, i.Color.A, i.Layer, i.Text }
+                string[] rows = draw.Items.Select(i => string.Join("\t", new object[] { i.Name, i.X, i.Y, i.Width, i.Height, i.U1, i.V1, i.U2, i.V2, i.Color.R, i.Color.G, i.Color.B, i.Color.A, i.Layer, i.Text, i.Turn }
                     .Select(v => Convert.ToString(v, CultureInfo.InvariantCulture)))).ToArray();
                 File.WriteAllLines(Path.Combine(folder, name + ".tsv"), rows);
                 Assert.NotEmpty(rows);

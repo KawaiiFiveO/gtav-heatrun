@@ -151,6 +151,12 @@ namespace RivalCars.Heat
         /// <summary>Middle of the line with the chase, and left end of the car's health, 0 to 1 across and down the screen; and size of the HUD.</summary>
         public float ChaseX, ChaseY, CarX, CarY, HudScale;
 
+        /// <summary>A round map, once heatmap.ytd is there; its middle, 0 to 1 across and down the screen, radius, in pixels of a screen 1080 high, and how far it shows at rest and at speed, m.</summary>
+        public bool ShowMap;
+        public float MapX, MapY, MapRadius, MapNear, MapFar;
+        /// <summary>It turns with the camera; otherwise, north is up. And the game's minimap and names are hidden meanwhile.</summary>
+        public bool MapRotate, MapAlone;
+
         /// <summary>Texts are in the game's font, not that of heatrun.ytd.</summary>
         public bool GameFont;
 
@@ -286,6 +292,14 @@ namespace RivalCars.Heat
                 ChaseY = Percent(ini, "Hud", "ChaseY", 93.7f) / 100f,
                 CarX = Percent(ini, "Hud", "CarX", 1.6f) / 100f,
                 CarY = Percent(ini, "Hud", "CarY", 77.6f) / 100f,
+                ShowMap = ini.GetValue("Map", "On", true),
+                MapX = Percent(ini, "Map", "MapX", 7.6f) / 100f,
+                MapY = Percent(ini, "Map", "MapY", 82.9f) / 100f,
+                MapRadius = Clamp(ini.GetValue("Map", "MapRadius", 112f), 50f, 400f),
+                MapNear = Clamp(ini.GetValue("Map", "MapNear", 200f), 50f, 2000f),
+                MapFar = Clamp(ini.GetValue("Map", "MapFar", 450f), 50f, 2000f),
+                MapRotate = ini.GetValue("Map", "MapRotate", true),
+                MapAlone = ini.GetValue("Map", "HideGameHud", true),
                 HudScale = Clamp(ini.GetValue("Hud", "Scale", 1f), 0.5f, 2f),
                 GameFont = ini.GetValue("Hud", "Font", "DIN").Trim().Equals("Game", StringComparison.OrdinalIgnoreCase),
                 Sounds = ini.GetValue("Sounds", "On", true) ? RunSounds.Defaults.ToDictionary(s => s.Key, s => ini.GetValue("Sounds", s.Key.ToString(), s.Value)) : new Dictionary<RunSound, string>(),
