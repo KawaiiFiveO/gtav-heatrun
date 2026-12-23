@@ -9,6 +9,9 @@ namespace RivalCars.Heat
     /// <summary>Whose police voice lines: of the files where there are any, and of the game elsewhere; of the files only; or of the game only.</summary>
     enum VoiceSource { Auto, Nfs, Game }
 
+    /// <summary>What leads to a race's goal on the map: a line over the race's roads, the game's waypoint, or nothing.</summary>
+    enum RaceGuide { Route, Waypoint, None }
+
     /// <summary>Settings from HeatRun.ini.</summary>
     sealed class HeatConfig
     {
@@ -118,8 +121,9 @@ namespace RivalCars.Heat
         public float RaceShortest, RaceLongest, GoalRadius, RaceLeave, RaceTimeout;
         /// <summary>An arrow shows the way at forks this long before them, s; 0 for never.</summary>
         public float ForkArrow;
-        /// <summary>The map's waypoint is on the goal.</summary>
-        public bool Waypoint;
+        public RaceGuide Guide;
+        /// <summary>Width of the line of RaceGuide.Route.</summary>
+        public int GuideWidth;
         /// <summary>Lead from which rivals in a race ease off, m.</summary>
         public float RaceLead;
 
@@ -252,8 +256,9 @@ namespace RivalCars.Heat
                 RaceLeave = Clamp(ini.GetValue("Race", "RaceLeave", 1000f), 100f, 10000f),
                 RaceTimeout = Clamp(ini.GetValue("Race", "RaceTimeout", 400f), 30f, 3600f),
                 ForkArrow = Clamp(ini.GetValue("Race", "ForkArrow", 8f), 0f, 60f),
+                Guide = Enum.TryParse(ini.GetValue("Race", "Guide", "Route").Trim(), true, out RaceGuide guide) && Enum.IsDefined(typeof(RaceGuide), guide) ? guide : RaceGuide.Route,
+                GuideWidth = (int)Clamp(ini.GetValue("Race", "GuideWidth", 20f), 1f, 100f),
                 RaceLead = Clamp(ini.GetValue("Race", "RaceLead", 150f), 50f, 400f),
-                Waypoint = ini.GetValue("Race", "Waypoint", true),
                 Spots = (int)Clamp(ini.GetValue("Race", "Spots", 5f), 0f, 50f),
                 SpotsMove = Clamp(ini.GetValue("Race", "SpotsMove", 180f), 0f, 3600f),
                 StationSpeed = Clamp(ini.GetValue("Stations", "StationSpeed", 60f), 5f, 300f),

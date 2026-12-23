@@ -179,6 +179,55 @@ namespace RivalCars.Tests
         }
 
         [Fact]
+        public void LineLeadsFromTheStartToTheGoal()
+        {
+            foreach ((MapRoad road, RaceRoute route) in Routes())
+            {
+                List<Vector3> line = route.Line(60);
+                Assert.InRange(line.Count, 2, 60);
+                Assert.True(line[0].DistanceTo(road.Nodes[1].Position) < 30f, "road " + road.Index);
+                Assert.Equal(route.Goal, line.Last());
+                Assert.All(line, p => Assert.True(route.Away(p) < 1f));
+                float length = line.Zip(line.Skip(1), (a, b) => a.DistanceTo(b)).Sum();
+                Assert.InRange(length, route.Length * 0.9f, route.Length * 1.02f);
+            }
+        }
+
+        [Fact]
+        public void AnotherWayLeadsToTheSameGoalAfterAMissedFork()
+        {
+            int found = 0, missed = 0;
+            foreach ((_, RaceRoute route) in Routes())
+            {
+                for (int i = 1; i < route.Roads.Count - 1; i++)
+                {
+                    foreach (MapRoad other in route.Roads[i - 1].Next.Select(n => Map.Roads[n]).Where(r => !route.Roads.Contains(r) && !r.Street && r.Nodes.Length > 3))
+                    {
+                        RoadNode at = other.Nodes[2];
+                        missed++;
+                        if (!(route.Again(at.Position, at.Direction) is RaceRoute again))
+                        {
+                            continue;
+                        }
+                        found++;
+                        Assert.Equal(route.Goal, again.Goal);
+                        Assert.Equal(again.Length, again.Left(at.Position, at.Direction).Value, 0);
+                        Assert.InRange(again.Length, Flatland.Flatten(route.Goal - at.Position).Length() - 1f, Flatland.Flatten(route.Goal - at.Position).Length() + 2501f);
+                        for (int r = 1; r < again.Roads.Count; r++)
+                        {
+                            Assert.Contains(again.Roads[r].Index, again.Roads[r - 1].Next);
+                            Assert.False(again.Roads[r].Street);
+                        }
+                    }
+                }
+            }
+            Assert.True(missed > 50 && found > missed / 4, $"{found} of {missed}");
+        }
+
+        [Fact]
+        public void NoOtherWayOffTheMap() => Assert.Null(Routes().First().Route.Again(new Vector3(9000f, 9000f, 0f), new Vector3(1f, 0f, 0f)));
+
+        [Fact]
         public void NoneOffTheMap() => Assert.Null(RaceRoute.Make(Map, new Vector3(9000f, 9000f, 0f), new Vector3(1f, 0f, 0f), 3000f, new Random(1)));
 
         [Fact]
@@ -310,6 +359,28 @@ namespace RivalCars.Tests
             Assert.True(RaceGrid.CapFor(100f, 70f, 2) > RaceGrid.CapFor(100f, 70f, 0));
         }
     }
+
+    public class RouteLineTests
+    {
+        [Fact]
+        public void KeepsCornersAndLeavesOutTheRest()
+        {
+            List<Vector3> way = Enumerable.Range(0, 51).Select(i => new Vector3(0f, i * 10f, 0f)).Concat(Enumerable.Range(1, 50).Select(i => new Vector3(i * 10f, 500f, 0f))).ToList();
+            Assert.Equal(new[] { new Vector3(0f, 0f, 0f), new Vector3(0f, 500f, 0f), new Vector3(500f, 500f, 0f) }, RouteLine.Of(way, 60));
+        }
+
+        [Fact]
+        public void HasFewPointsOnAWindingRoad()
+        {
+            List<Vector3> way = Enumerable.Range(0, 1000).Select(i => new Vector3((float)Math.Sin(i * 0.4) * 40f, i * 12f, 0f)).ToList();
+            List<Vector3> line = RouteLine.Of(way, 60);
+            Assert.InRange(line.Count, 2, 60);
+            Assert.Equal(new[] { way.First(), way.Last() }, new[] { line.First(), line.Last() });
+            Assert.Empty(RouteLine.Of(new List<Vector3>(), 60));
+            Assert.Single(RouteLine.Of(way.Take(1).ToList(), 60));
+        }
+    }
+
 
     public class CompassTests
     {

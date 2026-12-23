@@ -32,7 +32,9 @@ namespace RivalCars.Tests
                 Assert.Equal(Keys.Shift | Keys.F8, c.Race);
                 Assert.Equal(new[] { 4000f, 6000f, 25f, 1000f, 400f }, new[] { c.RaceShortest, c.RaceLongest, c.GoalRadius, c.RaceLeave, c.RaceTimeout });
                 Assert.Equal(new[] { 60f, 180f, 0.5f, 0.03f }, new[] { c.StationSpeed, c.StationCooldown, c.CompassX, c.CompassY });
-                Assert.True(c.Waypoint && c.StationBlips && c.ShowCompass);
+                Assert.True(c.StationBlips && c.ShowCompass);
+                Assert.Equal(RaceGuide.Route, c.Guide);
+                Assert.Equal(20, c.GuideWidth);
                 Assert.Equal(150f, c.RaceLead);
                 Assert.Equal(new[] { 1.5f, 0.05f }, new[] { c.FlipAfter, c.MostDent });
                 Assert.Equal(new[] { 50f, 30f, 20f }, c.HeatRaces);
@@ -123,6 +125,13 @@ namespace RivalCars.Tests
         [InlineData("7", RunMode.Endless)]
         [InlineData("other", RunMode.Endless)]
         public void ReadsTheMode(string text, object mode) => Assert.Equal((RunMode)mode, HeatSettings.From("[HeatRun]\nMode = " + text + "\n").Mode);
+
+        [Theory]
+        [InlineData("Waypoint", RaceGuide.Waypoint)]
+        [InlineData(" none ", RaceGuide.None)]
+        [InlineData("7", RaceGuide.Route)]
+        [InlineData("other", RaceGuide.Route)]
+        public void ReadsTheGuide(string text, object guide) => Assert.Equal((RaceGuide)guide, HeatSettings.From("[Race]\nGuide = " + text + "\n").Guide);
 
         [Fact]
         public void KeyCanBeTurnedOff() => Assert.Equal(Keys.None, HeatSettings.From("[HeatRun]\nStart = None\n").Start);

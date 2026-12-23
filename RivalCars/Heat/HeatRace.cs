@@ -34,8 +34,8 @@ namespace RivalCars.Heat
         const float LeastForkRange = 200f;
         /// <summary>A race spot shows on the road from this far, m; its cylinder's radius and height, and its flag's height over the road and size, m.</summary>
         const float SpotShown = 1500f, SpotRadius = 20f, SpotHigh = 7f, FlagUp = 17f, FlagSize = 14f;
-        /// <summary>Longest that rivals wait for the player at the start, ms.</summary>
-        const int WaitMs = 20000;
+        /// <summary>Between looks for another way to the goal; and the longest that rivals wait for the player at the start, ms.</summary>
+        const int GuideMs = 1000, WaitMs = 20000;
         static readonly Color GoalColor = Color.FromArgb(70, 90, 170, 255), SpotColor = Color.FromArgb(90, 255, 200, 0), FlagColor = Color.FromArgb(230, 255, 255, 255);
 
         readonly Fleet fleet;
@@ -47,11 +47,13 @@ namespace RivalCars.Heat
         readonly HashSet<int> raced = new HashSet<int>(), known = new HashSet<int>(), unraced = new HashSet<int>();
         /// <summary>By their Id: rivals ahead that wait for the player at the start.</summary>
         readonly HashSet<int> waiting = new HashSet<int>();
-        RaceRoute route;
+        /// <summary>The race's, and the player's way to its goal, another one after a missed fork.</summary>
+        RaceRoute route, way;
         Race race;
         Blip blip;
         Vector3? ownWaypoint;
-        int nextWaypoint, waitUntil, calledAt = -1, nextTry;
+        int nextWaypoint, nextGuide, waitUntil, calledAt = -1, nextTry;
+        bool guided;
         /// <summary>Race spot, and calls for it; and whether the player is past it.</summary>
         int spot = -1, spotCalls;
         bool spotPassed;
@@ -74,8 +76,8 @@ namespace RivalCars.Heat
         public bool Busy => On || calledAt >= 0;
 
         public Vector3 Goal => route.Goal;
-        /// <summary>Null with no race on.</summary>
-        public RaceRoute Route => On ? route : null;
+        /// <summary>The player's; null with no race on.</summary>
+        public RaceRoute Route => On ? way : null;
         public int Place => race.Place;
         public int Field => race.Field;
         public bool Hot => race.Hot;
@@ -303,8 +305,16 @@ namespace RivalCars.Heat
             {
                 Function.Call(Hash.SET_BLIP_SPRITE, blip.Handle, Flag);
             }
-            ownWaypoint = config.Waypoint && Game.IsWaypointActive ? World.WaypointPosition : (Vector3?)null;
+            way = route;
+            guided = config.Guide != RaceGuide.None;
+            ownWaypoint = guided && Game.IsWaypointActive ? World.WaypointPosition : (Vector3?)null;
             nextWaypoint = now;
+            nextGuide = now + GuideMs;
+            if (config.Guide == RaceGuide.Route)
+            {
+                Function.Call(Hash.SET_WAYPOINT_OFF);
+                RouteGuide.Show(way, config.GuideWidth);
+            }
             log(string.Format(CultureInfo.InvariantCulture, "race: {0} rivals, {1:0} m, {2} roads, to {3:0}, {4:0}{5}", rivals.Count, route.Length, route.Roads.Count, route.Goal.X, route.Goal.Y, hot ? ", hot" : ""));
             return true;
         }
@@ -312,11 +322,12 @@ namespace RivalCars.Heat
         /// <summary>One frame of a race.</summary>
         public RaceEnd Update(int now, float dt, Vehicle player, HeatConfig config)
         {
-            Vector3 at = player.Position;
+            Vector3 at = player.Position, facing = CopDriver.WayOf(player);
+            FindWay(now, at, facing, config);
             var field = new List<Racer>();
-            Racer own = Of(at, CopDriver.WayOf(player));
+            Racer own = Of(way, at, facing);
             Left = Math.Max(0f, own.Left);
-            Fork? next = config.ForkArrow > 0f ? route.NextFork(at, CopDriver.WayOf(player)) : null;
+            Fork? next = config.ForkArrow > 0f ? way.NextFork(at, facing) : null;
             Fork = next.HasValue && next.Value.Distance < Math.Max(LeastForkRange, player.Speed * config.ForkArrow) ? next : null;
             if (now > waitUntil)
             {
@@ -325,7 +336,7 @@ namespace RivalCars.Heat
             foreach (Rival rival in rivals)
             {
                 bool gone = !IsDriving(rival);
-                Racer racer = gone ? new Racer { Left = float.MaxValue, ToGoal = float.MaxValue, Out = true } : Of(rival.Car.Position, CopDriver.WayOf(rival.Car));
+                Racer racer = gone ? new Racer { Left = float.MaxValue, ToGoal = float.MaxValue, Out = true } : Of(route, rival.Car.Position, CopDriver.WayOf(rival.Car));
                 racer.Out |= racer.Left - own.Left > fleet.Config.Range;
                 field.Add(racer);
                 if (!gone && !waiting.Contains(rival.Id))
@@ -334,7 +345,7 @@ namespace RivalCars.Heat
                 }
             }
             Gather(rivals.Where(r => waiting.Contains(r.Id)).ToList(), player);
-            if (config.Waypoint && now >= nextWaypoint)
+            if (config.Guide == RaceGuide.Waypoint && now >= nextWaypoint)
             {
                 nextWaypoint = now + WaypointMs;
                 Function.Call(Hash.SET_NEW_WAYPOINT, route.Goal.X, route.Goal.Y);
@@ -344,6 +355,27 @@ namespace RivalCars.Heat
             Standings = RivalRow.Order(own.Left, Enumerable.Range(0, rivals.Count).Where(i => !field[i].Out || race.IsDone(i))
                 .Select(i => (rivals[i].Name, rivals[i].CarName, field[i].Left, race.IsDone(i))));
             return end;
+        }
+
+        /// <summary>On other roads than the race's, looks for the shortest way from there.</summary>
+        void FindWay(int now, Vector3 at, Vector3 facing, HeatConfig config)
+        {
+            if (now < nextGuide)
+            {
+                return;
+            }
+            nextGuide = now + GuideMs;
+            RaceRoute next = route.Left(at, facing).HasValue ? route : way.Left(at, facing).HasValue ? way : route.Again(at, facing) ?? way;
+            if (next == way)
+            {
+                return;
+            }
+            way = next;
+            log(string.Format(CultureInfo.InvariantCulture, "race: {0}, {1:0} m to the goal", way == route ? "back on the route" : "another way", way.Left(at, facing) ?? 0f));
+            if (config.Guide == RaceGuide.Route)
+            {
+                RouteGuide.Show(way, config.GuideWidth);
+            }
         }
 
         void LeaveSpot()
@@ -386,23 +418,27 @@ namespace RivalCars.Heat
                 blip.Delete();
             }
             blip = null;
+            if (guided)
+            {
+                RouteGuide.Clear();
+            }
             if (ownWaypoint is Vector3 own)
             {
                 Function.Call(Hash.SET_NEW_WAYPOINT, own.X, own.Y);
             }
-            else if (nextWaypoint > 0)
+            else if (guided)
             {
                 Function.Call(Hash.SET_WAYPOINT_OFF);
             }
-            nextWaypoint = 0;
+            guided = false;
         }
 
         bool IsDriving(Rival rival) => rival.Car.Exists() && rival.Wreck == null && fleet.Rivals.Contains(rival);
 
-        Racer Of(Vector3 position, Vector3 way)
+        static Racer Of(RaceRoute by, Vector3 position, Vector3 facing)
         {
-            float straight = Flatland.Flatten(route.Goal - position).Length();
-            return new Racer { Left = route.Left(position, way) ?? straight, ToGoal = straight };
+            float straight = Flatland.Flatten(by.Goal - position).Length();
+            return new Racer { Left = by.Left(position, facing) ?? straight, ToGoal = straight };
         }
     }
 }

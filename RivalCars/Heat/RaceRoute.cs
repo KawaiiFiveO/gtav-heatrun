@@ -28,7 +28,9 @@ namespace RivalCars.Heat
         readonly List<float> starts = new List<float>();
         /// <summary>By distance from the first road's start, m.</summary>
         readonly List<Fork> forks = new List<Fork>();
-        float goalAlong;
+        /// <summary>From the first road's start, m.</summary>
+        float startAlong, goalAlong;
+        MapRoad goalRoad;
 
         RaceRoute(RoadMap map)
         {
@@ -75,9 +77,59 @@ namespace RivalCars.Heat
                 route.Add(next);
             }
             route.SetGoal(needed);
-            route.Length = route.goalAlong - along;
-            route.FindForks();
+            route.Finish(along);
             return route;
+        }
+
+        /// <summary>
+        /// The shortest way to the same goal from another road, such as after a missed fork; null off the map, or where it's a
+        /// long way around.
+        /// </summary>
+        public RaceRoute Again(Vector3 position, Vector3 way)
+        {
+            const float Detour = 2500f;
+            if (!map.Find(position, Flatland.Flat(way), Join, out MapRoad from, out float along))
+            {
+                return null;
+            }
+            float at = goalAlong - starts[roads.IndexOf(goalRoad)];
+            List<MapRoad> found = map.Shortest(from, along, goalRoad, at);
+            if (found == null)
+            {
+                return null;
+            }
+            var route = new RaceRoute(map) { Goal = Goal, goalRoad = goalRoad };
+            found.ForEach(route.Add);
+            route.goalAlong = route.starts[found.Count - 1] + at;
+            route.Finish(along);
+            return route.Length > Flatland.Flatten(Goal - position).Length() + Detour ? null : route;
+        }
+
+        void Finish(float along)
+        {
+            startAlong = along;
+            Length = goalAlong - along;
+            FindForks();
+        }
+
+        /// <summary>Places on it from its start to the goal, up to most of them.</summary>
+        public List<Vector3> Line(int most)
+        {
+            var points = new List<Vector3>();
+            for (int r = 0; r < roads.Count; r++)
+            {
+                for (int i = 0; i < roads[r].Nodes.Length; i++)
+                {
+                    float at = starts[r] + roads[r].Along[i];
+                    // A road starts at the last node of the one before.
+                    if (at >= startAlong && at < goalAlong && (i > 0 || r == 0))
+                    {
+                        points.Add(roads[r].Nodes[i].Position);
+                    }
+                }
+            }
+            points.Add(Goal);
+            return RouteLine.Of(points, most);
         }
 
         /// <summary>Distance to the goal along the route, below 0 past it, m; null off the route, or against it.</summary>
@@ -94,7 +146,7 @@ namespace RivalCars.Heat
         /// <summary>Gives the node a distance ahead on the route, m; null near the goal or past it. Null off the route.</summary>
         public Func<float, RoadNode?> Ahead(Vector3 position, Vector3 way)
         {
-            const float Finish = 200f;
+            const float LastPlace = 200f;
             if (!(Along(position, way) is float from))
             {
                 return null;
@@ -102,7 +154,7 @@ namespace RivalCars.Heat
             return distance =>
             {
                 float at = from + distance;
-                if (at < 0f || at > goalAlong - Finish)
+                if (at < 0f || at > goalAlong - LastPlace)
                 {
                     return null;
                 }
@@ -230,6 +282,7 @@ namespace RivalCars.Heat
                     {
                         goalAlong = at;
                         Goal = roads[r].Nodes[i].Position;
+                        goalRoad = roads[r];
                         return;
                     }
                 }
@@ -237,6 +290,7 @@ namespace RivalCars.Heat
             MapRoad last = roads[roads.Count - 1];
             goalAlong = End;
             Goal = last.Nodes[last.Nodes.Length - 1].Position;
+            goalRoad = last;
         }
     }
 }

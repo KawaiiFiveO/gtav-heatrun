@@ -325,6 +325,60 @@ namespace RivalCars
             return Math.Min(distance, road.Length);
         }
 
+        /// <summary>
+        /// The shortest way over the map, without streets, from a place on a road to one on another, m along each; the roads in
+        /// order, both included. Null where none leads there.
+        /// </summary>
+        public List<MapRoad> Shortest(MapRoad from, float along, MapRoad to, float at)
+        {
+            if (from == to)
+            {
+                return along <= at ? new List<MapRoad> { from } : null;
+            }
+            Dictionary<int, float> lengths = Reach(from, out Dictionary<int, int> before);
+            return lengths.ContainsKey(to.Index) ? WayTo(from, to, before) : null;
+        }
+
+        List<MapRoad> WayTo(MapRoad from, MapRoad to, Dictionary<int, int> before)
+        {
+            var way = new List<MapRoad> { to };
+            while (way[0] != from)
+            {
+                way.Insert(0, Roads[before[way[0].Index]]);
+            }
+            return way;
+        }
+
+        /// <summary>Shortest lengths from the start of a road to those of all it leads to, m, aside from streets; and the road before each.</summary>
+        Dictionary<int, float> Reach(MapRoad from, out Dictionary<int, int> before)
+        {
+            before = new Dictionary<int, int>();
+            var lengths = new Dictionary<int, float> { [from.Index] = 0f };
+            var open = new SortedSet<(float Length, int Road)> { (0f, from.Index) };
+            while (open.Count > 0)
+            {
+                (float length, int road) = open.Min;
+                open.Remove(open.Min);
+                float end = length + Roads[road].Length;
+                foreach (int next in Roads[road].Next)
+                {
+                    bool known = lengths.TryGetValue(next, out float least);
+                    if (Roads[next].Street || (known && least <= end))
+                    {
+                        continue;
+                    }
+                    if (known)
+                    {
+                        open.Remove((least, next));
+                    }
+                    lengths[next] = end;
+                    before[next] = road;
+                    open.Add((end, next));
+                }
+            }
+            return lengths;
+        }
+
         /// <summary>The road most in line with way at the place they share; null for none.</summary>
         public MapRoad Straightest(IReadOnlyList<int> roads, Vector3 way, bool back)
         {
