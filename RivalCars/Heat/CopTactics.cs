@@ -2,7 +2,7 @@ using System;
 
 namespace RivalCars.Heat
 {
-    enum CopMove { Catch, Hold, Ram, PullUp, Swipe, Block }
+    enum CopMove { Catch, Hold, Ram, PullUp, Swipe, Block, Pit, Pass }
 
     /// <summary>A police car next to the player's, along and across the road.</summary>
     struct CopView
@@ -21,8 +21,8 @@ namespace RivalCars.Heat
     }
 
     /// <summary>
-    /// What a police car on the freeway does near the player: catches up, holds behind, rams the rear, pulls up and swipes the
-    /// side, or blocks in front. Gives a speed and a place to aim at; RoadDriver drives. No game calls.
+    /// What a police car on the freeway does near the player: catches up, holds behind, and attacks. It rams the rear; pulls up
+    /// and swipes the side, or turns the car around by its rear wheel, a PIT; or passes and blocks in front. Gives a speed and a place to aim at; RoadDriver drives. No game calls.
     /// </summary>
     sealed class CopTactics
     {
@@ -34,20 +34,28 @@ namespace RivalCars.Heat
         const float RamSpeed = 9f, RamSide = 0.8f;
         /// <summary>Between the cars' middles while pulling up, and along the road to start a swipe, m; and room needed there.</summary>
         const float BesideSide = 3.2f, SwipeFrom = 3f, BesideRoom = 4.4f;
+        /// <summary>For a PIT, the car's middle is this far behind the player's, so that its front is at their rear wheel, give or take PitFrom, m.</summary>
+        const float PitBehind = 3.2f, PitFrom = 2f;
+        /// <summary>Faster than the player while passing, m/s; and in front of them by this before moving over, m.</summary>
+        const float PassSpeed = 16f, PassLead = 12f;
         /// <summary>Attacks start from at most this far behind, m.</summary>
         const float AttackFrom = 40f;
         /// <summary>In front by this, m, a car blocks: slower than the player by BlockSpeed, m/s.</summary>
         const float InFront = 6f, BlockRange = 45f, BlockSpeed = 7f;
         const float FullBoost = 60f;
         /// <summary>Longest time of each move, s.</summary>
-        const float RamTime = 9f, PullUpTime = 12f, SwipeTime = 2f, BlockTime = 4f;
-        /// <summary>Chance of a ram; otherwise it pulls up.</summary>
-        const double RamChance = 0.5;
+        const float RamTime = 9f, PullUpTime = 12f, SwipeTime = 2f, BlockTime = 7f, PitTime = 1.6f, PassTime = 12f;
+        /// <summary>A PIT goes on for this long after the first contact, s.</summary>
+        const float PitPush = 0.5f;
+        /// <summary>Chances of each attack from behind; otherwise it swipes.</summary>
+        const double PitChance = 0.4, PassChance = 0.3, RamChance = 0.2;
 
         readonly HeatConfig config;
         readonly Random random;
-        float time, rest;
+        float time, rest, pushed;
         int heat, side = 1;
+        /// <summary>Pulls up for a PIT, and not a swipe.</summary>
+        bool pit;
 
         public CopTactics(HeatConfig config, int heat, Random random)
         {
@@ -73,14 +81,18 @@ namespace RivalCars.Heat
         public float? Aim { get; private set; }
 
         /// <summary>Drives into the player rather than around them.</summary>
-        public bool Hitting => Move == CopMove.Ram || Move == CopMove.Swipe;
+        public bool Hitting => Move == CopMove.Ram || Move == CopMove.Swipe || Move == CopMove.Pit;
 
-        public bool Attacking => Hitting || Move == CopMove.PullUp || Move == CopMove.Block;
+        public bool Attacking => Hitting || Move == CopMove.PullUp || Move == CopMove.Pass || Move == CopMove.Block;
+
+        /// <summary>Side of the player it attacks from, -1 for left and 1 for right.</summary>
+        public int Side => side;
 
         public void Update(float dt, CopView view)
         {
             time += dt;
             rest = Math.Max(0f, rest - dt);
+            pushed = Move == CopMove.Pit && (view.Touching || pushed > 0f) ? pushed + dt : 0f;
             CopMove move = Choose(view);
             if (move != Move)
             {
@@ -88,10 +100,10 @@ namespace RivalCars.Heat
                 Move = move;
                 time = 0f;
                 rest = over ? config.AttackEvery[heat] : rest;
-                if (move == CopMove.PullUp || move == CopMove.Ram)
+                if (move == CopMove.PullUp || move == CopMove.Pass || move == CopMove.Ram)
                 {
                     side = view.Side < 0f ? -1 : 1;
-                    side = move == CopMove.PullUp && !HasRoom(view, side) ? -side : side;
+                    side = move != CopMove.Ram && !HasRoom(view, side) ? -side : side;
                 }
             }
             Aim = null;
@@ -109,7 +121,15 @@ namespace RivalCars.Heat
                     Aim = side * RamSide;
                     break;
                 case CopMove.PullUp:
-                    Speed = player + Within(2f - view.Ahead, 0.9f, 5f, 12f);
+                    Speed = player + Within((pit ? -PitBehind : 2f) - view.Ahead, 1.2f, 6f, 15f);
+                    Aim = side * BesideSide;
+                    break;
+                case CopMove.Pit:
+                    Speed = player + Within(-PitBehind - view.Ahead, 1f, 3f, 3f) + 1f;
+                    Aim = 0f;
+                    break;
+                case CopMove.Pass:
+                    Speed = player + PassSpeed;
                     Aim = side * BesideSide;
                     break;
                 case CopMove.Swipe:
@@ -136,7 +156,14 @@ namespace RivalCars.Heat
                 case CopMove.Ram:
                     return view.Touching || time > RamTime || view.Ahead > 0f ? CopMove.Hold : Move;
                 case CopMove.PullUp:
-                    return time > PullUpTime ? CopMove.Hold : Math.Abs(view.Ahead) < SwipeFrom && Math.Abs(view.Side) < BesideSide * 1.8f ? CopMove.Swipe : Move;
+                    bool beside = Math.Abs(view.Side) < BesideSide * 1.8f;
+                    return time > PullUpTime ? CopMove.Hold
+                        : pit ? beside && Math.Abs(view.Ahead + PitBehind) < PitFrom ? CopMove.Pit : Move
+                        : beside && Math.Abs(view.Ahead) < SwipeFrom ? CopMove.Swipe : Move;
+                case CopMove.Pit:
+                    return pushed > PitPush || time > PitTime ? CopMove.Hold : Move;
+                case CopMove.Pass:
+                    return view.Ahead > PassLead ? CopMove.Block : time > PassTime ? CopMove.Hold : Move;
                 case CopMove.Swipe:
                     return view.Touching || time > SwipeTime ? CopMove.Hold : Move;
                 case CopMove.Block:
@@ -154,8 +181,13 @@ namespace RivalCars.Heat
             {
                 return CopMove.Hold;
             }
-            bool room = HasRoom(view, 1) || HasRoom(view, -1);
-            return !room || random.NextDouble() < RamChance ? CopMove.Ram : CopMove.PullUp;
+            if (!HasRoom(view, 1) && !HasRoom(view, -1))
+            {
+                return CopMove.Ram;
+            }
+            double pick = random.NextDouble();
+            pit = pick < PitChance;
+            return pit ? CopMove.PullUp : pick < PitChance + PassChance ? CopMove.Pass : pick < PitChance + PassChance + RamChance ? CopMove.Ram : CopMove.PullUp;
         }
 
         /// <summary>By distance behind the player, m.</summary>

@@ -21,6 +21,8 @@ namespace RivalCars.Heat
         const int LogMs = 500;
         /// <summary>No new police after a reset for this long, ms.</summary>
         const int QuietMs = 8000;
+        /// <summary>Between updates of the police cars for Radar Detector, ms.</summary>
+        const int ShareMs = 200;
         const int RoadMs = 500, HighwayFlag = 64;
         /// <summary>From a gas station's middle to use it, m; and time after the player's hit that a wrecked rival counts, ms.</summary>
         const float StationReach = 16f;
@@ -49,8 +51,9 @@ namespace RivalCars.Heat
         HeatConfig config;
         HeatMeter heat;
         RunScore score;
+        RunRules rules = new RunRules(RunMode.Endless, 0);
         RunCar car;
-        int now, nextLog, nextRoad, trapUntil;
+        int now, nextLog, nextRoad, nextShare, trapUntil;
         bool onHighway;
         float onFoot;
 
@@ -80,6 +83,11 @@ namespace RivalCars.Heat
             if (On && config.Race != Keys.None && key == config.Race)
             {
                 Guard("race key", CallRace);
+                return true;
+            }
+            if (config.On && config.SwitchMode != Keys.None && key == config.SwitchMode)
+            {
+                Guard("mode key", SwitchMode);
                 return true;
             }
             if (!config.On || config.Start == Keys.None || key != config.Start)
@@ -149,6 +157,32 @@ namespace RivalCars.Heat
             }
         }
 
+        void SwitchMode()
+        {
+            if (On)
+            {
+                Notify("End the run first");
+                return;
+            }
+            config = HeatConfig.Load(iniPath);
+            config.Mode = config.Mode == RunMode.Endless ? RunMode.Yolo : RunMode.Endless;
+            string name = RunRules.NameOf(config.Mode);
+            Notify(Save("HeatRun", "Mode", name) ? "Mode: " + name : "Mode not saved to the INI");
+        }
+
+        bool Save(string section, string key, string value)
+        {
+            try
+            {
+                IniEdit.Save(iniPath, section, key, value);
+                return true;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
         void Drive(float dt)
         {
             string interruption = FreeRoam.Interruption();
@@ -193,6 +227,12 @@ namespace RivalCars.Heat
             UpdateRace(dt, player.CurrentVehicle);
             UseStation(player);
             bool busted = bust.Update(dt, target.Speed * ToKmh, pursuit.State == Pursuit.Chase ? police.Nearest(target.Position) : float.MaxValue, config);
+            if (now >= nextShare)
+            {
+                nextShare = now + ShareMs;
+                List<int> cars = police.Handles(now, out int chasing);
+                HeatLink.ShareCops(chasing, cars);
+            }
             Write(target);
             stationBlips.Update(stations, now, config.StationCooldown);
             if (busted)
@@ -218,7 +258,7 @@ namespace RivalCars.Heat
                     }
                 }
                 HeatHud.DrawHealth(config, police.Active, target.Position);
-                HeatHud.Draw(config, now, heat, score, car.Health, player.IsInVehicle() ? 1f : guard.Life.Left, pursuit, police.Active.Count(), bust.Level);
+                HeatHud.Draw(config, now, heat, score, rules, car.Health, player.IsInVehicle() ? 1f : guard.Life.Left, pursuit, police.Active.Count(), police.Heli, bust.Level);
                 if (config.Overlay)
                 {
                     HeatHud.DrawPolice(police.All, target.Position);
@@ -252,7 +292,8 @@ namespace RivalCars.Heat
             config = HeatConfig.Load(iniPath);
             log.On = config.Log;
             heat = new HeatMeter(config);
-            score = new RunScore(config);
+            rules = new RunRules(config.Mode, config.Repairs);
+            score = new RunScore(config, Best);
             pursuit.End();
             bust.Clear();
             car = new RunCar(vehicle, config.PlayerDamage, config.CosmeticDamage, config.MostDent);
@@ -260,6 +301,7 @@ namespace RivalCars.Heat
             guard.Start(player);
             PoliceOff.Start();
             HeatLink.Active = true;
+            HeatLink.Blips = config.CopBlips;
             message.Load();
             stations.Reset();
             rivalHits.Clear();
@@ -267,8 +309,25 @@ namespace RivalCars.Heat
             {
                 stationBlips.Show(stations);
             }
-            log.Event("run started in " + vehicle.DisplayName);
-            Notify("Run started");
+            log.Event("run started in " + vehicle.DisplayName + ", " + RunRules.NameOf(rules.Mode));
+            Notify(rules.Mode == RunMode.Yolo ? I($"YOLO run started, {rules.RepairsLeft} repairs") : "Run started");
+        }
+
+        /// <summary>Of the run's mode.</summary>
+        int Best
+        {
+            get => rules.Mode == RunMode.Yolo ? config.BestYolo : config.Best;
+            set
+            {
+                if (rules.Mode == RunMode.Yolo)
+                {
+                    config.BestYolo = value;
+                }
+                else
+                {
+                    config.Best = value;
+                }
+            }
         }
 
         void End()
@@ -283,15 +342,11 @@ namespace RivalCars.Heat
         /// <summary>True when this run's winnings are the most so far.</summary>
         bool SaveBest()
         {
-            bool best = score.Winnings > config.Best;
+            bool best = score.Winnings > Best;
             if (best)
             {
-                config.Best = score.Best;
-                try
-                {
-                    IniEdit.Save(iniPath, "Score", "Best", score.Best.ToString(CultureInfo.InvariantCulture));
-                }
-                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                Best = score.Best;
+                if (!Save("Score", rules.Mode == RunMode.Yolo ? "BestYolo" : "Best", score.Best.ToString(CultureInfo.InvariantCulture)))
                 {
                     Notify("Best score not saved to the INI");
                 }
@@ -394,11 +449,19 @@ namespace RivalCars.Heat
                 return;
             }
             bool repairs = car.Health < 0.995f && stations.IsReady(station, now, config.StationCooldown);
+            if (repairs && !rules.CanRepair)
+            {
+                // Said once in each cooldown.
+                stations.Use(station, now);
+                repairs = false;
+                Notify("No repairs left");
+            }
             bool cashes = score.Stakes > 0 && pursuit.State != Pursuit.Chase && !police.PlayerSeen;
             if (repairs)
             {
                 stations.Use(station, now);
                 car.Repair();
+                rules.Repair();
             }
             if (!repairs && !cashes)
             {
@@ -534,6 +597,7 @@ namespace RivalCars.Heat
             Vector3 place = stations.Nearest(at) ?? (GameApi.TrafficHeading(at, out _, out Vector3 node) ? node : at);
             log.Event(I($"{(busted ? "busted" : "wasted")}: {lost} lost, car {car.Health:0.00}, life {guard.Life.Left:0.00}, dead {player.IsDead}, on fire {car.OnFire}, at {at.X:0}, {at.Y:0}, to {place.X:0}, {place.Y:0}"));
             driveBy.Reset("before the reset", now);
+            HeatLink.ShareCops(0, Array.Empty<int>());
             scene.Start(busted, lost > 0 ? I($"Stakes lost: {lost:N0}") : "", place);
         }
 
@@ -550,6 +614,12 @@ namespace RivalCars.Heat
             guard.Refill(player);
             police.Hold(now, QuietMs);
             driveBy.Reset("after the reset", now);
+            if (rules.EndsWhenLost)
+            {
+                log.Event("run over: " + RunRules.NameOf(rules.Mode));
+                End();
+                return;
+            }
             log.Event(I($"reset done: car {scene.Restored}, dead {player.IsDead}, at {player.Position.X:0}, {player.Position.Y:0}, game's blue {message.GameBlue.R} {message.GameBlue.G} {message.GameBlue.B}"));
             if (!scene.Restored)
             {

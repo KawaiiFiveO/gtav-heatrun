@@ -16,7 +16,7 @@ namespace RivalCars.Heat
         /// <summary>Health shows in red under this.</summary>
         const float LowHealth = 0.3f;
 
-        public static void Draw(HeatConfig config, int now, HeatMeter heat, RunScore score, float car, float life, PursuitState pursuit, int cops, float bust)
+        public static void Draw(HeatConfig config, int now, HeatMeter heat, RunScore score, RunRules rules, float car, float life, PursuitState pursuit, int cops, HeliShift heli, float bust)
         {
             float x = config.HudX, y = config.HudY, size = config.HudSize;
             y += PlayerView.DrawText(I($"HEAT {heat.Level}"), x, y, size * 1.4f, heat.Level > 0 ? Hot : Plain, false);
@@ -30,7 +30,7 @@ namespace RivalCars.Heat
             {
                 y += PlayerView.DrawText(I($"Best {score.Best:N0}"), x, y, size, Good, false);
             }
-            y += PlayerView.DrawText("Car", x, y, size, Quiet, false);
+            y += PlayerView.DrawText(rules.CountsRepairs ? I($"Car   {rules.RepairsLeft} {(rules.RepairsLeft == 1 ? "repair" : "repairs")}") : "Car", x, y, size, Quiet, false);
             y = Bar(x, y, size, car, car < LowHealth ? Color.Red : Good);
             if (life < 1f)
             {
@@ -49,6 +49,10 @@ namespace RivalCars.Heat
             else if (pursuit.State == Pursuit.Searching)
             {
                 y += PlayerView.DrawText("Police searching", x, y, size, Police, false);
+            }
+            if (heli.On)
+            {
+                y += PlayerView.DrawText(I($"Helicopter   {heli.Left:0} s"), x, y, size, Police, false);
             }
             if (bust > 0f)
             {
@@ -131,7 +135,7 @@ namespace RivalCars.Heat
             {
                 Vector3 at = cop.Car.Position;
                 float distance = at.DistanceTo(player);
-                if (distance > config.CopHealth || !cop.Sees || !PlayerView.OnScreen(at + Vector3.WorldUp * Over, out float x, out float y))
+                if (distance > config.CopHealth || !cop.InTheOpen || !PlayerView.OnScreen(at + Vector3.WorldUp * Over, out float x, out float y))
                 {
                     continue;
                 }

@@ -18,8 +18,12 @@ namespace RivalCars.Heat
         const float SpinTime = 2.2f;
 
         readonly Rival driver;
+        readonly Action<string> log;
         readonly CopTactics tactics;
         readonly SpinOuts spins;
+        /// <summary>Yaw a PIT adds to the player's car, rad/s.</summary>
+        readonly float pitSpin;
+        bool touching, pushed;
 
         /// <summary>profile, tactics, and spins are the officer's, kept from one road driver to the next.</summary>
         public CopDriver(Fleet fleet, int id, Vehicle car, Ped officer, CarLimits limits, HeatConfig config, int heat, Style profile, CopTactics tactics, SpinOuts spins, Action<string> log)
@@ -28,7 +32,9 @@ namespace RivalCars.Heat
             string name = string.Format(CultureInfo.InvariantCulture, "police {0}", id);
             driver = new Rival(id, name, car, officer, style, fleet.Human, fleet.Map, 1f, fleet.Random.Next(), limits, log) { FollowChance = 1f, Police = true };
             this.tactics = tactics;
+            this.log = log;
             this.spins = spins;
+            pitSpin = config.PitSpin;
             // Rivals' cars are made stronger; police cars take damage as before.
             Function.Call(Hash.SET_VEHICLE_STRONG, car.Handle, false);
             driver.Start(car.Speed);
@@ -55,9 +61,26 @@ namespace RivalCars.Heat
             driver.RamTarget = tactics.Hitting ? player : null;
             driver.InLineWith = tactics.Aim is float aim ? player.Position + Flatland.Right(WayOf(player)) * aim : (Vector3?)null;
             driver.Update(now, dt);
+            Push(player);
             if (spins.Update(driver.Car.Speed * dt, Math.Abs(driver.YawRate) * driver.Car.Speed / driver.Limits.Grip))
             {
                 driver.SpinOut(SpinTime);
+            }
+        }
+
+        /// <summary>A PIT's first contact pushes the rear away, and turns the player's car toward the police car's side.</summary>
+        void Push(Vehicle player)
+        {
+            if (tactics.Move != CopMove.Pit)
+            {
+                pushed = false;
+            }
+            else if (touching && !pushed)
+            {
+                pushed = true;
+                Vector3 spin = player.LocalRotationVelocity;
+                player.LocalRotationVelocity = new Vector3(spin.X, spin.Y, spin.Z - tactics.Side * pitSpin);
+                log(string.Format(CultureInfo.InvariantCulture, "{0}: PIT at {1:0} km/h", driver.Label, player.Speed * Rival.ToKmh));
             }
         }
 
@@ -80,14 +103,15 @@ namespace RivalCars.Heat
             float distance = gap.Length(), wide = 100f;
             var view = new CopView
             {
-                Ahead = distance < Near ? Vector3.Dot(gap, way) : -distance,
+                // Farther, by who has the other in front.
+                Ahead = distance < Near ? Vector3.Dot(gap, way) : Vector3.Dot(gap, way) > 0.7f * distance ? distance : -distance,
                 Side = Vector3.Dot(gap, Flatland.Right(way)),
                 PlayerSpeed = player.Speed,
                 LeftRoom = wide,
                 RightRoom = wide,
                 Attacker = attacker,
                 Slot = slot,
-                Touching = Function.Call<bool>(Hash.IS_ENTITY_TOUCHING_ENTITY, driver.Car.Handle, player.Handle),
+                Touching = touching = Function.Call<bool>(Hash.IS_ENTITY_TOUCHING_ENTITY, driver.Car.Handle, player.Handle),
             };
             Line road = driver.Road?.Road;
             if (road != null && distance < Near)

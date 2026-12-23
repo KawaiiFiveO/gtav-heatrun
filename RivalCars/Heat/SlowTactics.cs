@@ -16,7 +16,7 @@ namespace RivalCars.Heat
         const float Stopped = 12f;
         /// <summary>Longest time of each move, s; and share of AttackEvery between them, shorter than on the freeway.</summary>
         const float RamTime = 6f, BlockTime = 8f, RestShare = 0.5f;
-        const double RamChance = 0.65;
+        const double RamChance = 0.5;
 
         readonly HeatConfig config;
         readonly Random random;

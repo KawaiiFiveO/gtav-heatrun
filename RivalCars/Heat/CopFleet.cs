@@ -42,6 +42,10 @@ namespace RivalCars.Heat
         const float AheadTime = 8f, AheadLeast = 300f, AheadMost = 700f;
         /// <summary>Speed of a new car, on the road ahead and elsewhere, m/s.</summary>
         const float AheadStart = 20f, Start = 10f;
+        /// <summary>Between reports while the helicopter sees the player, s; they're exact.</summary>
+        const float HeliEvery = 1f;
+        /// <summary>Police in front of the player join the chase from this close, m.</summary>
+        const float JoinRange = 140f;
         /// <summary>Player's road of the map is this close, m.</summary>
         const float OnRoad = 14f;
         /// <summary>An officer handed over keeps the player in sight this long, ms.</summary>
@@ -64,6 +68,7 @@ namespace RivalCars.Heat
         readonly Random random;
         readonly PoliceRadio radio;
         readonly SearchArea area;
+        readonly Helicopter helicopter;
         readonly Action<string> log;
         int nextId = 1, nextTry, nextSpawn, loadStart;
         string carName;
@@ -81,14 +86,25 @@ namespace RivalCars.Heat
             radio = new PoliceRadio(random);
             area = new SearchArea(random);
             this.log = log;
+            helicopter = new Helicopter(log);
         }
+
+        public HeliShift Heli { get; } = new HeliShift();
 
         public IEnumerable<Cop> All => cops;
 
         public IEnumerable<Cop> Active => cops.Where(c => !c.Condition.Disabled);
 
-        /// <summary>Any of them sees the player.</summary>
-        public bool PlayerSeen => Active.Any(c => c.Sees);
+        /// <summary>Any of them sees the player, or the helicopter does.</summary>
+        public bool PlayerSeen => helicopter.Sees || Active.Any(c => c.Sees);
+
+        /// <summary>For Radar Detector: the cars, those after the player first, and their number.</summary>
+        public List<int> Handles(int now, out int chasing)
+        {
+            const float Lately = 0.5f;
+            chasing = Active.Count(c => c.Chased(now, Lately));
+            return Active.OrderBy(c => c.Chased(now, Lately) ? 0 : 1).Select(c => c.Car.Handle).ToList();
+        }
 
         /// <summary>Distance to the nearest that can arrest the player, m; not those after rivals.</summary>
         public float Nearest(Vector3 player) => Active.Where(c => c.Prey == null).Select(c => c.Body.Position.DistanceTo(player)).DefaultIfEmpty(float.MaxValue).Min();
@@ -122,6 +138,7 @@ namespace RivalCars.Heat
                     cop.PreyOnMap = cop.Prey != null && CopDriver.OnMap(fleet, cop.Prey.Car);
                 }
             }
+            UpdateHelicopter(now, dt, target, state, config, heat);
             Inform(now, dt, target, state, config, heat);
             float weather = fleet.Config.InRain(Function.Call<float>(Hash.GET_RAIN_LEVEL));
             var takedowns = new List<TakedownKind>();
@@ -139,7 +156,14 @@ namespace RivalCars.Heat
                     Look(cop, now, target, state, config, heat);
                     Rival prey = cop.Prey;
                     Vehicle chased = prey?.Car ?? ride;
-                    bool knows = state == Pursuit.Chase && cop.Knows(now, config.LostAfter);
+                    // A move goes on to its end, such as a block with the player in its blind spot.
+                    bool knows = state == Pursuit.Chase && (cop.Knows(now, config.LostAfter) || cop.Attacking);
+                    if (state == Pursuit.Chase && prey == null && !cop.Attacking && IsInFront(cop, ride) && (!knows || cop.Car.Position.DistanceTo(ride.Position) > JoinRange))
+                    {
+                        // Drives on until the player comes.
+                        cop.Ahead = true;
+                        knows = false;
+                    }
                     bool chases = chased != null && state == Pursuit.Chase && (prey != null || knows);
                     if (knows && prey == null)
                     {
@@ -191,6 +215,31 @@ namespace RivalCars.Heat
             return takedowns;
         }
 
+        /// <summary>On the freeway, ahead of the player and going their way.</summary>
+        bool IsInFront(Cop cop, Vehicle ride) => ride != null && playerOnMap && cop.OnMap && cop.Driving && cop.IsAheadOf(ride);
+
+        /// <summary>From its Heat level, a helicopter comes for a time; while it sees the player, every police car knows where they are.</summary>
+        void UpdateHelicopter(int now, float dt, Entity target, Pursuit state, HeatConfig config, int heat)
+        {
+            Heli.Update(dt, state == Pursuit.Chase && heat >= config.HeliFrom, state != Pursuit.Patrol, config.HeliTime, config.HeliEvery);
+            if (Heli.On)
+            {
+                helicopter.Call(target);
+            }
+            else
+            {
+                helicopter.Leave(now, target);
+            }
+            helicopter.Update(now, target, state, area.Middle, config);
+            if (helicopter.Sees)
+            {
+                foreach (Cop cop in Active)
+                {
+                    cop.Tell(now);
+                }
+            }
+        }
+
         /// <summary>What police without sight of the player go by: the radio in a chase, and the area to search after it.</summary>
         void Inform(int now, float dt, Entity target, Pursuit state, HeatConfig config, int heat)
         {
@@ -215,7 +264,7 @@ namespace RivalCars.Heat
             {
                 area.Update(now, dt, target.Position);
             }
-            else if (state == Pursuit.Chase && radio.Update(now, PlayerSeen, target.Position, target.Velocity, config.RadioEvery, config.RadioError))
+            else if (state == Pursuit.Chase && radio.Update(now, PlayerSeen, target.Position, target.Velocity, helicopter.Sees ? HeliEvery : config.RadioEvery, helicopter.Sees ? 0f : config.RadioError))
             {
                 SendAhead(now, config, heat);
             }
@@ -311,6 +360,8 @@ namespace RivalCars.Heat
 
         void Reset()
         {
+            helicopter.Remove("cleared");
+            Heli.Reset();
             carName = null;
             radio.Clear();
             before = Pursuit.Patrol;
@@ -399,9 +450,11 @@ namespace RivalCars.Heat
             }
             const int MapAndObjects = 17;
             cop.NextLook = now + LookMs;
-            bool alert = state == Pursuit.Chase && (cop.Ahead || cop.Knows(now, config.LostAfter));
-            cop.Look(now, CopSight.Reaches(cop.Body.Position, cop.Body.ForwardVector, target.Position, config.Sight[heat], alert)
-                && Function.Call<bool>(Hash.HAS_ENTITY_CLEAR_LOS_TO_ENTITY, cop.Body.Handle, target.Handle, MapAndObjects));
+            bool chasing = state == Pursuit.Chase && cop.Knows(now, config.LostAfter);
+            bool reaches = CopSight.Reaches(cop.Body.Position, cop.Body.ForwardVector, target.Position, config.View[heat], chasing);
+            cop.InTheOpen = (reaches || cop.Body.Position.DistanceTo(target.Position) < config.CopHealth)
+                && Function.Call<bool>(Hash.HAS_ENTITY_CLEAR_LOS_TO_ENTITY, cop.Body.Handle, target.Handle, MapAndObjects);
+            cop.Look(now, reaches && cop.InTheOpen);
         }
 
         /// <summary>Orders for those not after a car: on patrol, by radio, in a search, and for a player on foot. knows is whether it sees the player in a chase.</summary>
@@ -474,7 +527,7 @@ namespace RivalCars.Heat
                     }
                     continue;
                 }
-                if (cop.Prey != null || cop.Knows(now, config.LostAfter))
+                if (cop.Prey != null || cop.Saw(now, config.LostAfter))
                 {
                     continue;
                 }

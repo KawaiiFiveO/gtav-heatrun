@@ -13,6 +13,10 @@ namespace RivalCars.Heat
         public Keys Start;
         /// <summary>Calls rivals for a race.</summary>
         public Keys Race;
+        /// <summary>For the next run, switched by a key; and repairs in a Yolo run.</summary>
+        public RunMode Mode;
+        public Keys SwitchMode;
+        public int Repairs;
         /// <summary>The run car is put back on its wheels after this long on its roof or side, s; 0 for never.</summary>
         public float FlipAfter;
 
@@ -31,8 +35,8 @@ namespace RivalCars.Heat
         public float ComboTime;
         /// <summary>Points factor of a race started during a chase.</summary>
         public float HotRace;
-        /// <summary>Most winnings of a run; saved by the mod.</summary>
-        public int Best;
+        /// <summary>Most winnings of a run in each mode; saved by the mod.</summary>
+        public int Best, BestYolo;
 
         // By Heat level.
         /// <summary>Police cars around with no chase, and in one.</summary>
@@ -41,9 +45,9 @@ namespace RivalCars.Heat
         public string[][] Cars;
         /// <summary>
         /// Damage factor of police cars; power added, and added on top while behind the player, and top speed of the player's
-        /// car, as shares; how far they see, m; time to escape, s.
+        /// car, as shares; how far they see to the front, m; time to escape, s.
         /// </summary>
-        public float[] Damage, CopPower, CatchPower, CopTop, Sight, EscapeTime;
+        public float[] Damage, CopPower, CatchPower, CopTop, View, EscapeTime;
         /// <summary>Police cars sent ahead of the player in a chase.</summary>
         public int[] Ahead;
         /// <summary>Least top speed of police cars, before the differences between models, m/s.</summary>
@@ -58,8 +62,13 @@ namespace RivalCars.Heat
         public float CatchUp;
         /// <summary>Police catch up from farther than this, and hold or attack from closer, m.</summary>
         public float RamRange;
+        /// <summary>How fast a police car's PIT turns the player's car, rad/s; 0 for the contact alone.</summary>
+        public float PitSpin;
         /// <summary>Names of rivals' profiles police drive with.</summary>
         public string[] CopProfiles;
+        /// <summary>Heat level from which a helicopter comes, over 5 for never; time it stays, and until the next one, s; and how far it sees, m.</summary>
+        public int HeliFrom;
+        public float HeliTime, HeliEvery, HeliView;
         /// <summary>km/h.</summary>
         public float TrapSpeed;
         /// <summary>Police lose the player after this long out of sight, s.</summary>
@@ -124,9 +133,12 @@ namespace RivalCars.Heat
                 On = ini.GetValue("HeatRun", "On", true),
                 Start = KeyName.TryParse(ini.GetValue("HeatRun", "Start", "F8"), out Keys start) ? start : Keys.None,
                 Race = KeyName.TryParse(ini.GetValue("HeatRun", "Race", "Shift+F8"), out Keys race) ? race : Keys.None,
+                Mode = Enum.TryParse(ini.GetValue("HeatRun", "Mode", "Endless").Trim(), true, out RunMode mode) && Enum.IsDefined(typeof(RunMode), mode) ? mode : RunMode.Endless,
+                SwitchMode = KeyName.TryParse(ini.GetValue("HeatRun", "SwitchMode", "Ctrl+F8"), out Keys change) ? change : Keys.None,
+                Repairs = (int)Clamp(ini.GetValue("HeatRun", "Repairs", 5f), 0f, 100f),
                 FlipAfter = Clamp(ini.GetValue("HeatRun", "FlipAfter", 1.5f), 0f, 60f),
                 HeatRaces = new[] { Percent(ini, "Heat", "HeatRace1", 60f), Percent(ini, "Heat", "HeatRace2", 40f), Percent(ini, "Heat", "HeatRace3", 25f) },
-                HeatTakedown = Percent(ini, "Heat", "HeatTakedown", 25f),
+                HeatTakedown = Percent(ini, "Heat", "HeatTakedown", 15f),
                 HeatCleanTakedown = Percent(ini, "Heat", "HeatCleanTakedown", 10f),
                 HeatTrap = Percent(ini, "Heat", "HeatTrap", 15f),
                 HeatTrapPer10 = Percent(ini, "Heat", "HeatTrapPer10", 2f),
@@ -145,6 +157,7 @@ namespace RivalCars.Heat
                 RivalWreck = Points(ini, "RivalWreck", 250),
                 HotRace = Clamp(ini.GetValue("Score", "HotRace", 1.5f), 1f, 10f),
                 Best = Math.Max(0, ini.GetValue("Score", "Best", 0)),
+                BestYolo = Math.Max(0, ini.GetValue("Score", "BestYolo", 0)),
                 Patrols = Levels(ini, "Patrols", 0f, 12f, 2, 3, 4, 4, 5, 6).Select(n => (int)n).ToArray(),
                 Cops = Levels(ini, "Cops", 1f, 12f, 2, 3, 4, 5, 6, 8).Select(n => (int)n).ToArray(),
                 Cars = DefaultCars.Select((cars, level) => Names(ini.GetValue("Police", "Cars" + level, cars))).ToArray(),
@@ -154,12 +167,13 @@ namespace RivalCars.Heat
                 CopTop = Levels(ini, "CopTop", 50f, 150f, 90, 93, 96, 100, 103, 106).Select(p => p / 100f).ToArray(),
                 CopLeastTop = Clamp(ini.GetValue("Police", "CopLeastTop", 200f), 100f, 400f) / 3.6f,
                 Ahead = Levels(ini, "Ahead", 0f, 12f, 0, 1, 1, 2, 2, 3).Select(n => (int)n).ToArray(),
-                Sight = Levels(ini, "Sight", 20f, 500f, 150, 175, 200, 225, 250, 300),
+                View = Levels(ini, "View", 20f, 500f, 80, 90, 100, 110, 120, 140),
                 EscapeTime = Levels(ini, "EscapeTime", 1f, 300f, 6, 6, 6.5f, 7, 7.5f, 8),
                 Attackers = Levels(ini, "Attackers", 0f, 12f, 1, 1, 1, 2, 2, 3).Select(n => (int)n).ToArray(),
                 AttackEvery = Levels(ini, "AttackEvery", 0.5f, 60f, 8, 7, 6, 5, 4, 3),
                 CatchUp = Clamp(ini.GetValue("Police", "CatchUp", 40f), 0f, 200f),
                 RamRange = Clamp(ini.GetValue("Police", "RamRange", 50f), 20f, 150f),
+                PitSpin = Clamp(ini.GetValue("Police", "PitSpin", 60f), 0f, 360f) * (float)Math.PI / 180f,
                 CopProfiles = Names(ini.GetValue("Police", "CopProfiles", "fast, fast-straights, reckless")),
                 LostAfter = Clamp(ini.GetValue("Police", "LostAfter", 3f), 0.5f, 30f),
                 SearchTime = Clamp(ini.GetValue("Police", "SearchTime", 60f), 0f, 600f),
@@ -187,6 +201,10 @@ namespace RivalCars.Heat
                 MostDent = Clamp(ini.GetValue("Busted", "MostDent", 5f), 0f, 100f) / 100f,
                 Log = ini.GetValue("Debug", "Log", false),
                 Overlay = ini.GetValue("Debug", "Overlay", false),
+                HeliFrom = (int)Clamp(ini.GetValue("Police", "HeliFrom", 4f), 0f, 6f),
+                HeliTime = Clamp(ini.GetValue("Police", "HeliTime", 60f), 5f, 600f),
+                HeliEvery = Clamp(ini.GetValue("Police", "HeliEvery", 120f), 15f, 3600f),
+                HeliView = Clamp(ini.GetValue("Police", "HeliView", 250f), 50f, 1000f),
                 TrapSpeed = Clamp(ini.GetValue("Police", "TrapSpeed", 200f), 50f, 500f),
                 RaceDistance = Clamp(ini.GetValue("Race", "RaceDistance", 5f), 0.5f, 20f) * 1000f,
                 GoalRadius = Clamp(ini.GetValue("Race", "GoalRadius", 25f), 10f, 200f),

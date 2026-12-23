@@ -6,20 +6,25 @@ namespace RivalCars.Heat
     /// <summary>What police can see, aside from what's in the way. No game calls.</summary>
     static class CopSight
     {
-        /// <summary>To each side of the way they face, deg, and all around within Close, m.</summary>
-        const double Side = 65.0;
-        const float Close = 25f;
+        /// <summary>Angles off the way they face, deg: the front, and the sides; behind those, they're blind.</summary>
+        const double Front = 50.0, Sides = 110.0;
+        /// <summary>Share of the range to the sides.</summary>
+        const float SideShare = 0.4f;
+        /// <summary>A car they chase is seen this much farther, and all around within Beside, m.</summary>
+        const float ChaseShare = 1.5f, Beside = 12f;
 
-        /// <summary>alert is for police who know the player is near, and look all around.</summary>
-        public static bool Reaches(Vector3 from, Vector3 forward, Vector3 to, float range, bool alert)
+        /// <summary>range is to the front, m; chasing is for police already after the player.</summary>
+        public static bool Reaches(Vector3 from, Vector3 forward, Vector3 to, float range, bool chasing)
         {
             Vector3 gap = to - from;
             float distance = gap.Length();
-            if (distance > range)
+            if (chasing && distance < Beside)
             {
-                return false;
+                return true;
             }
-            return alert || distance < Close || Vector3.Dot(gap, forward) >= distance * Math.Cos(Side * Math.PI / 180.0);
+            double angle = Math.Acos(Math.Max(-1f, Math.Min(1f, Vector3.Dot(gap, forward) / Math.Max(0.1f, distance)))) * 180.0 / Math.PI;
+            float share = angle <= Front ? 1f : angle <= Sides ? SideShare : 0f;
+            return distance <= range * share * (chasing ? ChaseShare : 1f);
         }
     }
 }

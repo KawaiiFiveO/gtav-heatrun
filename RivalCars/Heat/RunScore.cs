@@ -9,10 +9,11 @@ namespace RivalCars.Heat
         readonly int oldBest;
         int comboEnd;
 
-        public RunScore(HeatConfig config)
+        /// <summary>best is the most winnings of a run in the same mode.</summary>
+        public RunScore(HeatConfig config, int best)
         {
             this.config = config;
-            Best = oldBest = config.Best;
+            Best = oldBest = best;
         }
 
         public int Stakes { get; private set; }

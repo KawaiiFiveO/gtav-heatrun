@@ -58,7 +58,7 @@ namespace RivalCars.Heat
         float boost;
         Rival prey;
         Vector3 ordered;
-        int seenAt = -1, chasedAt = -1;
+        int seenAt = -1, toldAt = -1, chasedAt = -1;
 
         /// <summary>playerTop is the player's car's top speed, m/s.</summary>
         public Cop(int id, Vehicle car, Ped officer, HeatConfig config, int heat, float playerTop)
@@ -115,8 +115,16 @@ namespace RivalCars.Heat
 
         public bool Exists => Car.Exists() && Officer.Exists();
 
+        /// <summary>With nothing between it and the player, wherever it looks; at the last look.</summary>
+        public bool InTheOpen { get; set; }
+
         /// <summary>It sees the player, or did this short a time ago, s.</summary>
-        public bool Knows(int now, float memory) => Sees || (seenAt >= 0 && now - seenAt < memory * 1000f);
+        public bool Saw(int now, float memory) => Sees || (seenAt >= 0 && now - seenAt < memory * 1000f);
+
+        /// <summary>As Saw, or it was told where the player is by the helicopter.</summary>
+        public bool Knows(int now, float memory) => Saw(now, memory) || (toldAt >= 0 && now - toldAt < memory * 1000f);
+
+        public void Tell(int now) => toldAt = now;
 
         public void Look(int now, bool sees)
         {
@@ -225,8 +233,16 @@ namespace RivalCars.Heat
             const float Near = 120f;
             Vector3 gap = player.Position - Car.Position, way = CopDriver.WayOf(Car);
             bool near = gap.Length() < Near;
-            return choice.Update(dt, OnMap && Driving && now >= noRoadUntil, playerOnMap, player.Speed * 3.6f, near ? Vector3.Dot(gap, way) : 0f,
+            return choice.Update(dt, OnMap && Driving && now >= noRoadUntil, playerOnMap, player.Speed * 3.6f, near || IsAheadOf(player) ? Vector3.Dot(gap, way) : 0f,
                 near ? Vector3.Dot(way, CopDriver.WayOf(player)) : 1f);
+        }
+
+        /// <summary>Both go the same way, with the player behind; far apart, roads with bends make it unsure, and it's false.</summary>
+        public bool IsAheadOf(Vehicle player)
+        {
+            const float Straight = 0.7f, SameWay = 0.2f;
+            Vector3 gap = player.Position - Car.Position, way = CopDriver.WayOf(Car);
+            return Vector3.Dot(gap, way) < -Straight * gap.Length() && Vector3.Dot(way, CopDriver.WayOf(player)) > SameWay;
         }
 
         /// <summary>One frame on the freeway after the player. slot is the place in line by distance.</summary>
@@ -313,9 +329,8 @@ namespace RivalCars.Heat
                     Function.Call(Hash.TASK_VEHICLE_DRIVE_WANDER, officer, car, PatrolSpeed, NormalStyle);
                     break;
                 case CopTask.Chase:
-                    const int Ram = 1;
+                    // With no behavior flags, which each rule something out: it can ram, block, pull up, and spin the player out.
                     Function.Call(Hash.TASK_VEHICLE_CHASE, officer, player.Handle);
-                    Function.Call(Hash.SET_TASK_VEHICLE_CHASE_BEHAVIOR_FLAG, officer, Ram, true);
                     Function.Call(Hash.SET_TASK_VEHICLE_CHASE_IDEAL_PURSUIT_DISTANCE, officer, 0f);
                     break;
                 case CopTask.Ram:

@@ -34,7 +34,12 @@ namespace RivalCars.Tests
                 Assert.True(c.Waypoint && c.StationBlips && c.ShowCompass);
                 Assert.Equal(new[] { 1.5f, 0.05f }, new[] { c.FlipAfter, c.MostDent });
                 Assert.Equal(new[] { 60f, 40f, 25f }, c.HeatRaces);
-                Assert.Equal(new[] { 25f, 15f, 2f, 40f, 5f, 0.5f }, new[] { c.HeatTakedown, c.HeatTrap, c.HeatTrapPer10, c.HeatEscape, c.HeatEscapeTakedown, c.HeatChase });
+                Assert.Equal(RunMode.Endless, c.Mode);
+                Assert.Equal(Keys.Control | Keys.F8, c.SwitchMode);
+                Assert.Equal(new[] { 5, 0, 4 }, new[] { c.Repairs, c.BestYolo, c.HeliFrom });
+                Assert.Equal(new[] { 60f, 120f, 250f }, new[] { c.HeliTime, c.HeliEvery, c.HeliView });
+                Assert.Equal(60.0, c.PitSpin * 180.0 / Math.PI, 3);
+                Assert.Equal(new[] { 15f, 15f, 2f, 40f, 5f, 0.5f }, new[] { c.HeatTakedown, c.HeatTrap, c.HeatTrapPer10, c.HeatEscape, c.HeatEscapeTakedown, c.HeatChase });
                 Assert.Equal(0.5f, c.HeatBonus);
                 Assert.Equal(new[] { 1000, 500, 250 }, c.Races);
                 Assert.Equal(new[] { 200, 100, 10, 300, 10, 250, 0 }, new[] { c.Takedown, c.ComboStep, c.TrapPerKmh, c.Escape, c.EscapePerSecond, c.RivalWreck, c.Best });
@@ -48,7 +53,7 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { 4f, 3.8f, 3.6f, 3.4f, 3.2f, 3f }, c.Damage);
                 Assert.Equal(new[] { 0.25f, 80f, 3f }, new[] { c.RammedDamage, c.CopHealth, c.LostAfter });
                 Assert.Equal(new[] { 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f }, c.CopPower);
-                Assert.Equal(new[] { 150f, 175f, 200f, 225f, 250f, 300f }, c.Sight);
+                Assert.Equal(new[] { 80f, 90f, 100f, 110f, 120f, 140f }, c.View);
                 Assert.Equal(new[] { 0.3f, 0.4f, 0.5f, 0.65f, 0.8f, 1f }, c.CatchPower);
                 Assert.Equal(new[] { 6f, 6f, 6.5f, 7f, 7.5f, 8f }, c.EscapeTime);
                 Assert.Equal(new[] { 350f, 600f, 6f, 400f, 10f, 100f, 150f }, new[] { c.AppearFrom, c.GiveUp, c.BackupEvery, c.WreckHealth, c.TakedownWindow, c.SpeedLimit, c.HighwayLimit });
@@ -72,7 +77,7 @@ namespace RivalCars.Tests
             Culture.Run("pt-BR", () =>
             {
                 HeatConfig c = HeatSettings.From("[HeatRun]\nOn = false\nStart = Ctrl+F7\n[Heat]\nHeatRace1 = 12.5\nHeatTakedown = 500\nHeatBonus = -5\n"
-                    + "[Score]\nRace1 = -10\nTakedown = 9999999\nComboTime = 2.5\nHotRace = 0\nBest = 1234\n[Police]\nTrapSpeed = 5\nPatrols2 = 50\nCops0 = 0\nCars1 = f4090 ,, police\nDamage5 = 1.75\nSight3 = 9000\nRammedDamage = 150\nCopHealth = -5\n[Busted]\nBustTime = 0\nMostDent = 500\n[Hud]\nX = 120\nSize = 0\n");
+                    + "[Score]\nRace1 = -10\nTakedown = 9999999\nComboTime = 2.5\nHotRace = 0\nBest = 1234\n[Police]\nTrapSpeed = 5\nPatrols2 = 50\nCops0 = 0\nCars1 = f4090 ,, police\nDamage5 = 1.75\nView3 = 9000\nRammedDamage = 150\nCopHealth = -5\n[Busted]\nBustTime = 0\nMostDent = 500\n[Hud]\nX = 120\nSize = 0\n");
                 Assert.False(c.On);
                 Assert.Equal(Keys.Control | Keys.F7, c.Start);
                 Assert.Equal(12.5f, c.HeatRaces[0]);
@@ -87,15 +92,50 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { 12, 1 }, new[] { c.Patrols[2], c.Cops[0] });
                 Assert.Equal(new[] { "f4090", "police" }, c.Cars[1]);
                 Assert.Equal(new[] { 1f, 0f }, new[] { c.RammedDamage, c.CopHealth });
-                Assert.Equal(new[] { 1.75f, 500f, 0.5f }, new[] { c.Damage[5], c.Sight[3], c.BustTime });
+                Assert.Equal(new[] { 1.75f, 500f, 0.5f }, new[] { c.Damage[5], c.View[3], c.BustTime });
                 Assert.Equal(1f, c.MostDent);
                 Assert.Equal(1f, c.HudX);
                 Assert.Equal(0.2f, c.HudSize);
             });
         }
 
+        [Theory]
+        [InlineData("YOLO", RunMode.Yolo)]
+        [InlineData(" yolo ", RunMode.Yolo)]
+        [InlineData("Endless", RunMode.Endless)]
+        [InlineData("7", RunMode.Endless)]
+        [InlineData("other", RunMode.Endless)]
+        public void ReadsTheMode(string text, object mode) => Assert.Equal((RunMode)mode, HeatSettings.From("[HeatRun]\nMode = " + text + "\n").Mode);
+
         [Fact]
         public void KeyCanBeTurnedOff() => Assert.Equal(Keys.None, HeatSettings.From("[HeatRun]\nStart = None\n").Start);
+    }
+
+    public class RunRulesTests
+    {
+        [Fact]
+        public void YoloEndsWhenLostAndCountsRepairs()
+        {
+            var yolo = new RunRules(RunMode.Yolo, 2);
+            Assert.True(yolo.EndsWhenLost && yolo.CountsRepairs && yolo.CanRepair);
+            yolo.Repair();
+            Assert.Equal(1, yolo.RepairsLeft);
+            yolo.Repair();
+            Assert.False(yolo.CanRepair);
+            yolo.Repair();
+            Assert.Equal(0, yolo.RepairsLeft);
+        }
+
+        [Fact]
+        public void EndlessGoesOnWithAnyNumberOfRepairs()
+        {
+            var endless = new RunRules(RunMode.Endless, 0);
+            endless.Repair();
+            Assert.True(endless.CanRepair && !endless.EndsWhenLost && !endless.CountsRepairs);
+        }
+
+        [Fact]
+        public void NamesCanBeReadBack() => Assert.All(new[] { RunMode.Endless, RunMode.Yolo }, m => Assert.Equal(m, HeatSettings.From("[HeatRun]\nMode = " + RunRules.NameOf(m) + "\n").Mode));
     }
 
     public class HeatMeterTests
@@ -123,7 +163,7 @@ namespace RivalCars.Tests
             Assert.Equal(0f, heat.Meter);
             heat.Takedown(false);
             Assert.False(heat.Offend());
-            Assert.Equal(25f, heat.Meter);
+            Assert.Equal(15f, heat.Meter);
         }
 
         [Fact]
@@ -183,7 +223,11 @@ namespace RivalCars.Tests
 
     public class RunScoreTests
     {
-        static RunScore New(string ini = "") => new RunScore(HeatSettings.From(ini));
+        static RunScore New(string ini = "")
+        {
+            HeatConfig config = HeatSettings.From(ini);
+            return new RunScore(config, config.Best);
+        }
 
         [Fact]
         public void HeatRaisesPoints()
@@ -270,13 +314,13 @@ namespace RivalCars.Tests
         public void CleanTakedownsEarnPointsAndLessHeat()
         {
             HeatConfig config = HeatSettings.From("[Score]\nTakedown = 300\nCleanTakedown = 150\n");
-            var score = new RunScore(config);
+            var score = new RunScore(config, config.Best);
             Assert.Equal(300, score.Takedown(1000, 2, true));
             Assert.Equal(800, score.Takedown(2000, 2, false));
             HeatMeter clean = new HeatMeter(config), rammed = new HeatMeter(config);
             clean.Takedown(true);
             rammed.Takedown(false);
-            Assert.Equal(new[] { 10f, 25f }, new[] { clean.Meter, rammed.Meter });
+            Assert.Equal(new[] { 10f, 15f }, new[] { clean.Meter, rammed.Meter });
         }
 
         [Fact]

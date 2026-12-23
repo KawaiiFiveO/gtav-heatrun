@@ -31,8 +31,8 @@ namespace RivalCars
         /// <summary>
         /// Police after a leader over the road map, by CopTactics, from runs and minutes: how close they stay, what they do, how
         /// often they touch the leader, and what they hit. leaderKmh is the leader's top speed. The leader drives as players
-        /// do, braking hard at random. Police see the leader by distance; those that don't fall back and leave, and others come
-        /// from ahead, as in the game.
+        /// do, braking hard at random. Police see the leader by CopSight, with nothing in the way; those that don't fall back and
+        /// leave, and others come from ahead, as in the game.
         /// </summary>
         static void Chase(RoadMap map, HeatConfig config, int runs, float minutes, float leaderKmh)
         {
@@ -45,9 +45,12 @@ namespace RivalCars
                 int heat = levels[level];
                 float[][] results = all.Skip(level * runs).Take(runs).ToArray();
                 float Mean(int column) => results.Average(r => r[column]);
+                // Columns after the moves' shares.
+                float After(int column) => Mean(12 + Enum.GetNames(typeof(CopMove)).Length + column);
                 Console.WriteLine($"heat {heat}, {config.Cops[heat]} police: leader {Mean(0):0} km/h; nearest within 60 m {Mean(1):0}% of the time, all within 200 m {Mean(2):0}%, average gap {Mean(3):0} m; "
-                    + $"touches a minute {Mean(4):0.0}, rams started {Mean(5):0.0}, swipes {Mean(6):0.0}, blocks {Mean(7):0.0}; traffic hit in 10 min: police together {Mean(8):0.0}, leader {Mean(11):0.0}; off the road {Mean(9):0.0}%, lost {results.Sum(r => r[10]):0}");
-                Console.WriteLine("    " + string.Join(", ", Enum.GetNames(typeof(CopMove)).Select((name, i) => $"{name} {Mean(12 + i):0}%")) + $"; came from ahead {Mean(18):0.0} a minute, none within sight {Mean(19):0}% of the time, seeing the leader {Mean(20):0.0}, spins {Mean(21):0.0} a minute, police {Mean(22):0} km/h, over 300 {Mean(23):0}%");
+                    + $"touches a minute {Mean(4):0.0}, rams started {Mean(5):0.0}, swipes {Mean(6):0.0}, PITs {After(6):0.0}, blocks {Mean(7):0.0}; traffic hit in 10 min: police together {Mean(8):0.0}, leader {Mean(11):0.0}; off the road {Mean(9):0.0}%, lost {results.Sum(r => r[10]):0}");
+                Console.WriteLine($"    starts a minute: pull-ups {After(7):0.0}, passes {After(8):0.0}");
+                Console.WriteLine("    " + string.Join(", ", Enum.GetNames(typeof(CopMove)).Select((name, i) => $"{name} {Mean(12 + i):0}%")) + $"; came from ahead {After(0):0.0} a minute, none within sight {After(1):0}% of the time, seeing the leader {After(2):0.0}, spins {After(3):0.0} a minute, police {After(4):0} km/h, over 300 {After(5):0}%");
             }
         }
 
@@ -98,7 +101,7 @@ namespace RivalCars
                 }
             }
             float near = 0f, all = 0f, gaps = 0f, speed = 0f, off = 0f;
-            int touches = 0, rams = 0, swipes = 0, blocks = 0, lost = 0, frames = (int)(seconds / Dt), came = 0, unseen = 0, spun = 0, ticksFast = 0, ticksAll = 0, made = police.Count;
+            int touches = 0, rams = 0, swipes = 0, blocks = 0, lost = 0, frames = (int)(seconds / Dt), came = 0, unseen = 0, spun = 0, ticksFast = 0, ticksAll = 0, pits = 0, pulls = 0, passes = 0, made = police.Count;
             float seeing = 0f, pace2 = 0f, nextBackup = config.BackupEvery;
             var moves = new int[Enum.GetNames(typeof(CopMove)).Length];
             float brakeAt = LeastDrive;
@@ -124,9 +127,11 @@ namespace RivalCars
                 foreach (Chaser cop in line)
                 {
                     float distance = cop.Position.DistanceTo(leader.Position);
-                    bool sees = distance < config.Sight[heat];
+                    bool sees = CopSight.Reaches(cop.Position, cop.Forward, leader.Position, config.View[heat], cop.Unseen < config.LostAfter);
                     cop.Unseen = sees ? 0f : cop.Unseen + Dt;
-                    cop.Ahead &= !sees && Vector3.Dot(cop.Position - leader.Position, leader.Forward) > 0f;
+                    Vector3 gap = leader.Position - cop.Position;
+                    bool front = Vector3.Dot(gap, cop.Forward) < -0.7f * distance;
+                    cop.Ahead = !sees && !cop.Tactics.Attacking && (cop.Ahead ? Vector3.Dot(gap, cop.Forward) < 0f : front && cop.Unseen >= config.LostAfter);
                     cop.Out |= !sees && distance > config.GiveUp && !cop.Ahead;
                     seeing += sees ? 1f / frames : 0f;
                 }
@@ -154,7 +159,7 @@ namespace RivalCars
                         cop.Ticks = 0;
                         continue;
                     }
-                    bool chases = cop.Unseen < config.LostAfter && !cop.Ahead;
+                    bool chases = (cop.Unseen < config.LostAfter || cop.Tactics.Attacking) && !cop.Ahead;
                     if (!chases)
                     {
                         // Cruises ahead, or drives to where the leader was.
@@ -180,6 +185,9 @@ namespace RivalCars
                             rams += cop.Tactics.Move == CopMove.Ram ? 1 : 0;
                             swipes += cop.Tactics.Move == CopMove.Swipe ? 1 : 0;
                             blocks += cop.Tactics.Move == CopMove.Block ? 1 : 0;
+                            pits += cop.Tactics.Move == CopMove.Pit ? 1 : 0;
+                            pulls += cop.Tactics.Move == CopMove.PullUp ? 1 : 0;
+                            passes += cop.Tactics.Move == CopMove.Pass ? 1 : 0;
                         }
                         cop.Driver.Cap = cop.Tactics.Speed;
                         cop.Driver.Boost = cop.Tactics.Boost;
@@ -216,7 +224,7 @@ namespace RivalCars
                 }
                 List<float> distances = police.Where(c => !c.Out).Select(c => c.Position.DistanceTo(leader.Position)).ToList();
                 near += distances.Count > 0 && distances.Min() < 60f ? 1f : 0f;
-                unseen += distances.Count == 0 || distances.Min() > config.Sight[heat] ? 1 : 0;
+                unseen += police.All(c => c.Out || c.Unseen > 0f) ? 1 : 0;
                 all += distances.Count(d => d < 200f) / (float)Math.Max(1, distances.Count);
                 gaps += distances.Count > 0 ? distances.Average() : 0f;
                 speed += leader.Velocity.Length() * 3.6f;
@@ -227,7 +235,7 @@ namespace RivalCars
             {
                 speed / frames, near / frames * 100f, all / frames * 100f, gaps / frames, touches / span, rams / span, swipes / span, blocks / span,
                 police.Sum(c => c.Traffic) / span * 10f, off / Math.Max(1, ticksAll) * 100f, lost, leader.Traffic / span * 10f,
-            }.Concat(moves.Select(m => m / ticks * 100f)).Concat(new[] { came / span, unseen / (float)frames * 100f, seeing, spun / span, pace2 / Math.Max(1, ticksAll), ticksFast * 100f / Math.Max(1, ticksAll) }).ToArray();
+            }.Concat(moves.Select(m => m / ticks * 100f)).Concat(new[] { came / span, unseen / (float)frames * 100f, seeing, spun / span, pace2 / Math.Max(1, ticksAll), ticksFast * 100f / Math.Max(1, ticksAll), pits / span, pulls / span, passes / span }).ToArray();
         }
 
         /// <summary>One frame; false with no road of the map there. target is the one being chased.</summary>

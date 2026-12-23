@@ -1,0 +1,209 @@
+using System;
+using System.Globalization;
+using GTA;
+using GTA.Math;
+using GTA.Native;
+using RadarDetector;
+
+namespace RivalCars.Heat
+{
+    /// <summary>The police helicopter: unarmed, can't be taken down, and follows the player or flies over the area police search.</summary>
+    sealed class Helicopter
+    {
+        const string Model = "polmav", PilotModel = "s_m_y_pilot_01";
+        /// <summary>Starts this far behind the camera, and this high over the highest ground there, m.</summary>
+        const float StartBack = 400f, StartUp = 90f;
+        /// <summary>Over the player, and over the area, m; and speed to it, m/s.</summary>
+        const float ChaseUp = 45f, SearchUp = 60f, SearchSpeed = 35f, LeaveSpeed = 60f;
+        const int LookMs = 200, OrderMs = 4000, LeaveMs = 30000;
+        /// <summary>Removed this far away, out of view, once it leaves, m.</summary>
+        const float GoneRange = 450f;
+        const int Sprite = 64, Red = 1, Blue = 3, FlashMs = 400;
+
+        readonly Action<string> log;
+        Vehicle heli;
+        Ped pilot;
+        Blip blip;
+        Entity chased;
+        int nextLook, nextOrder, leftAt = -1;
+        float fastest, farthest;
+
+        public Helicopter(Action<string> log)
+        {
+            this.log = log;
+        }
+
+        public bool Exists => heli != null;
+
+        public bool Leaving => leftAt >= 0;
+
+        /// <summary>At the last look; from above, it sees all around.</summary>
+        public bool Sees { get; private set; }
+
+        /// <summary>Creates it, once its models are loaded; call each frame until it exists.</summary>
+        public void Call(Entity player)
+        {
+            if (Exists || !GameApi.Load(new Model(Model)) || !GameApi.Load(new Model(PilotModel)))
+            {
+                return;
+            }
+            Vector3 back = -Flatland.Flat(GameplayCamera.Direction), at = player.Position + back * StartBack;
+            at.Z = Math.Max(player.Position.Z, Function.Call<float>(Hash.GET_APPROX_HEIGHT_FOR_POINT, at.X, at.Y)) + StartUp;
+            heli = GameApi.CreateVehicle(new Model(Model), at, Roads.HeadingOf(-back));
+            pilot = heli == null ? null : GameApi.CreateCop(heli, new Model(PilotModel));
+            if (pilot == null)
+            {
+                heli?.Delete();
+                heli = null;
+                return;
+            }
+            GameApi.Claim(heli);
+            GameApi.Claim(pilot);
+            heli.IsInvincible = pilot.IsInvincible = true;
+            Function.Call(Hash.SET_PED_KEEP_TASK, pilot.Handle, true);
+            Function.Call(Hash.SET_VEHICLE_ENGINE_ON, heli.Handle, true, true, false);
+            Function.Call(Hash.SET_HELI_BLADES_FULL_SPEED, heli.Handle);
+            Function.Call(Hash.SET_VEHICLE_LIVERY, heli.Handle, 0);
+            Function.Call(Hash.SET_VEHICLE_SEARCHLIGHT, heli.Handle, true, true);
+            heli.Velocity = heli.ForwardVector * 30f;
+            leftAt = -1;
+            nextOrder = nextLook = 0;
+            chased = null;
+            fastest = farthest = 0f;
+            log(I($"helicopter came, {at.DistanceTo(player.Position):0} m away"));
+        }
+
+        /// <summary>One frame. area is the middle of the one police search.</summary>
+        public void Update(int now, Entity player, Pursuit state, Vector3 area, HeatConfig config)
+        {
+            if (!Exists)
+            {
+                return;
+            }
+            if (!heli.Exists() || !pilot.Exists() || pilot.IsDead)
+            {
+                Remove("gone");
+                return;
+            }
+            float distance = heli.Position.DistanceTo(player.Position);
+            if (Leaving)
+            {
+                Sees = false;
+                bool hidden = !PlayerView.Sees(heli.Position);
+                if ((hidden && distance > GoneRange) || (hidden && now - leftAt > LeaveMs) || now - leftAt > 2 * LeaveMs)
+                {
+                    Remove("left");
+                }
+                return;
+            }
+            fastest = Math.Max(fastest, heli.Speed);
+            farthest = Math.Max(farthest, distance);
+            if (now >= nextLook)
+            {
+                nextLook = now + LookMs;
+                const int MapAndObjects = 17;
+                Sees = Flatland.Flatten(player.Position - heli.Position).Length() <= config.HeliView
+                    && Function.Call<bool>(Hash.HAS_ENTITY_CLEAR_LOS_TO_ENTITY, heli.Handle, player.Handle, MapAndObjects);
+            }
+            Order(now, player, state, area);
+            ShowBlip(config.CopBlips, now);
+        }
+
+        void Order(int now, Entity player, Pursuit state, Vector3 area)
+        {
+            if (state == Pursuit.Chase)
+            {
+                if (chased != player)
+                {
+                    chased = player;
+                    Function.Call(Hash.TASK_HELI_CHASE, pilot.Handle, player.Handle, 0f, 0f, ChaseUp);
+                }
+            }
+            else if (chased != null || now >= nextOrder)
+            {
+                chased = null;
+                nextOrder = now + OrderMs;
+                Fly(new Vector3(area.X, area.Y, area.Z + SearchUp), SearchSpeed);
+            }
+        }
+
+        void Fly(Vector3 to, float speed)
+        {
+            const int GoTo = 4;
+            const float Radius = 20f, AnyHeading = -1f, SlowDown = 60f;
+            const int MostUp = 80, LeastUp = 30;
+            Function.Call(Hash.TASK_HELI_MISSION, pilot.Handle, heli.Handle, 0, 0, to.X, to.Y, to.Z, GoTo, speed, Radius, AnyHeading, MostUp, LeastUp, SlowDown, 0);
+        }
+
+        /// <summary>Its time is over: flies away, and is removed out of view.</summary>
+        public void Leave(int now, Entity player)
+        {
+            if (!Exists || Leaving)
+            {
+                return;
+            }
+            leftAt = now;
+            Sees = false;
+            RemoveBlip();
+            Function.Call(Hash.SET_VEHICLE_SEARCHLIGHT, heli.Handle, false, false);
+            Vector3 away = Flatland.Flat(heli.Position - player.Position);
+            Fly(heli.Position + away * 2000f + Vector3.WorldUp * 100f, LeaveSpeed);
+            log(I($"helicopter leaves; up to {fastest * 3.6f:0} km/h, and {farthest:0} m away"));
+        }
+
+        /// <summary>Deletes it.</summary>
+        public void Remove(string why)
+        {
+            if (!Exists)
+            {
+                return;
+            }
+            RemoveBlip();
+            if (pilot.Exists())
+            {
+                pilot.Delete();
+            }
+            if (heli.Exists())
+            {
+                heli.Delete();
+            }
+            heli = null;
+            pilot = null;
+            chased = null;
+            leftAt = -1;
+            Sees = false;
+            log("helicopter removed: " + why);
+        }
+
+        void ShowBlip(bool shown, int now)
+        {
+            if (!shown)
+            {
+                RemoveBlip();
+                return;
+            }
+            if (blip == null || !blip.Exists())
+            {
+                blip = heli.AddBlip();
+                if (blip == null)
+                {
+                    return;
+                }
+                Function.Call(Hash.SET_BLIP_SPRITE, blip.Handle, Sprite);
+                Function.Call(Hash.SET_BLIP_SCALE, blip.Handle, 0.9f);
+            }
+            Function.Call(Hash.SET_BLIP_COLOUR, blip.Handle, Sees && now / FlashMs % 2 == 0 ? Red : Blue);
+        }
+
+        void RemoveBlip()
+        {
+            if (blip != null && blip.Exists())
+            {
+                blip.Delete();
+            }
+            blip = null;
+        }
+
+        static string I(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
+    }
+}

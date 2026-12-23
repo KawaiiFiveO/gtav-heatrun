@@ -410,16 +410,76 @@ namespace RivalCars.Tests
     {
         static readonly Vector3 North = new Vector3(0f, 1f, 0f);
 
+        // Range 100 m to the front, 40 to the sides, and half more in a chase.
         [Theory]
-        [InlineData(0f, 100f, false, true)]
-        [InlineData(80f, 60f, false, true)]
-        [InlineData(100f, 10f, false, false)]
-        [InlineData(0f, -100f, false, false)]
-        [InlineData(0f, -20f, false, true)]
-        [InlineData(0f, -100f, true, true)]
-        [InlineData(0f, 210f, true, false)]
-        public void SeesAheadAndAllAroundOnceAlert(float x, float y, bool alert, bool sees) =>
-            Assert.Equal(sees, CopSight.Reaches(Vector3.Zero, North, new Vector3(x, y, 0f), 200f, alert));
+        [InlineData(0f, 95f, false, true)]
+        [InlineData(0f, 120f, false, false)]
+        [InlineData(0f, 140f, true, true)]
+        [InlineData(0f, 160f, true, false)]
+        [InlineData(35f, 0f, false, true)]
+        [InlineData(60f, 0f, false, false)]
+        [InlineData(55f, 0f, true, true)]
+        [InlineData(0f, -5f, false, false)]
+        [InlineData(0f, -30f, true, false)]
+        [InlineData(10f, -40f, true, false)]
+        [InlineData(0f, -8f, true, true)]
+        public void SeesTheFrontMostAndNothingBehind(float x, float y, bool chasing, bool sees) =>
+            Assert.Equal(sees, CopSight.Reaches(Vector3.Zero, North, new Vector3(x, y, 0f), 100f, chasing));
+    }
+
+    public class HeliShiftTests
+    {
+        const float Dt = 0.1f, Time = 60f, Every = 120f;
+
+        static void Run(HeliShift heli, float seconds, bool chase, bool looking = true)
+        {
+            for (int i = 0; i < (int)Math.Round(seconds / Dt); i++)
+            {
+                heli.Update(Dt, chase, looking, Time, Every);
+            }
+        }
+
+        [Fact]
+        public void ComesAWhileIntoAChaseForALimitedTime()
+        {
+            var heli = new HeliShift();
+            Run(heli, 100f, false);
+            Assert.False(heli.On);
+            Run(heli, 14f, true);
+            Assert.False(heli.On);
+            Run(heli, 2f, true);
+            Assert.True(heli.On);
+            Assert.InRange(heli.Left, 58f, 60f);
+            Run(heli, 58f, true);
+            Assert.True(heli.On);
+            Run(heli, 2f, true);
+            Assert.False(heli.On);
+        }
+
+        [Fact]
+        public void ComesBackOnlyAfterARest()
+        {
+            var heli = new HeliShift();
+            Run(heli, 76f, true);
+            Run(heli, 118f, true);
+            Assert.False(heli.On);
+            Run(heli, 4f, true);
+            Assert.True(heli.On);
+        }
+
+        [Fact]
+        public void SearchesAfterAChaseAndLeavesWithThePolice()
+        {
+            var heli = new HeliShift();
+            Run(heli, 20f, true);
+            Run(heli, 20f, false);
+            Assert.True(heli.On);
+            Run(heli, 1f, false, false);
+            Assert.False(heli.On);
+            heli.Reset();
+            Run(heli, 16f, true);
+            Assert.True(heli.On);
+        }
     }
 
     public class SpinOutsTests
@@ -588,19 +648,78 @@ namespace RivalCars.Tests
             Assert.Equal(CopMove.Hold, cop.Move);
         }
 
+        /// <summary>A police car that chose a move from 20 m behind; with room on the right only when right is set.</summary>
+        static CopTactics Choosing(CopMove move, CopView from)
+        {
+            for (int seed = 1; seed < 200; seed++)
+            {
+                CopTactics cop = Rested(5, from, seed);
+                if (cop.Move == move)
+                {
+                    return cop;
+                }
+            }
+            throw new InvalidOperationException("never " + move);
+        }
+
+        [Fact]
+        public void PitsAtThePlayersRearWheel()
+        {
+            CopView back = View(-20f, 1f);
+            bool pits = false;
+            for (int seed = 1; seed < 50 && !pits; seed++)
+            {
+                CopTactics cop = Rested(5, back, seed);
+                if (cop.Move != CopMove.PullUp)
+                {
+                    continue;
+                }
+                cop.Update(Dt, View(-3.5f, 3.2f));
+                pits = cop.Move == CopMove.Pit;
+                if (pits)
+                {
+                    Assert.True(cop.Hitting && cop.Side == 1 && cop.Aim == 0f);
+                    cop.Update(Dt, View(-3.5f, 2f, touching: true));
+                    Assert.Equal(CopMove.Pit, cop.Move);
+                    for (float t = 0f; t < 0.6f; t += Dt)
+                    {
+                        cop.Update(Dt, View(-3.5f, 2f));
+                    }
+                    Assert.Equal(CopMove.Hold, cop.Move);
+                }
+            }
+            Assert.True(pits);
+        }
+
+        [Fact]
+        public void PassesThenBlocksInFront()
+        {
+            CopTactics cop = Choosing(CopMove.Pass, View(-20f, -1f));
+            Assert.True(cop.Speed > 70f && cop.Aim < 0f && !cop.Hitting && cop.Attacking);
+            cop.Update(Dt, View(5f, -3f));
+            Assert.Equal(CopMove.Pass, cop.Move);
+            cop.Update(Dt, View(14f, -3f));
+            Assert.Equal(CopMove.Block, cop.Move);
+            cop.Update(Dt, View(20f, -3f));
+            Assert.True(cop.Speed < 60f && cop.Aim == 0f);
+        }
+
         [Fact]
         public void PullsUpOnTheSideWithRoomThenSwipes()
         {
             CopTactics cop = null;
             CopView view = View(-20f, 1f);
             view.RightRoom = 2f;
-            for (int seed = 1; seed < 50 && cop?.Move != CopMove.PullUp; seed++)
+            // Some pull up for a PIT.
+            for (int seed = 1; seed < 200 && cop?.Move != CopMove.Swipe; seed++)
             {
                 cop = Rested(5, view, seed);
+                if (cop.Move == CopMove.PullUp)
+                {
+                    Assert.True(cop.Aim < 0f && !cop.Hitting);
+                    cop.Update(Dt, View(0f, -3.2f));
+                }
             }
-            Assert.Equal(CopMove.PullUp, cop.Move);
-            Assert.True(cop.Aim < 0f && !cop.Hitting);
-            cop.Update(Dt, View(-1f, -3.2f));
             Assert.Equal(CopMove.Swipe, cop.Move);
             Assert.True(cop.Hitting);
             Assert.Equal(0f, cop.Aim);
@@ -848,8 +967,14 @@ namespace RivalCars.Tests
             RadarDetector.HeatLink.Clocked(160f, 0);
             Assert.True(RadarDetector.HeatLink.Next(out int kmh, out int car));
             Assert.Equal(new[] { 215, 7 }, new[] { kmh, car });
+            RadarDetector.HeatLink.Blips = true;
+            RadarDetector.HeatLink.ShareCops(2, new[] { 11, 12, 13 });
+            Assert.Equal(new[] { 11, 12, 13 }, RadarDetector.HeatLink.Cops(out int chasing));
+            Assert.Equal(2, chasing);
             RadarDetector.HeatLink.Active = false;
-            Assert.False(RadarDetector.HeatLink.Active);
+            Assert.False(RadarDetector.HeatLink.Active || RadarDetector.HeatLink.Blips);
+            Assert.Empty(RadarDetector.HeatLink.Cops(out chasing));
+            Assert.Equal(0, chasing);
             Assert.False(RadarDetector.HeatLink.Next(out _, out _));
         }
     }
