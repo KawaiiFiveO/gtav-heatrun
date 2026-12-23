@@ -482,6 +482,41 @@ namespace RivalCars.Tests
         }
     }
 
+    public class BackupPlanTests
+    {
+        static readonly Vector3 North = new Vector3(0f, 1f, 0f);
+
+        [Fact]
+        public void MeetsFastPlayersFartherAhead()
+        {
+            Assert.InRange(BackupPlan.MeetAhead(60f, 0.0), 500f, 700f);
+            Assert.InRange(BackupPlan.MeetAhead(60f, 1.0), 900f, 1050f);
+            Assert.True(BackupPlan.MeetAhead(30f, 0.5) < BackupPlan.MeetAhead(60f, 0.5));
+            Assert.Equal(BackupPlan.MeetAhead(65f, 0.5), BackupPlan.MeetAhead(120f, 0.5));
+        }
+
+        [Theory]
+        [InlineData(30f)]
+        [InlineData(45f)]
+        [InlineData(65f)]
+        public void WaysAreShortEnoughToGetThereAboutInTime(float speed)
+        {
+            float ahead = BackupPlan.MeetAhead(speed, 0.6), way = BackupPlan.MostTravel(ahead, speed);
+            Assert.InRange(way, 250f, 700f);
+            // At 24 m/s, no more than 8 s behind the player.
+            Assert.True(way / 24f < ahead / speed + 8f);
+        }
+
+        [Fact]
+        public void TellsPlacesBesideAndAhead()
+        {
+            Assert.True(BackupPlan.IsBeside(new Vector3(-90f, 400f, 0f), Vector3.Zero, North));
+            Assert.False(BackupPlan.IsBeside(new Vector3(20f, 400f, 0f), Vector3.Zero, North));
+            Assert.True(BackupPlan.IsAhead(new Vector3(50f, 300f, 0f), Vector3.Zero, North, 200f));
+            Assert.False(BackupPlan.IsAhead(new Vector3(50f, 100f, 0f), Vector3.Zero, North, 200f));
+        }
+    }
+
     public class HeliFlightTests
     {
         const float Dt = 1f / 60f, Top = 350f / 3.6f;

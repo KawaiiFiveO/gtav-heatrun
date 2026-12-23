@@ -77,8 +77,8 @@ namespace RivalCars.Heat
         public float SearchTime;
         /// <summary>Time between reports to police with no sight of the player, s, and the most a report is off, m.</summary>
         public float RadioEvery, RadioError;
-        /// <summary>Time between police cars that join a chase, s; and the closest any appear to the player, m.</summary>
-        public float BackupEvery, AppearFrom;
+        /// <summary>Time between police cars that join a chase, and average between new patrols, s; and the closest any appear to the player, m.</summary>
+        public float BackupEvery, PatrolEvery, AppearFrom;
         /// <summary>A police car this far away, out of view and with no sight of the player, leaves the chase, m.</summary>
         public float GiveUp;
         /// <summary>Vehicles and walls police clip, and times they spin out, per 10 km on the freeway.</summary>
@@ -180,6 +180,7 @@ namespace RivalCars.Heat
                 RadioEvery = Clamp(ini.GetValue("Police", "RadioEvery", 5f), 0.5f, 60f),
                 RadioError = Clamp(ini.GetValue("Police", "RadioError", 60f), 0f, 500f),
                 BackupEvery = Clamp(ini.GetValue("Police", "BackupEvery", 6f), 1f, 120f),
+                PatrolEvery = Clamp(ini.GetValue("Police", "PatrolEvery", 20f), 1f, 600f),
                 AppearFrom = Clamp(ini.GetValue("Police", "AppearFrom", 350f), 200f, 600f),
                 GiveUp = Clamp(ini.GetValue("Police", "GiveUp", 600f), 300f, 1500f),
                 CopCarHits = Clamp(ini.GetValue("Police", "CopCarHits", 2.5f), 0f, 20f),

@@ -273,6 +273,37 @@ namespace RivalCars
             return road.Nodes[node < 0 ? road.Nodes.Length - 1 : node];
         }
 
+        /// <summary>The node this far before a place on a road, m, going straight back where roads meet; the first one where none leads there.</summary>
+        public RoadNode NodeBehind(MapRoad road, float along, float distance)
+        {
+            const int MostRoads = 60;
+            along -= distance;
+            for (int i = 0; i < MostRoads && along < 0f; i++)
+            {
+                MapRoad before = Straightest(road.Before, road.Nodes[0].Direction, true);
+                if (before == null)
+                {
+                    break;
+                }
+                road = before;
+                along += road.Length;
+            }
+            return road.Nodes[Math.Max(0, Array.FindLastIndex(road.Along, a => a <= along))];
+        }
+
+        /// <summary>A highway runs this close, m, in any direction.</summary>
+        public bool HasHighway(Vector3 at, float reach)
+        {
+            foreach (Vector3 way in new[] { new Vector3(0f, 1f, 0f), new Vector3(1f, 0f, 0f), new Vector3(0f, -1f, 0f), new Vector3(-1f, 0f, 0f) })
+            {
+                if (Find(at, way, reach, out _, out _, out _, r => r.Highway))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         /// <summary>The place this far from a road's start, m, going straight on at forks.</summary>
         public Vector3 PointAhead(MapRoad road, float distance)
         {

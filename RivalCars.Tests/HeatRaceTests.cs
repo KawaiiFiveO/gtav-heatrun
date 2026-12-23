@@ -119,6 +119,34 @@ namespace RivalCars.Tests
         }
 
         [Fact]
+        public void PlacesBehindLeadBackToTheStart()
+        {
+            int checkedRoads = 0;
+            foreach (MapRoad road in Map.Roads.Where(r => r.Highway && !r.Street && !r.LaneChange && r.Length > 250f))
+            {
+                float along = road.Length - 20f;
+                RoadNode behind = Map.NodeBehind(road, along, 150f);
+                Assert.InRange(behind.Position.DistanceTo(Map.PointAhead(road, along)), 60f, 260f);
+                Assert.True(Vector3.Dot(Map.PointAhead(road, along) - behind.Position, behind.Direction) > 0f, "road " + road.Index);
+                // Far enough back for other roads.
+                Assert.True(Map.NodeBehind(road, 100f, 500f).Position.DistanceTo(road.Nodes[0].Position) > 100f, "road " + road.Index);
+                checkedRoads++;
+            }
+            Assert.True(checkedRoads > 50);
+        }
+
+        [Fact]
+        public void TellsHighwaysFromOtherPlaces()
+        {
+            MapRoad road = Map.Roads.First(r => r.Highway && !r.Street && r.Length > 800f);
+            RoadNode node = road.Nodes[road.Nodes.Length / 2];
+            Assert.True(Map.HasHighway(node.Position, 25f));
+            Assert.True(Map.HasHighway(node.Position + new Vector3(8f, 8f, 0f), 25f));
+            Assert.False(Map.HasHighway(node.Position + new Vector3(0f, 0f, 60f), 25f));
+            Assert.False(Map.HasHighway(new Vector3(9000f, 9000f, 0f), 25f));
+        }
+
+        [Fact]
         public void NoneOffTheMap() => Assert.Null(RaceRoute.Make(Map, new Vector3(9000f, 9000f, 0f), new Vector3(1f, 0f, 0f), 3000f, new Random(1)));
 
         [Fact]

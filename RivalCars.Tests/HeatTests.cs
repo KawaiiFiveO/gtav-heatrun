@@ -56,7 +56,7 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { 80f, 90f, 100f, 110f, 120f, 140f }, c.View);
                 Assert.Equal(new[] { 0.3f, 0.4f, 0.5f, 0.65f, 0.8f, 1f }, c.CatchPower);
                 Assert.Equal(new[] { 6f, 6f, 6.5f, 7f, 7.5f, 8f }, c.EscapeTime);
-                Assert.Equal(new[] { 350f, 600f, 6f, 400f, 10f, 100f, 150f }, new[] { c.AppearFrom, c.GiveUp, c.BackupEvery, c.WreckHealth, c.TakedownWindow, c.SpeedLimit, c.HighwayLimit });
+                Assert.Equal(new[] { 350f, 600f, 6f, 20f, 400f, 10f, 100f, 150f }, new[] { c.AppearFrom, c.GiveUp, c.BackupEvery, c.PatrolEvery, c.WreckHealth, c.TakedownWindow, c.SpeedLimit, c.HighwayLimit });
                 Assert.Equal(new[] { 15f, 10f, 4f, 0.6f }, new[] { c.BustSpeed, c.BustRange, c.BustTime, c.PlayerDamage });
                 Assert.Equal(new[] { 1, 1, 1, 2, 2, 3 }, c.Attackers);
                 Assert.Equal(new[] { 8f, 7f, 6f, 5f, 4f, 3f }, c.AttackEvery);
