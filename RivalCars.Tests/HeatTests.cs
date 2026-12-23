@@ -40,7 +40,6 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { 5, 0, 4 }, new[] { c.Repairs, c.BestYolo, c.HeliFrom });
                 Assert.Equal(new[] { 5, 150 }, new[] { c.RoadblockFrom, c.Roadblock });
                 Assert.Equal(new[] { 60f, 7f }, new[] { c.RoadblockEvery, c.RoadblockGap });
-                Assert.Equal(1, c.Arrow);
                 Assert.Equal(new[] { 50f, 70f, 120f, 250f, 350f / 3.6f }, new[] { c.HeliShortest, c.HeliLongest, c.HeliEvery, c.HeliView, c.HeliSpeed });
                 Assert.Equal(60.0, c.PitSpin * 180.0 / Math.PI, 3);
                 Assert.Equal(new[] { 15f, 10f, 1f, 20f, 5f, 0.5f }, new[] { c.HeatTakedown, c.HeatTrap, c.HeatTrapPer10, c.HeatEscape, c.HeatEscapeTakedown, c.HeatChase });
@@ -48,7 +47,8 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { 1000, 500, 250 }, c.Races);
                 Assert.Equal(new[] { 200, 100, 10, 300, 10, 250, 0 }, new[] { c.Takedown, c.ComboStep, c.TrapPerKmh, c.Escape, c.EscapePerSecond, c.RivalWreck, c.Best });
                 Assert.Equal(new[] { 10f, 1.5f, 200f }, new[] { c.ComboTime, c.HotRace, c.TrapSpeed });
-                Assert.Equal(new[] { 0.02f, 0.3f, 0.5f, 0.5f, 0.9f }, new[] { c.HudX, c.HudY, c.HudSize, c.MessagesX, c.MessagesY });
+                Assert.Equal(new[] { 50f / 100f, 93.7f / 100f, 1.6f / 100f, 77.6f / 100f, 1f }, new[] { c.ChaseX, c.ChaseY, c.CarX, c.CarY, c.HudScale });
+                Assert.False(c.GameFont);
                 Assert.Equal(RunSounds.Defaults.OrderBy(s => s.Key), c.Sounds.OrderBy(s => s.Key));
                 Assert.True(c.Voices);
                 Assert.Equal(new[] { 0.8f, 1f, 15f, 25f, 60f }, new[] { c.VoiceVolume, c.VoicePause, c.VoiceRepeat, c.VoiceOrders, c.VoiceStatus });
@@ -84,7 +84,7 @@ namespace RivalCars.Tests
             Culture.Run("pt-BR", () =>
             {
                 HeatConfig c = HeatSettings.From("[HeatRun]\nOn = false\nStart = Ctrl+F7\n[Heat]\nHeatRace1 = 12.5\nHeatTakedown = 500\nHeatBonus = -5\n"
-                    + "[Score]\nRace1 = -10\nTakedown = 9999999\nComboTime = 2.5\nHotRace = 0\nBest = 1234\n[Police]\nTrapSpeed = 5\nPatrols2 = 50\nCops0 = 0\nCars1 = f4090 ,, police\nDamage5 = 1.75\nView3 = 9000\nRammedDamage = 150\nCopHealth = -5\n[Busted]\nBustTime = 0\nMostDent = 500\n[Hud]\nX = 120\nSize = 0\n[Voices]\nOn = false\nVolume = 150\nPause = -1\nRepeat = 7.5\nOrders = 9999\n");
+                    + "[Score]\nRace1 = -10\nTakedown = 9999999\nComboTime = 2.5\nHotRace = 0\nBest = 1234\n[Police]\nTrapSpeed = 5\nPatrols2 = 50\nCops0 = 0\nCars1 = f4090 ,, police\nDamage5 = 1.75\nView3 = 9000\nRammedDamage = 150\nCopHealth = -5\n[Busted]\nBustTime = 0\nMostDent = 500\n[Hud]\nCarX = 120\nScale = 0\nFont = game\n[Voices]\nOn = false\nVolume = 150\nPause = -1\nRepeat = 7.5\nOrders = 9999\n");
                 Assert.False(c.On);
                 Assert.Equal(Keys.Control | Keys.F7, c.Start);
                 Assert.Equal(12.5f, c.HeatRaces[0]);
@@ -101,8 +101,9 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { 1f, 0f }, new[] { c.RammedDamage, c.CopHealth });
                 Assert.Equal(new[] { 1.75f, 500f, 0.5f }, new[] { c.Damage[5], c.View[3], c.BustTime });
                 Assert.Equal(1f, c.MostDent);
-                Assert.Equal(1f, c.HudX);
-                Assert.Equal(0.2f, c.HudSize);
+                Assert.Equal(1f, c.CarX);
+                Assert.Equal(0.5f, c.HudScale);
+                Assert.True(c.GameFont);
                 Assert.False(c.Voices);
                 Assert.Equal(new[] { 1f, 0f, 7.5f, 600f }, new[] { c.VoiceVolume, c.VoicePause, c.VoiceRepeat, c.VoiceOrders });
             });

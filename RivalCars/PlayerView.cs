@@ -69,14 +69,6 @@ namespace RivalCars
             Function.Call(Hash.SET_SCRIPT_GFX_DRAW_ORDER, DrawOrderDefault);
         }
 
-        /// <summary>A texture around its middle, in a color, this frame; mirrored left to right with flip. Nothing until its dictionary is loaded.</summary>
-        public static void DrawTexture(string dictionary, string texture, float x, float y, float width, float height, bool flip, Color color)
-        {
-            Function.Call(Hash.SET_SCRIPT_GFX_DRAW_ORDER, DrawOrderBeforeHud);
-            Function.Call(Hash.DRAW_SPRITE, dictionary, texture, x, y, flip ? -width : width, height, 0f, (int)color.R, (int)color.G, (int)color.B, (int)color.A, false, 0);
-            Function.Call(Hash.SET_SCRIPT_GFX_DRAW_ORDER, DrawOrderDefault);
-        }
-
         /// <summary>Share of the screen's height of a line's letters.</summary>
         public static float HeightOf(float size) => Function.Call<float>(Hash.GET_RENDERED_CHARACTER_HEIGHT, size, Condensed);
 

@@ -1,0 +1,260 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using GTA.Math;
+using RivalCars.Heat;
+using Xunit;
+
+namespace RivalCars.Tests
+{
+    /// <summary>Keeps what the HUD draws, with no game.</summary>
+    sealed class RecordingDraw : HudDraw
+    {
+        /// <summary>Middle and size, 0 to 1 across and down the screen.</summary>
+        public struct Item
+        {
+            public string Name, Text;
+            public float X, Y, Width, Height, U1, V1, U2, V2;
+            public Color Color;
+            public int Layer;
+        }
+
+        public readonly List<Item> Items = new List<Item>();
+
+        public RecordingDraw(HeatConfig config, Size screen, bool textured) => Begin(config, screen, textured);
+
+        protected override void PutTexture(string name, float x, float y, float width, float height, float u1, float v1, float u2, float v2, Color color, int layer) =>
+            Items.Add(new Item { Name = name, X = x, Y = y, Width = width, Height = height, U1 = u1, V1 = v1, U2 = u2, V2 = v2, Color = color, Layer = layer });
+
+        protected override void PutRect(float x, float y, float width, float height, Color color) =>
+            Items.Add(new Item { Name = "rect", X = x + width / 2f, Y = y + height / 2f, Width = width, Height = height, Color = color });
+
+        protected override void PutText(string text, float x, float y, float size, Color color)
+        {
+            float width = GameWidth(text, size);
+            Items.Add(new Item { Name = "text", Text = text, X = x + width / 2f, Y = y, Width = width, Height = size * 0.035f, Color = color, Layer = 1 });
+        }
+
+        protected override float GameWidth(string text, float size) => text.Length * size * 0.011f;
+    }
+
+    public class HudTests
+    {
+        static readonly Size Usual = new Size(2560, 1440);
+
+        /// <summary>A run with a race, a chase, a roadblock, and all else that shows.</summary>
+        static RecordingDraw Busy(Size screen, bool textured, string settings = "")
+        {
+            HeatConfig config = HeatSettings.From("[Score]\nRace1 = 5135\nRace2 = 17140\n[Heat]\nHeatTakedown = 100\n" + settings);
+            var heat = new HeatMeter(config);
+            Enumerable.Range(0, 7).ToList().ForEach(i => heat.Takedown(false));
+            var score = new RunScore(config, 20000);
+            score.Race(1, false, 0);
+            score.CashOut();
+            score.Race(2, false, 0);
+            var pursuit = new PursuitState();
+            pursuit.Update(0.1f, true, 3f, 6f, 60f);
+            var heli = new HeliShift();
+            Enumerable.Range(0, 20).ToList().ForEach(i => heli.Update(1f, true, true, 45f, 120f));
+            var messages = new MessageBar();
+            messages.Add(1000, "Clean takedown", "+700", MessageKind.Points);
+            messages.Add(1000, "Takedown x3", "+1,400", MessageKind.Points);
+            messages.Add(1000, "Reinforcements arriving", "", MessageKind.Police);
+            var draw = new RecordingDraw(config, screen, textured);
+            Show(draw, () =>
+            {
+                HeatHud.DrawCompass(config, Stations(), 0, Vector3.Zero, 20f, new Vector3(-800f, 3300f, 0f));
+                HeatHud.DrawRace(config, 2, 3, 3400f);
+                HeatHud.DrawWay(config, new Fork { Side = -1, Distance = 450f }, "ROADBLOCK, GAP ", true);
+                HeatHud.DrawMark(config, 0.22f, 0.45f, 0.7f, 1f);
+                HeatHud.DrawMark(config, 0.78f, 0.5f, 0.25f, 0.8f);
+                HeatHud.DrawScore(config, heat, score);
+                HeatHud.DrawCar(config, new RunRules(RunMode.Yolo, 3), 0.64f, 0.8f);
+                HeatHud.DrawPursuit(config, pursuit, 6, heli, 0f);
+                HeatHud.DrawMessages(config, messages, 2000);
+            });
+            return draw;
+        }
+
+        /// <summary>Being busted by day, on foot no more, with one repair of many left.</summary>
+        static RecordingDraw Caught(Size screen, bool textured)
+        {
+            HeatConfig config = HeatSettings.From("[Heat]\nHeatTakedown = 45\n");
+            var heat = new HeatMeter(config);
+            Enumerable.Range(0, 6).ToList().ForEach(i => heat.Takedown(false));
+            var score = new RunScore(config, 0);
+            score.Race(1, false, 2);
+            var messages = new MessageBar();
+            messages.Add(1000, "Repaired, cashed out", "32,526", MessageKind.Money);
+            messages.Add(1000, "Race lost", "", MessageKind.Bad);
+            var draw = new RecordingDraw(config, screen, textured);
+            Show(draw, () =>
+            {
+                HeatHud.DrawCompass(config, Stations(), 0, Vector3.Zero, 20f, null);
+                HeatHud.DrawWay(config, new Fork { Side = 1, Distance = 180f }, null, false);
+                HeatHud.DrawScore(config, heat, score);
+                HeatHud.DrawCar(config, new RunRules(RunMode.Endless, 0), 0.22f, 1f);
+                HeatHud.DrawPursuit(config, new PursuitState(), 3, new HeliShift(), 0.55f);
+                HeatHud.DrawMessages(config, messages, 2000);
+            });
+            return draw;
+        }
+
+        static void Show(HudDraw draw, Action show)
+        {
+            HudDraw before = HeatHud.Draw;
+            HeatHud.Draw = draw;
+            try
+            {
+                show();
+            }
+            finally
+            {
+                HeatHud.Draw = before;
+            }
+        }
+
+        static StationList Stations() => StationList.Load(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "stations.csv"));
+
+        [Theory]
+        [InlineData(2560, 1440)]
+        [InlineData(3440, 1440)]
+        [InlineData(1280, 1024)]
+        public void EverythingIsOnTheScreen(int width, int height)
+        {
+            foreach (bool textured in new[] { true, false })
+            {
+                foreach (RecordingDraw draw in new[] { Busy(new Size(width, height), textured), Caught(new Size(width, height), textured) })
+                {
+                    Assert.NotEmpty(draw.Items);
+                    // Bands fade out toward their ends.
+                    Assert.All(draw.Items.Where(i => i.Name != "band"), i => Assert.True(i.X - i.Width / 2f >= 0f && i.X + i.Width / 2f <= 1f && i.Y - i.Height / 2f >= 0f && i.Y + i.Height / 2f <= 1f, i.Name + " " + i.Text + " " + i.X + " " + i.Y));
+                }
+            }
+        }
+
+        [Fact]
+        public void StaysFarUnderTheMostRectanglesOfAFrame()
+        {
+            RecordingDraw busy = Busy(Usual, true);
+            Assert.Equal(busy.Items.Count, busy.Count);
+            Assert.InRange(busy.Count, 60, 160);
+            Assert.InRange(Busy(Usual, true, "[Hud]\nFont = Game\n").Items.Count(i => i.Name != "text"), 30, 70);
+        }
+
+        [Fact]
+        public void WithNoTexturesTheTextIsTheGames()
+        {
+            RecordingDraw plain = Busy(Usual, false);
+            Assert.Equal(new[] { "rect", "text" }, plain.Items.Select(i => i.Name).Distinct().OrderBy(n => n));
+            Assert.Contains(plain.Items, i => i.Text == "CLEAN TAKEDOWN");
+            Assert.DoesNotContain(Busy(Usual, true).Items, i => i.Name == "text");
+        }
+
+        [Fact]
+        public void TextsOfARowDontOverlap()
+        {
+            foreach (RecordingDraw draw in new[] { Busy(Usual, true), Caught(Usual, true) })
+            {
+                // Pieces have room around them that overlaps their neighbors'.
+                float room = 2.5f * HudFont.Room * 24f / 1920f;
+                foreach (var row in draw.Items.Where(i => i.Name == HudFont.Texture).GroupBy(i => (int)Math.Round(i.Y * 1080f)))
+                {
+                    List<RecordingDraw.Item> pieces = row.OrderBy(i => i.X).ToList();
+                    for (int i = 1; i < pieces.Count; i++)
+                    {
+                        Assert.True(pieces[i].X - pieces[i].Width / 2f >= pieces[i - 1].X + pieces[i - 1].Width / 2f - room, "row at " + row.Key);
+                    }
+                }
+            }
+        }
+
+        [Fact]
+        public void WholeWordsAreOnePiece()
+        {
+            Assert.Single(HudText.Pieces("REINFORCEMENTS"));
+            Assert.Equal(2, HudText.Pieces("CLEAN TAKEDOWN").Count);
+            Assert.Equal(6, HudText.Pieces("17,140").Count);
+            float words = HudText.WidthOf("CLEAN") + HudFont.Space + HudText.WidthOf("TAKEDOWN");
+            Assert.Equal(words, HudText.WidthOf("CLEAN TAKEDOWN"), 3);
+            Assert.Equal(0f, HudText.WidthOf(""));
+        }
+
+        [Fact]
+        public void TextWithLettersTheFontLacksIsLeftToTheGame()
+        {
+            Assert.Null(HudText.Pieces("東京"));
+            Assert.NotNull(HudText.Pieces("JOSÉ"));
+        }
+
+        [Theory]
+        [InlineData(100, 420, 17)]
+        [InlineData(10, 700, 15)]
+        [InlineData(5, 25, 17)]
+        public void SlicesOfABarJoinAndKeepItsEnds(int left, int right, int height)
+        {
+            var slices = BarShape.Slices(left, right, height).ToList();
+            Assert.Equal(left, slices[0].Left);
+            Assert.Equal(right, slices[slices.Count - 1].Right);
+            Assert.All(Enumerable.Range(1, slices.Count - 1), i => Assert.Equal(slices[i - 1].Right, slices[i].Left));
+            // An end's part of the texture, 16 times as wide as high, is as wide as it's drawn.
+            Assert.Equal((slices[0].Right - left) / (float)height, slices[0].U2 * 16f, 3);
+            Assert.Equal(1f, slices[slices.Count - 1].U2);
+        }
+
+        [Fact]
+        public void FillsByItsShare()
+        {
+            Assert.Equal(0f, BarShape.Filled(240f, 13f, 0f));
+            Assert.Equal(240f, BarShape.Filled(240f, 13f, 1f), 3);
+            Assert.Equal(240f, BarShape.Filled(240f, 13f, 7f), 3);
+            Assert.InRange(BarShape.Filled(240f, 13f, 0.5f), 120f, 130f);
+            Assert.InRange(BarShape.Filled(240f, 13f, 0.01f), 13f, 16f);
+        }
+
+        [Theory]
+        [InlineData(-1, "sign_left")]
+        [InlineData(0, "sign_up")]
+        [InlineData(1, "sign_right")]
+        public void SignsPointTheWayInGreenForForksAndYellowForRoadblocks(int side, string face)
+        {
+            HeatConfig config = HeatSettings.From("");
+            Color ColorOf(string gap)
+            {
+                var draw = new RecordingDraw(config, Usual, true);
+                Show(draw, () => HeatHud.DrawWay(config, new Fork { Side = side, Distance = 300f }, gap, false));
+                Assert.Equal(new[] { "sign", face }, draw.Items.Select(i => i.Name).Where(n => n.StartsWith("sign", StringComparison.Ordinal)));
+                return draw.Items.First(i => i.Name == "sign").Color;
+            }
+            Color fork = ColorOf(null), block = ColorOf("ROADBLOCK, GAP ");
+            Assert.True(fork.G > fork.R);
+            Assert.True(block.R > 200 && block.G > 150 && block.B < 50);
+        }
+
+        [Fact]
+        public void WithNoTexturesIconsHaveWords()
+        {
+            RecordingDraw plain = Busy(Usual, false);
+            Assert.Contains(plain.Items, i => i.Text == "3 REPAIRS");
+            Assert.Contains(plain.Items, i => i.Text != null && i.Text.StartsWith("HELICOPTER", StringComparison.Ordinal));
+        }
+
+        /// <summary>For references/hud/render.py, which makes pictures of the HUD from them.</summary>
+        [Fact]
+        public void WritesWhatItDraws()
+        {
+            string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "hud");
+            Directory.CreateDirectory(folder);
+            foreach ((string name, RecordingDraw draw) in new[] { ("chase", Busy(Usual, true)), ("busted", Caught(Usual, true)), ("plain", Busy(Usual, false)), ("game-font", Busy(Usual, true, "[Hud]\nFont = Game\n")) })
+            {
+                string[] rows = draw.Items.Select(i => string.Join("\t", new object[] { i.Name, i.X, i.Y, i.Width, i.Height, i.U1, i.V1, i.U2, i.V2, i.Color.R, i.Color.G, i.Color.B, i.Color.A, i.Layer, i.Text }
+                    .Select(v => Convert.ToString(v, CultureInfo.InvariantCulture)))).ToArray();
+                File.WriteAllLines(Path.Combine(folder, name + ".tsv"), rows);
+                Assert.NotEmpty(rows);
+            }
+        }
+    }
+}

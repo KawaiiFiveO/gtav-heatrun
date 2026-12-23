@@ -124,6 +124,11 @@ namespace RivalCars.Heat
         public void Update(int gameTime, float dt)
         {
             now = gameTime;
+            if (config.On)
+            {
+                HeatHud.Draw.Load(now);
+            }
+            HeatHud.Draw.Begin(config);
             if (On)
             {
                 Guard("update", () =>
@@ -152,6 +157,7 @@ namespace RivalCars.Heat
         public void Dispose()
         {
             Stop("script stop");
+            HudDraw.Release();
             log.Dispose();
         }
 
@@ -317,7 +323,8 @@ namespace RivalCars.Heat
                 }
                 DrawWay(target);
                 HeatHud.DrawHealth(config, police.Active, target.Position);
-                HeatHud.DrawPanel(config, heat, score, rules, car.Health, player.IsInVehicle() ? 1f : guard.Life.Left);
+                HeatHud.DrawScore(config, heat, score);
+                HeatHud.DrawCar(config, rules, car.Health, player.IsInVehicle() ? 1f : guard.Life.Left);
                 HeatHud.DrawPursuit(config, pursuit, police.Active.Count(), police.Heli, bust.Level);
                 if (config.Overlay)
                 {
@@ -343,11 +350,11 @@ namespace RivalCars.Heat
             blockShown = block.HasValue;
             if (block.HasValue && !(fork?.Distance < block.Value.Distance))
             {
-                HeatHud.DrawWay(config, block.Value, "Roadblock, gap ");
+                HeatHud.DrawWay(config, block.Value, "ROADBLOCK, GAP ", race.On);
             }
             else if (fork.HasValue)
             {
-                HeatHud.DrawWay(config, fork.Value, null);
+                HeatHud.DrawWay(config, fork.Value, null, race.On);
             }
         }
 
@@ -457,7 +464,7 @@ namespace RivalCars.Heat
             HeatLink.Blips = config.CopBlips;
             UseRunSettings();
             message.Load();
-            HeatHud.Load();
+            HeatHud.Draw.Retry();
             fleet.Messages = text => Say(text, MessageKind.Info, RunSound.None);
             helicopter = blockShown = helicopterSaw = carLow = busting = raceSeen = false;
             chases = 0;
@@ -709,7 +716,6 @@ namespace RivalCars.Heat
                 race.End,
                 stationBlips.Remove,
                 message.Release,
-                HeatHud.Release,
                 () => voices?.Dispose(),
                 () => voices = null,
                 () => scene.Abort(own),

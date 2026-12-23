@@ -123,14 +123,11 @@ namespace RivalCars.Heat
         public bool ShowCompass;
         public float CompassX, CompassY;
 
-        /// <summary>Top left corner of the HUD, 0 to 1 across and down the screen.</summary>
-        public float HudX, HudY, HudSize;
+        /// <summary>Middle of the line with the chase, and left end of the car's health, 0 to 1 across and down the screen; and size of the HUD.</summary>
+        public float ChaseX, ChaseY, CarX, CarY, HudScale;
 
-        /// <summary>Design of the arrow at forks and roadblocks, from 1.</summary>
-        public int Arrow;
-
-        /// <summary>Middle of the messages, and top of the lowest one, 0 to 1 across and down the screen.</summary>
-        public float MessagesX, MessagesY;
+        /// <summary>Texts are in the game's font, not that of heatrun.ytd.</summary>
+        public bool GameFont;
 
         /// <summary>By event, a game sound's name and set, or the name of mission audio; empty for none.</summary>
         public Dictionary<RunSound, string> Sounds;
@@ -246,9 +243,12 @@ namespace RivalCars.Heat
                 ShowCompass = ini.GetValue("Hud", "Compass", true),
                 CompassX = Percent(ini, "Hud", "CompassX", 50f) / 100f,
                 CompassY = Percent(ini, "Hud", "CompassY", 3f) / 100f,
-                Arrow = (int)Clamp(ini.GetValue("Hud", "Arrow", 1f), 1f, 5f),
-                MessagesX = Percent(ini, "Hud", "MessagesX", 50f) / 100f,
-                MessagesY = Percent(ini, "Hud", "MessagesY", 90f) / 100f,
+                ChaseX = Percent(ini, "Hud", "ChaseX", 50f) / 100f,
+                ChaseY = Percent(ini, "Hud", "ChaseY", 93.7f) / 100f,
+                CarX = Percent(ini, "Hud", "CarX", 1.6f) / 100f,
+                CarY = Percent(ini, "Hud", "CarY", 77.6f) / 100f,
+                HudScale = Clamp(ini.GetValue("Hud", "Scale", 1f), 0.5f, 2f),
+                GameFont = ini.GetValue("Hud", "Font", "DIN").Trim().Equals("Game", StringComparison.OrdinalIgnoreCase),
                 Sounds = ini.GetValue("Sounds", "On", true) ? RunSounds.Defaults.ToDictionary(s => s.Key, s => ini.GetValue("Sounds", s.Key.ToString(), s.Value)) : new Dictionary<RunSound, string>(),
                 Voices = ini.GetValue("Voices", "On", true),
                 VoiceVolume = Percent(ini, "Voices", "Volume", 80f) / 100f,
@@ -256,9 +256,6 @@ namespace RivalCars.Heat
                 VoiceRepeat = Clamp(ini.GetValue("Voices", "Repeat", 15f), 0f, 600f),
                 VoiceOrders = Clamp(ini.GetValue("Voices", "Orders", 25f), 0f, 600f),
                 VoiceStatus = Clamp(ini.GetValue("Voices", "Status", 60f), 0f, 600f),
-                HudX = Percent(ini, "Hud", "X", 2f) / 100f,
-                HudY = Percent(ini, "Hud", "Y", 30f) / 100f,
-                HudSize = Clamp(ini.GetValue("Hud", "Size", 0.5f), 0.2f, 2f),
             };
         }
 

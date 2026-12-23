@@ -4,241 +4,275 @@ using System.Drawing;
 using System.Globalization;
 using System.Linq;
 using GTA.Math;
-using GTA.Native;
 
 namespace RivalCars.Heat
 {
     /// <summary>
-    /// The run on the HUD: a panel on the left with Heat, points, and the car; race, chase, and the way to steer at the top;
-    /// messages at the bottom; and the compass.
+    /// The run on the HUD: at the top, the compass, Heat, points, the race, and the way to steer; at the bottom, the chase, with
+    /// messages above it; and the car's health over the minimap. Sizes are in pixels of a screen 1080 high.
     /// </summary>
     static class HeatHud
     {
-        static readonly Color Plain = Color.White, Quiet = Color.FromArgb(190, 190, 190), Hot = Color.FromArgb(255, 120, 60), Good = Color.FromArgb(150, 205, 255), Police = Color.FromArgb(90, 150, 255),
-            Money = Color.FromArgb(120, 220, 120), Bad = Color.FromArgb(230, 50, 50), Back = Color.FromArgb(120, 0, 0, 0);
+        static readonly Color Plain = Color.White, Soft = Color.FromArgb(205, 210, 222), Dark = Color.FromArgb(12, 12, 20), Unlit = Color.FromArgb(200, 90, 94, 110),
+            Hot = Color.FromArgb(255, 30, 112), Safe = Color.FromArgb(60, 235, 205), Money = Color.FromArgb(246, 236, 84), Bad = Color.FromArgb(255, 50, 50), Hurt = Color.FromArgb(255, 92, 92), Guide = Color.FromArgb(0, 138, 78), Warning = Color.FromArgb(255, 200, 0), Badge = Color.FromArgb(255, 70, 70);
+        /// <summary>Of bands.</summary>
+        static readonly Color Shade = Color.FromArgb(165, Dark), HotBand = Color.FromArgb(190, 8, 78), SafeBand = Color.FromArgb(0, 112, 100), PlainBand = Color.FromArgb(62, 48, 255), BadBand = Color.FromArgb(176, 10, 22), MoneyBand = Color.FromArgb(104, 88, 0);
         /// <summary>Health shows in red under this.</summary>
         const float LowHealth = 0.3f;
-        /// <summary>Size setting the layout is made for; text sizes; and height of a bar, and space beside the panel's lines, shares of the screen.</summary>
-        const float UsualSize = 0.5f, Title = 0.7f, Text = 0.45f, BarHeight = 0.007f, Pad = 0.006f;
 
-        /// <summary>The panel: always the same lines, aside from winnings, best, and the player's health on foot.</summary>
-        public static void DrawPanel(HeatConfig config, HeatMeter heat, RunScore score, RunRules rules, float car, float life)
+        /// <summary>Set by tests.</summary>
+        public static HudDraw Draw { get; set; } = new HudDraw();
+
+        /// <summary>Middle of the row with Heat and points, from the compass; of the race, or an arrow with no race; and of the arrow in a race.</summary>
+        const float ScoreRow = 74f, RaceRow = 131f, ArrowRow = 164f, ArrowRaceRow = 202f;
+
+        /// <summary>Heat between stakes and winnings, and the best while cashing out would beat it.</summary>
+        public static void DrawScore(HeatConfig config, HeatMeter heat, RunScore score)
         {
-            const float Wide = 0.105f, Edge = 0.002f;
-            float size = config.HudSize / UsualSize, x = config.HudX, width = Wide * size, y = config.HudY;
-            var lines = new List<(string Name, string Value, Color Color)> { ("Stakes", I($"{score.Stakes:N0}"), Plain) };
+            const float Side = 146f, Apart = 120f, Name = -14f, Value = 12f, Small = 11.3f, Large = 19f, Wide = 720f;
+            Draw.At(config.CompassX, config.CompassY, config.HudScale);
+            Draw.Band(0f, ScoreRow, Wide + (score.CanBeatBest ? 2f * Apart : 0f), 62f, Shade);
+            Draw.Text(I($"HEAT {heat.Level}"), 0f, ScoreRow - 13f, 21f, Plain, Align.Center);
+            Draw.Bar(-120f, ScoreRow + 14f, 240f, 13f, heat.Meter / 100f, Hot);
+            Draw.Text("STAKES", -Side, ScoreRow + Name, Small, Soft, Align.Right);
+            Draw.Text(I($"{score.Stakes:N0}"), -Side, ScoreRow + Value, Large, Plain, Align.Right);
+            float x = Side;
             if (score.Winnings > 0)
             {
-                lines.Add(("Winnings", I($"{score.Winnings:N0}"), Money));
+                Draw.Text("WINNINGS", x, ScoreRow + Name, Small, Soft);
+                Draw.Text(I($"{score.Winnings:N0}"), x, ScoreRow + Value, Large, Money);
+                x += Apart;
             }
             if (score.CanBeatBest)
             {
-                lines.Add(("Best", I($"{score.Best:N0}"), Good));
-            }
-            // By the height of the letters: a line with the space under it, and space around bars.
-            const float Spaced = 1.75f, Around = 0.6f;
-            bool onFoot = life < 1f;
-            float letters = PlayerView.HeightOf(Text * size), line = letters * Spaced, space = letters * Around, bar = BarHeight * size + space * 1.5f, title = PlayerView.HeightOf(Title * size) + space;
-            float height = title + bar + line * (lines.Count + 1) + bar + (onFoot ? line + bar : 0f);
-            Rect(x - Pad, y - space, width + Pad * 2f, height + space, Back);
-            Rect(x - Pad, y - space, Edge, height + space, heat.Level > 0 ? Hot : Quiet);
-            PlayerView.DrawText(I($"HEAT {heat.Level}"), x, y - space * 0.4f, Title * size, heat.Level > 0 ? Hot : Plain, false);
-            y += title;
-            Bar(x, y, width, BarHeight * size, heat.Meter / 100f, Hot);
-            y += bar;
-            foreach ((string name, string value, Color color) in lines)
-            {
-                Pair(name, value, x, y, width, Text * size, color);
-                y += line;
-            }
-            Pair("Car", rules.CountsRepairs ? I($"{rules.RepairsLeft} {(rules.RepairsLeft == 1 ? "repair" : "repairs")}") : "", x, y, width, Text * size, Plain);
-            y += line;
-            Bar(x, y, width, BarHeight * size, car, car < LowHealth ? Bad : Good);
-            y += bar;
-            if (onFoot)
-            {
-                Pair("You", "", x, y, width, Text * size, Plain);
-                Bar(x, y + line, width, BarHeight * size, life, life < LowHealth ? Bad : Good);
+                Draw.Text("BEST", x, ScoreRow + Name, Small, Soft);
+                Draw.Text(I($"{score.Best:N0}"), x, ScoreRow + Value, Large, Soft);
             }
         }
 
-        /// <summary>A name on the left, and its value on the right.</summary>
-        static void Pair(string name, string value, float x, float y, float width, float size, Color color)
+        /// <summary>The run car's health, with the repairs left where they're counted; and the player's, on foot.</summary>
+        public static void DrawCar(HeatConfig config, RunRules rules, float car, float life)
         {
-            PlayerView.DrawText(name, x, y, size, Quiet, false);
-            if (value.Length > 0)
+            const float Icon = 30f, Inside = 32f, Wide = 218f, High = 13f, Row = 24f;
+            const int MostIcons = 8;
+            Draw.At(config.CarX, config.CarY, config.HudScale);
+            Color color = car < LowHealth ? Bad : Plain;
+            Draw.Icon("wrench", Icon / 2f - 3f, 0f, Icon, color);
+            Draw.Bar(Inside, 0f, Wide, High, car, color);
+            float y = -Row;
+            if (rules.CountsRepairs)
             {
-                PlayerView.DrawText(value, x + width - PlayerView.WidthOf(value, size), y, size, color, false);
+                if (Draw.Textured && config.Repairs <= MostIcons)
+                {
+                    for (int i = 0; i < config.Repairs; i++)
+                    {
+                        Draw.Icon("wrench", Inside + 14f + i * Row, y, 23f, i < rules.RepairsLeft ? Plain : Unlit);
+                    }
+                }
+                else
+                {
+                    Draw.Text(I($"{rules.RepairsLeft} REPAIRS"), Inside + 6f, y, 13f, Plain);
+                }
+                y -= Row;
+            }
+            if (life < 1f)
+            {
+                Draw.Text("YOU", Inside + 6f, y, 13f, Plain);
+                Draw.Bar(Inside + 50f, y, Wide - 50f, High, life, life < LowHealth ? Bad : Plain);
             }
         }
 
-        /// <summary>The chase, an escape, or being busted, under the race's text; and the helicopter's time left.</summary>
+        /// <summary>The chase, an escape, a search, or being busted; and the helicopter's time left.</summary>
         public static void DrawPursuit(HeatConfig config, PursuitState pursuit, int cops, HeliShift heli, float bust)
         {
-            const float Under = 0.075f, Height = 0.03f, Least = 0.13f, Size = 0.5f, Small = 0.38f;
-            string text = bust > 0f ? "BUSTED" : pursuit.State == Pursuit.Chase ? I($"CHASE   {cops} police") : pursuit.State == Pursuit.Escaping ? "ESCAPING" : pursuit.State == Pursuit.Searching ? "Police searching" : null;
-            if (text == null)
+            const float Wide = 760f, High = 38f, Letters = 17.5f, Bar = 500f;
+            Draw.At(config.ChaseX, config.ChaseY, config.HudScale);
+            if (bust > 0f || pursuit.State == Pursuit.Escaping)
+            {
+                bool caught = bust > 0f;
+                Draw.Band(0f, 0f, Wide, High, Color.FromArgb(205, caught ? BadBand : SafeBand));
+                Draw.Text(caught ? "BUSTED" : "ESCAPING", 0f, 3f, Letters, Plain, Align.Center);
+                Draw.Bar(-Bar / 2f, -21f, Bar, 11f, caught ? bust : pursuit.Escape, caught ? Bad : Safe, true);
+                return;
+            }
+            if (pursuit.State == Pursuit.Patrol)
             {
                 return;
             }
-            Color color = bust > 0f ? Bad : Police;
-            float x = config.CompassX, y = config.CompassY + Under, width = Math.Max(Least, PlayerView.WidthOf(text, Size) + 0.02f);
-            Rect(x - width / 2f, y, width, Height, Back);
-            PlayerView.DrawText(text, x, y + (Height - PlayerView.HeightOf(Size)) / 2f - 0.003f, Size, color, true);
-            y += Height;
-            if (bust > 0f || pursuit.State == Pursuit.Escaping)
+            const float Space = 10f, Icon = 34f, IconSpace = 26f;
+            bool chase = pursuit.State == Pursuit.Chase;
+            (string Text, float Size)[] words = chase ? new[] { ("CHASED BY", 15.7f), (I($"{cops}"), 23.5f), ("POLICE", 15.7f) } : new[] { ("POLICE SEARCHING", 15.7f) };
+            string time = !heli.On ? "" : Draw.Textured ? I($"{heli.Left:0} s") : I($"HELICOPTER {heli.Left:0} s");
+            float wide = words.Sum(w => Draw.WidthOf(w.Text, w.Size)) + Space * (words.Length - 1), icon = Draw.Textured ? Icon + Space : 0f, more = heli.On ? IconSpace + icon + Draw.WidthOf(time, 15.7f) : 0f;
+            float x = -(wide + more) / 2f;
+            Draw.Band(0f, 0f, Math.Max(Wide, wide + more + 300f), High, Color.FromArgb(205, chase ? HotBand : PlainBand));
+            foreach ((string text, float size) in words)
             {
-                Bar(x - width / 2f, y, width, 0.006f, bust > 0f ? bust : pursuit.Escape, color);
+                Draw.Text(text, x, 0f, size, Plain);
+                x += Draw.WidthOf(text, size) + Space;
             }
-            else if (heli.On)
+            if (heli.On)
             {
-                PlayerView.DrawText(I($"Helicopter {heli.Left:0} s"), x, y + 0.002f, Small, Police, true);
+                x += IconSpace - Space;
+                Draw.Icon("helicopter", x + Icon / 2f, 0f, Icon, Plain);
+                Draw.Text(time, x + icon, 0f, 15.7f, Plain);
             }
         }
 
-        /// <summary>Messages at the bottom, the latest lowest.</summary>
+        /// <summary>Messages over the chase, the latest lowest.</summary>
         public static void DrawMessages(HeatConfig config, MessageBar bar, int now)
         {
-            const float Height = 0.032f, Apart = 0.036f, Least = 0.17f, Size = 0.5f, Edge = 0.003f, Side = 0.009f, Middle = 0.02f, Slide = 0.01f;
+            const float Lowest = -74f, Apart = 42f, High = 35f, Letters = 16.5f, Icon = 46f, Between = 10f, Middle = 22f, Least = 460f, Slide = 11f;
             List<(Message Message, float Shown)> rows = bar.Rows(now).ToList();
-            float y = config.MessagesY - Apart * (rows.Count - 1);
+            Draw.At(config.ChaseX, config.ChaseY, config.HudScale);
+            float y = Lowest - Apart * (rows.Count - 1);
             foreach ((Message message, float shown) in rows)
             {
-                Color color = ColorOf(message.Kind), text = Color.FromArgb((int)(255 * shown), Plain);
-                bool pair = message.Value.Length > 0;
-                float value = pair ? PlayerView.WidthOf(message.Value, Size) : 0f, width = Math.Max(Least, PlayerView.WidthOf(message.Text, Size) + value + (pair ? Middle : 0f) + 2f * Side + Edge);
-                float x = config.MessagesX - width / 2f, top = y + Slide * (1f - shown), line = top + (Height - PlayerView.HeightOf(Size)) / 2f - 0.003f;
-                Rect(x, top, width, Height, Color.FromArgb((int)(165 * shown), Color.Black));
-                Rect(x, top, Edge, Height, Color.FromArgb((int)(255 * shown), color));
-                PlayerView.DrawText(message.Text, pair ? x + Edge + Side : config.MessagesX, line, Size, text, !pair);
-                if (pair)
+                Color Faded(Color color) => Color.FromArgb((int)(color.A * shown), color);
+                (string icon, Color band) = LookOf(message.Kind);
+                // Units stay small letters, as elsewhere.
+                string text = message.Text.ToUpperInvariant().Replace("KM/H", "km/h"), value = message.Value;
+                float left = Icon + Between + Draw.WidthOf(text, Letters), wide = left + (value.Length > 0 ? Middle + Draw.WidthOf(value, Letters) : 0f), x = -wide / 2f, middle = y + Slide * (1f - shown);
+                Draw.Band(0f, middle, Math.Max(Least, wide + 210f), High, Faded(Color.FromArgb(215, band)));
+                Draw.Texture("diamond", x + Icon / 2f, middle, Icon, Icon, Faded(Plain));
+                Draw.Icon(icon, x + Icon / 2f, middle, 21f, Faded(Dark));
+                Draw.Text(text, x + Icon + Between, middle, Letters, Faded(Plain));
+                if (value.Length > 0)
                 {
-                    PlayerView.DrawText(message.Value, x + width - Side - value, line, Size, Color.FromArgb((int)(255 * shown), color), false);
+                    Draw.Text(value, x + left + Middle, middle, Letters, Faded(Money));
                 }
                 y += Apart;
             }
         }
 
-        static Color ColorOf(MessageKind kind)
+        static (string Icon, Color Band) LookOf(MessageKind kind)
         {
             switch (kind)
             {
-                case MessageKind.Points: return Flag;
-                case MessageKind.Heat: return Hot;
-                case MessageKind.Money: return Money;
-                case MessageKind.Police: return Police;
-                case MessageKind.Bad: return Bad;
-                default: return Quiet;
+                case MessageKind.Points: return ("points", PlainBand);
+                case MessageKind.Heat: return ("flame", HotBand);
+                case MessageKind.Money: return ("money", MoneyBand);
+                case MessageKind.Police: return ("police", PlainBand);
+                case MessageKind.Bad: return ("bad", BadBand);
+                default: return ("info", PlainBand);
             }
         }
 
-        /// <summary>From build_hud_textures.py: for each design, arrow1_side and arrow1_up.</summary>
-        const string Textures = "heatrun";
-        public const int Arrows = 5;
-
-        static readonly Color Pump = Color.FromArgb(255, 212, 0), Flag = Color.FromArgb(90, 170, 255);
-
-        /// <summary>A strip at the top with directions, the nearest gas stations, and a race's goal, from the camera's view.</summary>
+        /// <summary>A strip at the top with directions, the nearest gas stations and garages, and a race's goal, from the camera's view.</summary>
         public static void DrawCompass(HeatConfig config, StationList stations, int now, Vector3 player, float heading, Vector3? goal)
         {
-            const float Half = 0.11f, Height = 0.004f, Letters = 0.28f, Texts = 0.3f, LeastGap = 0.028f;
+            const float Half = 215f, Icon = 27f, Below = 22f, Letters = 10.9f, LeastGap = 54f;
             const int Shown = 3;
-            float x = config.CompassX, y = config.CompassY;
-            Rect(x - Half, y, Half * 2f, Height, Color.FromArgb(130, 0, 0, 0));
-            Rect(x - 0.0005f, y - 0.004f, 0.001f, Height + 0.008f, Plain);
+            Draw.At(config.CompassX, config.CompassY, config.HudScale);
+            Draw.Band(0f, 8f, Half * 2.5f, 48f, Color.FromArgb(185, Dark));
             foreach ((string name, float way) in new[] { ("N", 0f), ("W", 90f), ("S", 180f), ("E", 270f) })
             {
                 float bearing = (float)Math.IEEERemainder(heading - way, 360.0);
                 if (Math.Abs(bearing) < Compass.HalfField)
                 {
-                    PlayerView.DrawText(name, x + Compass.Across(bearing) * Half, y - 0.028f, Letters, Quiet, true);
+                    Draw.Text(name, Compass.Across(bearing) * Half, 0f, 11.3f, Soft, Align.Center);
                 }
             }
+            Draw.Fill(-1f, -16f, 2f, 30f, Plain);
             var texts = new List<float>();
-            void Mark(Vector3 place, Color color, float width)
+            void Mark(Vector3 place, string icon, Color color)
             {
-                float across = x + Compass.Across(Compass.Bearing(player, heading, place)) * Half;
-                Rect(across - width / 2f, y - 0.005f, width, Height + 0.01f, color);
+                float across = Compass.Across(Compass.Bearing(player, heading, place)) * Half;
+                if (Draw.Textured)
+                {
+                    Draw.Icon(icon, across, 0f, Icon, color);
+                }
+                else
+                {
+                    Draw.Fill(across - 4f, -8f, 8f, 16f, color);
+                }
                 // The nearest of marks close to each other has the text.
                 if (!texts.Exists(t => Math.Abs(t - across) < LeastGap))
                 {
                     texts.Add(across);
-                    PlayerView.DrawText(Compass.Distance(Vector3.Distance2D(player, place)), across, y + 0.01f, Texts, color, true);
+                    Draw.Text(Compass.Distance(Vector3.Distance2D(player, place)), across, Below, Letters, color, Align.Center);
                 }
             }
             if (goal.HasValue)
             {
-                Mark(goal.Value, Flag, 0.006f);
+                Mark(goal.Value, "goal", Plain);
             }
             foreach (int station in stations.Nearby(player, Shown))
             {
                 bool ready = stations.IsReady(station, now, config.StationCooldown);
-                Mark(stations.Middle(station), ready ? Pump : Color.FromArgb(110, Pump), 0.004f);
+                Mark(stations.Middle(station), stations.IsGarage(station) ? "wrench" : "pump", ready ? Money : Color.FromArgb(110, Money));
             }
         }
 
-        /// <summary>Place and distance to the goal, under the compass.</summary>
+        /// <summary>Place and distance to the goal, under Heat and points.</summary>
         public static void DrawRace(HeatConfig config, int place, int field, float left)
         {
-            PlayerView.DrawText(I($"{Race.Ordinal(place)} of {field}   {Compass.Distance(left)}"), config.CompassX, config.CompassY + 0.04f, 0.6f, place == 1 ? Good : Plain, true);
+            Draw.At(config.CompassX, config.CompassY, config.HudScale);
+            Draw.Band(0f, RaceRow, 420f, 34f, Color.FromArgb(190, PlainBand));
+            Draw.Text(I($"{Race.Ordinal(place).ToUpperInvariant()} / {field}   {Compass.Distance(left)}"), 0f, RaceRow, 17.4f, Plain, Align.Center);
         }
 
-        /// <summary>An arrow to the road to take at a fork, or with gap, text, to the gap in a roadblock; and the distance to it.</summary>
-        public static void DrawWay(HeatConfig config, Fork fork, string gap)
+        /// <summary>
+        /// A road sign with an arrow and the distance: green for the road to take at a fork, and yellow with gap, text, for the gap
+        /// in a roadblock.
+        /// </summary>
+        public static void DrawWay(HeatConfig config, Fork fork, string gap, bool racing)
         {
-            const float Height = 0.075f, Under = 0.175f, Size = 0.45f;
-            float x = config.CompassX, y = config.CompassY + Under, wide = Height / Function.Call<float>(Hash.GET_ASPECT_RATIO, false);
-            if (Function.Call<bool>(Hash.HAS_STREAMED_TEXTURE_DICT_LOADED, Textures))
+            const float Size = 104f, Plainer = 73f, Below = 63f, Letters = 14.8f;
+            float y = racing ? ArrowRaceRow : ArrowRow;
+            Color back = gap != null ? Warning : Guide, face = gap != null ? Dark : Plain;
+            Draw.At(config.CompassX, config.CompassY, config.HudScale);
+            if (Draw.Textured)
             {
-                // Its picture has room around it for the shadow.
-                const float Larger = 1.15f;
-                PlayerView.DrawTexture(Textures, I($"arrow{config.Arrow}_{(fork.Side == 0 ? "up" : "side")}"), x, y, wide * Larger, Height * Larger, fork.Side < 0, Flag);
+                Draw.Texture("sign", 0f, y, Size, Size, back);
+                Draw.Texture(fork.Side < 0 ? "sign_left" : fork.Side > 0 ? "sign_right" : "sign_up", 0f, y, Size, Size, face);
             }
             else
             {
-                DrawPlainArrow(x, y, wide, Height, fork.Side);
+                DrawPlainArrow(y, Plainer, fork.Side, back);
             }
-            string way = gap != null ? gap + (fork.Side < 0 ? "left" : fork.Side > 0 ? "right" : "in the middle") : fork.Side < 0 ? "Keep left" : fork.Side > 0 ? "Keep right" : "Straight on";
-            PlayerView.DrawText(way + "   " + Compass.Distance(fork.Distance), x, y + Height * 0.56f, Size, Plain, true);
+            string way = gap != null ? gap + (fork.Side < 0 ? "LEFT" : fork.Side > 0 ? "RIGHT" : "IN THE MIDDLE") : fork.Side < 0 ? "KEEP LEFT" : fork.Side > 0 ? "KEEP RIGHT" : "STRAIGHT ON";
+            string text = way + "   " + Compass.Distance(fork.Distance);
+            Draw.Band(0f, y + Below, Draw.WidthOf(text, Letters) + 170f, 30f, Shade);
+            Draw.Text(text, 0f, y + Below, Letters, Plain, Align.Center);
         }
 
         /// <summary>With no heatrun.ytd installed.</summary>
-        static void DrawPlainArrow(float x, float y, float wide, float height, int side)
+        static void DrawPlainArrow(float y, float size, int side, Color fill)
         {
             const float Outline = 0.055f;
-            foreach ((float edge, Color color) in new[] { (Outline, Color.FromArgb(12, 16, 24)), (0f, Flag) })
+            foreach ((float edge, Color color) in new[] { (Outline, Dark), (0f, fill) })
             {
-                float row = ArrowShape.RowHeight(edge) * height;
+                float row = ArrowShape.RowHeight(edge) * size;
                 foreach ((float left, float top, float width) in ArrowShape.Of(side, edge))
                 {
-                    Rect(x + left * wide, y + top * height, width * wide, row, color);
+                    Draw.Fill(left * size, y + top * size, width * size, row, color);
                 }
             }
         }
 
-        /// <summary>Loads the arrows, where they're installed.</summary>
-        public static void Load() => Function.Call(Hash.REQUEST_STREAMED_TEXTURE_DICT, Textures, false);
-
-        public static void Release() => Function.Call(Hash.SET_STREAMED_TEXTURE_DICT_AS_NO_LONGER_NEEDED, Textures);
-
-        /// <summary>A bar over each police car in view and close; empty when it's disabled.</summary>
+        /// <summary>Police marks over the police cars in view and close, with their health; empty when they're disabled.</summary>
         public static void DrawHealth(HeatConfig config, IEnumerable<Cop> police, Vector3 player)
         {
-            const float Width = 0.045f, Height = 0.0028f, Edge = 0.001f, Over = 1.5f, SmallAt = 60f, Smallest = 0.4f;
+            const float Over = 1.5f, SmallAt = 60f, Smallest = 0.4f;
             foreach (Cop cop in police)
             {
                 Vector3 at = cop.Car.Position;
                 float distance = at.DistanceTo(player);
-                if (distance > config.CopHealth || !cop.InTheOpen || !PlayerView.OnScreen(at + Vector3.WorldUp * Over, out float x, out float y))
+                if (distance <= config.CopHealth && cop.InTheOpen && PlayerView.OnScreen(at + Vector3.WorldUp * Over, out float x, out float y))
                 {
-                    continue;
+                    DrawMark(config, x, y, (cop.Car.BodyHealth - config.WreckHealth) / (1000f - config.WreckHealth), Math.Max(Smallest, 1f - distance / SmallAt * (1f - Smallest)));
                 }
-                float left = Math.Max(0f, Math.Min(1f, (cop.Car.BodyHealth - config.WreckHealth) / (1000f - config.WreckHealth)));
-                float size = Math.Max(Smallest, 1f - distance / SmallAt * (1f - Smallest)), width = Width * size;
-                x -= width / 2f;
-                Rect(x - Edge / 2f, y - Edge, width + Edge, Height + Edge * 2f, Color.FromArgb(170, 0, 0, 0));
-                Rect(x, y, width * left, Height, left < LowHealth ? Color.Red : left < 0.6f ? Color.Orange : Color.LimeGreen);
             }
+        }
+
+        /// <summary>health is 0 to 1; x and y are 0 to 1 across and down the screen.</summary>
+        public static void DrawMark(HeatConfig config, float x, float y, float health, float size)
+        {
+            const float Icon = 34f, Above = 25f, Wide = 60f, High = 7f, SomeHealth = 0.6f;
+            Draw.At(x, y, config.HudScale * size);
+            Draw.Icon("police", 0f, -Above, Icon, Badge);
+            Draw.SmallBar(-Wide / 2f, 0f, Wide, High, health, health < LowHealth ? Bad : health < SomeHealth ? Hurt : Plain);
         }
 
         /// <summary>Debug: a line per police car, at the top right.</summary>
@@ -246,6 +280,7 @@ namespace RivalCars.Heat
         {
             const float X = 0.68f, Size = 0.35f;
             float y = 0.12f;
+            y += PlayerView.DrawText(I($"HUD: {Draw.Count} textures and rectangles"), X, y, Size, Plain, false);
             foreach (Cop cop in police)
             {
                 if (cop.Exists)
@@ -255,14 +290,6 @@ namespace RivalCars.Heat
                 }
             }
         }
-
-        static void Bar(float x, float y, float width, float height, float share, Color color)
-        {
-            Rect(x, y, width, height, Color.FromArgb(150, 0, 0, 0));
-            Rect(x, y, width * Math.Max(0f, Math.Min(1f, share)), height, color);
-        }
-
-        static void Rect(float x, float y, float width, float height, Color color) => PlayerView.DrawRect(x, y, width, height, color);
 
         static string I(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
     }

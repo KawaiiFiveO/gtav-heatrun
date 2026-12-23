@@ -1,183 +1,342 @@
-"""Draw the arrows of HeatRun's HUD for heatrun.ytd.
+"""Draw the textures of HeatRun's HUD for heatrun.ytd.
 
-usage: build_hud_textures.py <out_dir>
+usage: build_hud_textures.py <out_dir> [--cs <cs_file>]
 
-Writes to out_dir, for each design, arrow<n>_side, which points up and to the right, and arrow<n>_up, as uncompressed DDS
-files with mipmaps, and preview.png: every design in the HUD's color, at the size on a 1080p screen and larger. The fill is
-white, and takes the color it's drawn in; the outline is dark in any color.
+Writes to out_dir every texture as an uncompressed DDS file with mipmaps, and preview.png. --cs writes the C# file with the
+places of letters and words in font.dds. Fills are white, and take the color they're drawn in; outlines are dark in any color.
 
-Needs Pillow and NumPy.
+Needs Pillow, NumPy, and DIN Next W1G, Medium and Bold.
 """
+import argparse
 import math
 import struct
-import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
-SIZE = 256            # texels; mipmaps are for smaller sizes
 SCALE = 4             # drawn this much larger, then reduced
-OUTLINE, SHADOW = 0.035, 0.05     # shares of the size: width of the outline, and blur of the shadow
 DARK = (10, 14, 22)
-FLAG = (90, 170, 255)
-DIAGONAL = math.radians(45)
+FONTS = "C:/Windows/Fonts/"
+MEDIUM, BOLD = FONTS + "DINNextW1G-Medium.otf", FONTS + "DINNextW1G-Bold.otf"
+LEAN = 0.6            # of a bar's ends: shift to the right by its height
+
+# Font: height of capitals, height of a row, and room around each piece for its outline, texels
+CAPITALS, ROW, ROOM = 44, 72, 5
+FONT_WIDTH = 2048
+LETTERS = [chr(c) for c in (*range(33, 127), *range(0xC0, 0xD7), *range(0xD8, 0xDF))]
+# Each is one sprite in the game; other words are drawn letter by letter
+WORDS = """HEAT STAKES WINNINGS BEST YOU km km/h CHASED BY POLICE ESCAPING SEARCHING BUSTED KEEP LEFT RIGHT STRAIGHT ON ROADBLOCK ROADBLOCK, GAP
+IN THE MIDDLE TAKEDOWN CLEAN REINFORCEMENTS ARRIVING HELICOPTER REPAIRED REPAIRED, CASHED OUT OUT, RUN STARTED ENDED, NEW RACE LOST HOT PLACE
+ESCAPED GAVE UP SEARCH RIVALS ARE THEIR WAY SPEED TRAP, CHALLENGER RIVAL WRECKED CAR DESTROYED NO CASHING WITH AFTER REPAIRS YOLO MODE
+ENDLESS 1ST 2ND 3RD 4TH""".split()
 
 
-def turned(points, angle):
-    """Points with y up, turned to the right."""
-    c, s = math.cos(angle), math.sin(angle)
-    return [(x * c + y * s, y * c - x * s) for x, y in points]
+def points(*path, steps=20):
+    """A closed outline from points and curves: (x, y) is a corner, (bend, end) a curve from the last point; y is up."""
+    line = []
+    for p in path:
+        if isinstance(p[0], tuple):
+            a, (b, c) = line[-1], p
+            line += [tuple((1 - t) ** 2 * u + 2 * t * (1 - t) * v + t * t * w for u, v, w in zip(a, b, c)) for t in (i / steps for i in range(1, steps + 1))]
+        else:
+            line.append(p)
+    return line
 
 
-def polygon(*shapes, corner=0.0):
-    """A mask of shapes, with corners rounded by a radius; coordinates from -0.5 to 0.5, with y up."""
-    n = SIZE * SCALE
-    mask = Image.new("L", (n, n), 0)
-    draw = ImageDraw.Draw(mask)
-    for shape in shapes:
-        draw.polygon([((x + .5) * n, (.5 - y) * n) for x, y in shape], fill=255)
-    return grown(grown(mask, -corner), corner) if corner else mask
+def mirrored(shape):
+    return [(-x, y) for x, y in shape]
 
 
-def stroke(points, width):
-    """A mask of a line with round ends and corners."""
-    n = SIZE * SCALE
-    mask = Image.new("L", (n, n), 0)
-    draw = ImageDraw.Draw(mask)
-    line = [((x + .5) * n, (.5 - y) * n) for x, y in points]
-    draw.line(line, fill=255, width=int(width * n))
-    r = width * n / 2
-    for x, y in line:
-        draw.ellipse([x - r, y - r, x + r, y + r], fill=255)
-    return mask
+def turned(shape, degrees):
+    """Turned to the right."""
+    c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+    return [(x * c + y * s, y * c - x * s) for x, y in shape]
 
 
-def both(*masks):
-    return Image.fromarray(np.maximum.reduce([np.asarray(m) for m in masks]))
+def ellipse(x, y, rx, ry, start=0, end=360, steps=48):
+    return [(x + rx * math.cos(math.radians(a)), y + ry * math.sin(math.radians(a))) for a in (start + (end - start) * i / steps for i in range(steps + 1))]
 
 
-def grown(mask, by):
-    """The mask with its edge moved outward, or inward below 0, evenly in all directions."""
-    r = abs(by) * mask.width
-    a = np.asarray(mask, dtype=np.float32) / 255
+def box(left, bottom, right, top):
+    return [(left, bottom), (left, top), (right, top), (right, bottom)]
+
+
+def star(x, y, outer, inner, tips=5):
+    return [(x + (inner if i % 2 else outer) * math.sin(math.pi * i / tips), y + (inner if i % 2 else outer) * math.cos(math.pi * i / tips)) for i in range(2 * tips)]
+
+
+def mask(size, *shapes, cut=()):
+    """Shapes, less those of cut; coordinates from -0.5 to 0.5."""
+    n = size * SCALE
+    m = Image.new("L", (n, n), 0)
+    draw = ImageDraw.Draw(m)
+    for fill, group in ((255, shapes), (0, cut)):
+        for shape in group:
+            draw.polygon([((x + .5) * n, (.5 - y) * n) for x, y in shape], fill=fill)
+    return m
+
+
+def grown(m, by):
+    """The mask with its edge moved outward, or inward below 0, by a share of its height, evenly in all directions."""
+    r = abs(by) * m.height
+    a = np.asarray(m, dtype=np.float32) / 255
     a = a if by > 0 else 1 - a
-    f = np.fft.rfft2(np.pad(a, int(r) + 2, mode="edge"))
-    h, w = a.shape[0] + 2 * (int(r) + 2), a.shape[1] + 2 * (int(r) + 2)
+    pad = int(r) + 2
+    f = np.fft.rfft2(np.pad(a, pad, mode="edge"))
+    h, w = a.shape[0] + 2 * pad, a.shape[1] + 2 * pad
     y, x = np.minimum(np.arange(h), h - np.arange(h))[:, None], np.minimum(np.arange(w), w - np.arange(w))[None, :]
     disk = (x * x + y * y <= r * r).astype(np.float32)
     hit = np.fft.irfft2(f * np.fft.rfft2(disk), s=(h, w)) > 0.5
-    hit = hit[int(r) + 2:int(r) + 2 + a.shape[0], int(r) + 2:int(r) + 2 + a.shape[1]]
+    hit = hit[pad:pad + a.shape[0], pad:pad + a.shape[1]]
     return Image.fromarray(((hit if by > 0 else ~hit) * 255).astype(np.uint8))
 
 
-def curve(start, bend, end, steps=24):
-    """Points from start to end, bending at bend."""
-    return [tuple((1 - t) ** 2 * a + 2 * t * (1 - t) * b + t * t * c for a, b, c in zip(start, bend, end)) for t in (i / steps for i in range(steps + 1))]
+def rounded(m, corner):
+    return grown(grown(m, -corner), corner)
 
 
-def solid(angle):
-    return polygon(turned([(0, .42), (.36, .06), (.12, .06), (.12, -.42), (-.12, -.42), (-.12, .06), (-.36, .06)], angle), corner=.022)
-
-
-def line(angle):
-    return both(stroke(turned([(0, -.36), (0, .34)], angle), .11), stroke(turned([(-.25, .1), (0, .35), (.25, .1)], angle), .11))
-
-
-def road(angle):
-    """As on a road sign: straight ahead, then to the side."""
-    if angle == 0:
-        return polygon([(0, .43), (.27, .13), (.095, .13), (.095, -.42), (-.095, -.42), (-.095, .13), (-.27, .13)], corner=.018)
-    path = curve((-.16, -.34), (-.16, .02), (.08, .16))
-    x, y = path[-1]
-    head = [(x + a, y + b) for a, b in turned([(0, .27), (.25, -.03), (-.25, -.03)], math.radians(52))]
-    return both(stroke(path, .19), polygon(head, corner=.018))
-
-
-def chevrons(angle):
-    step = lambda y: turned([(0, y + .17), (.28, y - .11), (.28, y - .28), (0, y), (-.28, y - .28), (-.28, y - .11)], angle)
-    return polygon(step(.2), step(-.08), corner=.012)
-
-
-def pointer(angle):
-    return polygon(turned([(0, .43), (.33, -.38), (0, -.2), (-.33, -.38)], angle), corner=.03)
-
-
-DESIGNS = (("Solid", solid), ("Line", line), ("Road sign", road), ("Chevrons", chevrons), ("Pointer", pointer))
-
-
-def texture(mask):
-    """White fill with a soft edge of light, a dark outline, and a shadow."""
-    n = SIZE
-    fill, edge = (np.asarray(m.resize((n, n), Image.LANCZOS), dtype=np.float32) / 255 for m in (mask, grown(mask, OUTLINE)))
-    blur = Image.fromarray((edge * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(SHADOW * n / 2))
-    shadow = np.asarray(blur, dtype=np.float32) / 255 * .45
-    # A little darker to the bottom.
-    shade = np.linspace(1.0, .84, n, dtype=np.float32)[:, None]
-    alpha = np.maximum(edge, shadow)
-    color = np.stack([fill * 255 * shade + (1 - fill) * d for d in DARK], axis=-1)
+def texture(m, outline=.035, shadow=.05, strength=.45, shade=.84):
+    """White fill, darker to the bottom, with a dark outline and a shadow."""
+    w, h = m.width // SCALE, m.height // SCALE
+    fill, edge = (np.asarray(i.resize((w, h), Image.LANCZOS), dtype=np.float32) / 255 for i in (m, grown(m, outline)))
+    blur = Image.fromarray((edge * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(shadow * h / 2))
+    alpha = np.maximum(edge, np.asarray(blur, dtype=np.float32) / 255 * strength)
+    light = np.linspace(1.0, shade, h, dtype=np.float32)[:, None]
+    color = np.stack([fill * 255 * light + (1 - fill) * d for d in DARK], axis=-1)
     return np.dstack([color, alpha * 255]).round().clip(0, 255).astype(np.uint8)
 
 
+def square(half):
+    """A diamond, by half of its diagonal."""
+    return [(0, half), (half, 0), (0, -half), (-half, 0)]
+
+
+def sign():
+    """Background of a road sign."""
+    return texture(rounded(mask(256, square(.45)), .02), outline=.018, shadow=.07, strength=.5, shade=.9)
+
+
+def sign_face(degrees):
+    """Border and arrow of a road sign, with no outline."""
+    border = ImageChops.subtract(rounded(mask(256, square(.415)), .016), rounded(mask(256, square(.375)), .012))
+    arrow = [(0, .25), (.215, .02), (.075, .02), (.075, -.235), (-.075, -.235), (-.075, .02), (-.215, .02)]
+    m = ImageChops.lighter(border, mask(256, turned(arrow, degrees)))
+    alpha = np.asarray(m.resize((256, 256), Image.LANCZOS))
+    return np.dstack([np.full((256, 256, 3), 255, dtype=np.uint8), alpha])
+
+
+FLAME = points((.02, .46), ((.0, .28), (-.16, .12)), ((-.32, -.04), (-.28, -.22)), ((-.22, -.44), (.02, -.44)), ((.28, -.42), (.30, -.16)), ((.30, .0), (.19, .12)), ((.19, .02), (.12, -.02)), ((.18, .24), (.02, .46)))
+FLAME_HOLE = points((.02, -.38), ((-.14, -.36), (-.13, -.22)), ((-.11, -.12), (.0, -.03)), ((.02, -.14), (.08, -.16)), ((.16, -.34), (.02, -.38)))
+SHIELD = points((0, .45), ((.16, .36), (.35, .35)), ((.38, -.22), (0, -.45)), ((-.38, -.22), (-.35, .35)), ((-.16, .36), (0, .45)))
+
+
+def shape_flame():
+    return mask(128, FLAME, cut=[FLAME_HOLE])
+
+
+def shape_police():
+    inner = [(x * .83, y * .83 + .005) for x, y in SHIELD]
+    return ImageChops.lighter(mask(128, SHIELD, cut=[inner]), mask(128, star(0, .03, .21, .088)))
+
+
+def shape_helicopter():
+    body = points((-.08, .17), ((.36, .19), (.38, -.06)), ((.36, -.17), (.14, -.17)), (-.02, -.17), ((-.16, -.14), (-.18, .0)), (-.40, .07), (-.45, .20), (-.49, .20), (-.46, -.03), ((-.24, -.06), (-.16, .06)), ((-.14, .15), (-.08, .17)))
+    window = points((.15, .11), ((.29, .08), (.31, -.03)), (.15, -.03))
+    parts = [body, box(-.34, .27, .42, .32), box(.02, .15, .07, .29), box(-.12, -.31, .34, -.265), box(-.02, -.29, .02, -.15), box(.2, -.29, .24, -.15), window]
+    *parts, window = [[(x * .92 + .02, y * .92) for x, y in part] for part in parts]
+    return mask(128, *parts, cut=[window])
+
+
+def shape_wrench():
+    """Open at the top, held at the bottom; turned."""
+    head, handle = ellipse(0, .25, .2, .2), box(-.075, -.36, .075, .15)
+    return mask(128, turned(head, 45), turned(handle, 45), turned(ellipse(0, -.36, .075, .075), 45), cut=[turned(box(-.075, .22, .075, .5), 45)])
+
+
+def shape_pump():
+    hose = [box(.2, .16, .26, .3), box(.3, -.3, .355, .16), box(.17, -.33, .355, -.275), box(.17, -.33, .225, -.05), box(.1, -.09, .225, -.04)]
+    nozzle = [(.2, .3), (.26, .33), (.355, .2), (.355, .1), (.3, .1)]
+    return mask(128, box(-.3, -.42, .12, .42), box(-.36, -.44, .18, -.36), nozzle, *hose[1:], cut=[box(-.22, .1, .04, .32)])
+
+
+def shape_goal():
+    """A checkered flag."""
+    cells = [box(-.25 + c * .15, .4 - (r + 1) * .15, -.25 + (c + 1) * .15, .4 - r * .15) for r in range(4) for c in range(4) if (r + c) % 2]
+    return mask(128, box(-.36, -.46, -.29, .44), box(-.29, -.2, .35, .44), cut=cells)
+
+
+def shape_money():
+    n = 128 * SCALE
+    m = mask(128)
+    ImageDraw.Draw(m).text((n / 2, n / 2), "$", font=ImageFont.truetype(BOLD, int(n * .92)), fill=255, anchor="mm")
+    return m
+
+
+def shape_points():
+    """A burst."""
+    tips = 9
+    burst = [((.46 if i % 4 == 0 else .36 if i % 2 == 0 else .2) * math.sin(math.pi * i / tips), (.46 if i % 4 == 0 else .36 if i % 2 == 0 else .2) * math.cos(math.pi * i / tips)) for i in range(2 * tips)]
+    return mask(128, burst)
+
+
+def shape_info():
+    return mask(128, [(-.09, .42), (.09, .42), (.055, -.14), (-.055, -.14)], ellipse(0, -.33, .095, .095))
+
+
+def shape_bad():
+    return mask(128, *(turned(box(-.085, -.44, .085, .44), a) for a in (45, -45)))
+
+
+ICONS = {"flame": shape_flame, "police": shape_police, "helicopter": shape_helicopter, "wrench": shape_wrench, "pump": shape_pump,
+         "goal": shape_goal, "money": shape_money, "points": shape_points, "info": shape_info, "bad": shape_bad}
+
+
+def diamond():
+    """White, with a dark border; its icon is drawn over it in black."""
+    return texture(mask(128, [(0, .42), (.42, 0), (0, -.42), (-.42, 0)]), outline=.045, shadow=.08, shade=.95)
+
+
+def band():
+    """A strip that fades out at both ends, with a brighter middle."""
+    w, h = 512, 32
+    side = 1 - np.abs(np.linspace(-1, 1, w, dtype=np.float32))
+    out = np.full((h, w, 4), 255, dtype=np.float32)
+    out[..., 3] = (.55 * np.clip(side / .55, 0, 1) ** 1.3 + .45 * np.clip((side - .3) / .25, 0, 1))[None, :] * 255
+    return out.round().astype(np.uint8)
+
+
+def bar(fill):
+    """
+    A bar with diagonal ends; the track is dark, with a light border. For any length, its ends are drawn at their own
+    proportions, and only the middle is stretched.
+    """
+    w, h, edge = 512, 32, 3
+    big = Image.new("L", (w * SCALE, h * SCALE), 0)
+    draw, lean, pad = ImageDraw.Draw(big), int(h * SCALE * LEAN), SCALE
+    # A border of even width along the slanted ends
+    near, far = .57, 1.77
+    shape = lambda k: [(lean + pad + k * near, pad + k), (w * SCALE - pad - k * far, pad + k), (w * SCALE - lean - pad - k * near, h * SCALE - pad - k), (pad + k * far, h * SCALE - pad - k)]
+    draw.polygon(shape(0), fill=255)
+    whole = np.asarray(big.resize((w, h), Image.LANCZOS), dtype=np.float32) / 255
+    out = np.zeros((h, w, 4), dtype=np.float32)
+    if fill:
+        out[..., :3] = (255 * np.linspace(1, .78, h))[:, None, None]
+        out[..., 3] = whole * 255
+    else:
+        inside = Image.new("L", big.size, 0)
+        ImageDraw.Draw(inside).polygon(shape(edge * SCALE), fill=255)
+        inner = np.asarray(inside.resize((w, h), Image.LANCZOS), dtype=np.float32) / 255
+        out[..., :3] = ((1 - inner) * 255)[..., None]
+        out[..., 3] = (whole - inner).clip(0, 1) * 150 + inner * 140
+    return out.round().clip(0, 255).astype(np.uint8)
+
+
+def font():
+    """Letters and words in rows, and for each its left and top, width, and advance, texels; and the advance of a space."""
+    size = CAPITALS
+    while -ImageFont.truetype(MEDIUM, size * 8).getbbox("H", anchor="ls")[1] < CAPITALS * 8:
+        size += 1
+    big = ImageFont.truetype(MEDIUM, size * SCALE)
+    base = (ROW + CAPITALS) // 2 * SCALE
+    pieces = sorted(((p, big.getlength(p) / SCALE) for p in dict.fromkeys(LETTERS + WORDS)), key=lambda p: -p[1])
+    x, y, places = 0, 0, {}
+    for p, advance in pieces:
+        wide = math.ceil(advance + 2 * ROOM)
+        if x + wide > FONT_WIDTH:
+            x, y = 0, y + ROW
+        places[p] = (x, y, wide, advance)
+        x += wide
+    height = 2 ** math.ceil(math.log2(y + ROW))
+    m = Image.new("L", (FONT_WIDTH * SCALE, height * SCALE), 0)
+    draw = ImageDraw.Draw(m)
+    for p, (x, y, _, _) in places.items():
+        draw.text(((x + ROOM) * SCALE, y * SCALE + base), p, font=big, fill=255, anchor="ls")
+    small = m.resize((FONT_WIDTH, height), Image.LANCZOS)
+    fill = np.asarray(small, dtype=np.float32) / 255
+    edge = np.asarray(small.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(1.1)), dtype=np.float32) / 255
+    color = np.stack([fill * 255 + (1 - fill) * d for d in DARK], axis=-1)
+    pixels = np.dstack([color, np.maximum(fill, edge * .8) * 255]).round().clip(0, 255).astype(np.uint8)
+    return pixels, places, big.getlength(" ") / SCALE
+
+
+def write_cs(path, pixels, places, space):
+    height, width = pixels.shape[:2]
+    quoted = lambda p: p.replace("\\", "\\\\").replace('"', '\\"')
+    rows = [f'            ["{quoted(p)}"] = new[] {{ {x / width:.6f}f, {y / height:.6f}f, {(x + wide) / width:.6f}f, {(y + ROW) / height:.6f}f, {advance / CAPITALS:.4f}f }},'
+            for p, (x, y, wide, advance) in sorted(places.items())]
+    text = f"""// Generated by RivalCars/hud/build_hud_textures.py; edit that script and run it again.
+
+namespace RivalCars.Heat
+{{
+    /// <summary>Letters and whole words in the font texture of heatrun.ytd. Sizes are shares of the height of capitals.</summary>
+    static class HudFont
+    {{
+        public const string Texture = "font";
+        /// <summary>Height of a piece, room on each of its sides, and width of a space.</summary>
+        public const float Row = {ROW / CAPITALS:.4f}f, Room = {ROOM / CAPITALS:.4f}f, Space = {space / CAPITALS:.4f}f;
+
+        /// <summary>By letter or word: u1, v1, u2, v2, and its advance.</summary>
+        public static readonly System.Collections.Generic.Dictionary<string, float[]> Pieces =
+            new System.Collections.Generic.Dictionary<string, float[]>
+        {{
+"""
+    Path(path).write_text(text + "\n".join(rows) + "\n        };\n    }\n}\n", encoding="utf-8", newline="\n")
+
+
 def write_dds(path, pixels):
-    """Uncompressed, with every mipmap."""
-    levels, image = [], Image.fromarray(pixels)
+    """Uncompressed, with every mipmap; sides are powers of 2."""
+    levels, a = [], pixels
     while True:
-        a = np.asarray(image)
         levels.append(a[..., [2, 1, 0, 3]].tobytes())
-        if image.width == 1:
+        h, w = a.shape[:2]
+        if h == w == 1:
             break
         # Colors weighted by alpha, for clean edges.
         f = a.astype(np.float32)
         f[..., :3] *= f[..., 3:] / 255
-        f = f.reshape(image.height // 2, 2, image.width // 2, 2, 4).mean(axis=(1, 3))
+        down, across = min(2, h), min(2, w)
+        f = f.reshape(h // down, down, w // across, across, 4).mean(axis=(1, 3))
         f[..., :3] = np.where(f[..., 3:] > 0, f[..., :3] * 255 / np.maximum(f[..., 3:], 1e-3), 0)
-        image = Image.fromarray(f.round().clip(0, 255).astype(np.uint8))
+        a = f.round().clip(0, 255).astype(np.uint8)
     height, width = pixels.shape[:2]
     head = struct.pack("<4s7I44x", b"DDS ", 124, 0x2100F, height, width, width * 4, 0, len(levels))
     head += struct.pack("<8I", 32, 0x41, 0, 32, 0xFF0000, 0xFF00, 0xFF, 0xFF000000) + struct.pack("<5I", 0x401008, 0, 0, 0, 0)
     Path(path).write_bytes(head + b"".join(levels))
 
 
-def tinted(pixels, size, mirror=False):
-    image = Image.fromarray(pixels).resize((size, size), Image.LANCZOS)
-    a = np.asarray(image).astype(np.float32)
-    a[..., :3] *= np.array(FLAG, dtype=np.float32) / 255
-    image = Image.fromarray(a.astype(np.uint8))
-    return image.transpose(Image.FLIP_LEFT_RIGHT) if mirror else image
+def build():
+    """Every texture by name."""
+    made = {"sign": sign(), "sign_left": sign_face(-45), "sign_right": sign_face(45), "sign_up": sign_face(0), "diamond": diamond(), "band": band(), "bar": bar(True), "bar_track": bar(False)}
+    made.update({"icon_" + name: texture(draw(), outline=.03, shade=.95) for name, draw in ICONS.items()})
+    return made
 
 
 def preview(made, path):
-    """A row per design: left, up, and right, larger, and at the size on a 1080p screen."""
-    row, top = 190, 15
-    sheet = Image.new("RGB", (1060, row * len(made)), (0, 0, 0))
-    draw = ImageDraw.Draw(sheet)
-    for y in range(sheet.height):
-        t = (y % row) / row
-        draw.line([(0, y), (sheet.width, y)], fill=(int(140 - 70 * t), int(158 - 80 * t), int(180 - 95 * t)))
-    font = ImageFont.load_default(24)
-    for i, (name, side, up) in enumerate(made):
-        y = top + i * row
-        draw.text((20, y + 70), f"{i + 1}  {name}", font=font, fill=(255, 255, 255), stroke_width=1, stroke_fill=(0, 0, 0))
-        for k, (pixels, mirror) in enumerate(((side, True), (up, False), (side, False))):
-            big, small = tinted(pixels, 160, mirror), tinted(pixels, 81, mirror)
-            sheet.paste(big, (200 + k * 175, y), big)
-            sheet.paste(small, (760 + k * 95, y + 42), small)
+    sheet = Image.new("RGB", (2068, 1460), (70, 84, 100))
+    x, y, high = 10, 10, 0
+    for name, pixels in made.items():
+        image = Image.fromarray(pixels)
+        if x + image.width > sheet.width:
+            x, y, high = 10, y + high + 14, 0
+        sheet.paste(image, (x, y), image)
+        x, high = x + image.width + 14, max(high, image.height)
     sheet.save(path)
 
 
 def main():
-    if len(sys.argv) != 2:
-        sys.exit(__doc__)
-    out = Path(sys.argv[1])
-    out.mkdir(parents=True, exist_ok=True)
-    made = []
-    for i, (name, draw) in enumerate(DESIGNS, 1):
-        side, up = texture(draw(DIAGONAL)), texture(draw(0))
-        write_dds(out / f"arrow{i}_side.dds", side)
-        write_dds(out / f"arrow{i}_up.dds", up)
-        made.append((name, side, up))
-    preview(made, out / "preview.png")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("out_dir", type=Path)
+    parser.add_argument("--cs", type=Path)
+    args = parser.parse_args()
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    made = build()
+    made["font"], places, space = font()
+    for name, pixels in made.items():
+        write_dds(args.out_dir / f"{name}.dds", pixels)
+    preview(made, args.out_dir / "preview.png")
+    if args.cs:
+        write_cs(args.cs, made["font"], places, space)
 
 
 if __name__ == "__main__":
