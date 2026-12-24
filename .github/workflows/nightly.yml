@@ -137,9 +137,21 @@ jobs:
           PREVIOUS: ${{ needs.check.outputs.previous }}
           VERSION: ${{ needs.package.outputs.version }}
         run: |
+          list_ytds() {
+            gh api "repos/$GH_REPO/git/trees/$1?recursive=1" --jq '.tree[] | select(.path | endswith(".ytd")) | "\(.sha) \(.path)"'
+          }
+
           notes="Automatic build of $GITHUB_SHA."
           if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$GITHUB_SHA" ]; then
             notes="$notes [Changes since the last nightly]($GITHUB_SERVER_URL/$GH_REPO/compare/$PREVIOUS...$GITHUB_SHA)"
+
+            # Every ytd is named if the last nightly's can't be listed.
+            old=$(list_ytds "$PREVIOUS") || old=
+            new=$(list_ytds "$GITHUB_SHA")
+            changed=$(comm -13 <(sort <<< "$old") <(sort <<< "$new") | sed 's|.*/\(.*\)|`\1`|' | sort -u | paste -sd, | sed 's/,/, /g')
+            if [ -n "$changed" ]; then
+              notes="$notes"$'\n\n'"Textures changed; when updating, reinstall these in your RPF editor: $changed"
+            fi
           fi
           if [ -n "$PREVIOUS" ]; then
             # A tag with no release is left if an earlier run failed here.
