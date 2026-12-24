@@ -585,6 +585,25 @@ namespace RivalCars.Heat
             log(I($"cop {cop.Id} taken over from a speed trap: {car.DisplayName}"));
         }
 
+        /// <summary>Gives a speed trap's car and officer back to the game, for a reading that doesn't count.</summary>
+        public static void Dismiss(int handle)
+        {
+            if (handle <= 0 || !(Entity.FromHandle(handle) is Vehicle car) || !car.Exists())
+            {
+                return;
+            }
+            Ped officer = car.Driver;
+            GameApi.Claim(car);
+            car.IsPositionFrozen = false;
+            if (officer != null && officer.Exists())
+            {
+                GameApi.Claim(officer);
+                GameApi.LetGo(officer);
+                GameApi.Release(officer);
+            }
+            GameApi.Release(car);
+        }
+
         Cop Make(Vehicle car, Ped officer, HeatConfig config, int heat)
         {
             var cop = new Cop(nextId++, car, officer, config, heat, rideTop);

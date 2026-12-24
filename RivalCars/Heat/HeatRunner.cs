@@ -953,6 +953,17 @@ namespace RivalCars.Heat
             }
         }
 
+        /// <summary>Speed traps' readings from before a respawn don't count.</summary>
+        void DropClocks()
+        {
+            trapUntil = 0;
+            while (HeatLink.Next(out int kmh, out int officer))
+            {
+                log.Event(I($"clocked at {kmh} km/h before the respawn, left out"));
+                CopFleet.Dismiss(officer);
+            }
+        }
+
         /// <summary>Police on patrol go after the player only for an offense they see, or a speed trap.</summary>
         bool IsPursued(Ped player, Entity target)
         {
@@ -1057,6 +1068,7 @@ namespace RivalCars.Heat
 
         void AfterReset(Ped player)
         {
+            DropClocks();
             guard.Refill(player);
             police.Hold(now, QuietMs);
             driveBy.Reset("after the reset", now);
