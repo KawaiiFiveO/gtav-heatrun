@@ -34,7 +34,7 @@ namespace RivalCars.Heat
         const int MostWayPoints = 250;
         /// <summary>A fork this close shows at any speed, m.</summary>
         const float LeastForkRange = 200f;
-        /// <summary>A race spot shows on the road from this far, m; its cylinder's radius and height, and its flag's height over the road and size, m.</summary>
+        /// <summary>A race spot shows on the road from this far, m; its cylinder's radius and height, and height over the road and size of the flag at the goal, m.</summary>
         const float SpotShown = 1500f, SpotRadius = 20f, SpotHigh = 7f, FlagUp = 17f, FlagSize = 14f;
         /// <summary>Between looks for another way to the goal; and the longest that rivals wait for the player at the start, ms.</summary>
         const int GuideMs = 1000, WaitMs = 20000;
@@ -42,7 +42,7 @@ namespace RivalCars.Heat
         const float LeastAgainst = 8f;
         /// <summary>From the route, m, for the player to be on another road.</summary>
         const float Beside = 60f;
-        static readonly Color GoalColor = Color.FromArgb(70, 90, 170, 255), SpotColor = Color.FromArgb(90, 255, 200, 0), FlagColor = Color.FromArgb(230, 255, 255, 255);
+        static readonly Color GoalColor = Color.FromArgb(90, 255, 200, 0), SpotColor = Color.FromArgb(70, 90, 170, 255), FlagColor = Color.FromArgb(230, 255, 255, 255);
 
         readonly Fleet fleet;
         readonly Spawner spawner;
@@ -173,7 +173,6 @@ namespace RivalCars.Heat
             {
                 Vector3 place = spots.Place(near);
                 GameApi.DrawCylinder(place - Vector3.WorldUp * 2f, SpotRadius, SpotHigh, SpotColor);
-                GameApi.DrawFlag(place + Vector3.WorldUp * FlagUp, FlagSize, FlagColor);
             }
         }
 
@@ -367,6 +366,7 @@ namespace RivalCars.Heat
                 Function.Call(Hash.SET_NEW_WAYPOINT, route.Goal.X, route.Goal.Y);
             }
             GameApi.DrawCylinder(route.Goal - Vector3.WorldUp * 2f, config.GoalRadius, 12f, GoalColor);
+            GameApi.DrawFlag(route.Goal + Vector3.WorldUp * FlagUp, FlagSize, FlagColor);
             RaceEnd end = race.Update(dt, own, route.Away(at), field, player.Speed > LeastAgainst && IsAgainst(at, facing));
             Standings = RivalRow.Order(own.Left, Enumerable.Range(0, rivals.Count).Where(i => !field[i].Out || race.IsDone(i))
                 .Select(i => (rivals[i].Name, rivals[i].CarName, field[i].Left, race.IsDone(i))));
