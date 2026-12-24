@@ -68,7 +68,7 @@ namespace RadarDetector
         /// <summary>HeatRun's police chase the player; and a run is on, as of the last settings.</summary>
         bool chased, inRun;
         bool detectorOn, missingReported, hidden, searching, starReported;
-        int spotsReported, eventsWritten;
+        int spotsReported;
         /// <summary>Null until the mod sets it.</summary>
         bool? policeShown;
         float time, wantedTime, modeTime, laserTime, sweepTime = -1f;
@@ -359,6 +359,7 @@ namespace RadarDetector
             Vector3 travel = car != null && car.Speed > 2f ? car.Velocity : ped.ForwardVector;
             bool encounter = sources.InRange.Any(s => (s.Kind == SourceKind.Trap || s.Kind == SourceKind.Moving)
                 && Signal.SegmentsFor(Math.Max(s.FrontDb, s.RearDb)) >= 3);
+            traps.Logging = config.DebugLog;
             traps.Update(now, dt, ped.Position, travel, onHighway, encounter, config);
             if (wanted > 0)
             {
@@ -368,15 +369,15 @@ namespace RadarDetector
             {
                 traps.DrawDebug(ped.Position);
             }
-            if (config.DebugLog && traps.Events.Count > eventsWritten)
+            if (traps.Events.Count > 0)
             {
                 string path = Path.Combine(Path.GetDirectoryName(logPath), "traps_debug.csv");
                 if (!File.Exists(path))
                 {
                     File.WriteAllText(path, "time,spot,event,distance,active,desired,adversarial,clocked,car\n");
                 }
-                File.AppendAllText(path, string.Join("\n", traps.Events.Skip(eventsWritten)) + "\n");
-                eventsWritten = traps.Events.Count;
+                File.AppendAllText(path, string.Join("\n", traps.Events) + "\n");
+                traps.Events.Clear();
             }
             if (!heat)
             {

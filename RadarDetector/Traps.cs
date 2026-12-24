@@ -64,8 +64,10 @@ namespace RadarDetector
 
         /// <summary>Debug: a CSV line for each spot, with how its beams were chosen; filled as they're set.</summary>
         public readonly List<string> SpotReport = new List<string>();
-        /// <summary>Debug: a CSV line for each activation, spawn, and removal, with the reason and distance.</summary>
+        /// <summary>Debug: a CSV line for each activation, spawn, and removal, with the reason and distance; cleared once written.</summary>
         public readonly List<string> Events = new List<string>();
+        /// <summary>Debug: Events are kept.</summary>
+        public bool Logging { get; set; }
         int now;
 
         public Traps(List<Spot> spots, Func<int> nextId)
@@ -351,6 +353,10 @@ namespace RadarDetector
         /// <summary>Debug: an event for the trap: time, spot, event, distance, and its state after.</summary>
         void Note(Trap t, string what, float distance)
         {
+            if (!Logging)
+            {
+                return;
+            }
             Events.Add(string.Format(CultureInfo.InvariantCulture, "{0:0.00},{1},{2},{3:0},{4},{5},{6},{7},{8}",
                 now / 1000.0, t.Index, what, distance, t.Active, t.Desired, t.Adversarial, t.Source.Clocked,
                 t.Source.Vehicle != null && t.Source.Vehicle.Exists()));
