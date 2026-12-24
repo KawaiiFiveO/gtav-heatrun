@@ -1,8 +1,5 @@
 using System;
 using System.Globalization;
-using System.IO;
-using System.Linq;
-using System.Text;
 using GTA;
 
 namespace RivalCars.Heat
@@ -11,12 +8,12 @@ namespace RivalCars.Heat
     sealed class HeatLog : IDisposable
     {
         const string Header = "time,state,heat,escape,bust,life,car,player_kmh,cop,model,task,distance,kmh,sees,body,engine,disabled,stuck,x,y,z,player_x,player_y,player_z";
-        readonly string dir;
-        StreamWriter events, cars;
+        readonly LogFile events, cars;
 
         public HeatLog(string dir)
         {
-            this.dir = dir;
+            events = new LogFile(dir, "heat_events.log", null);
+            cars = new LogFile(dir, "heat.csv", Header);
         }
 
         public bool On { get; set; }
@@ -25,8 +22,7 @@ namespace RivalCars.Heat
         {
             if (On)
             {
-                events = events ?? Open("heat_events.log", null);
-                events.WriteLine(I($"{DateTime.Now:HH:mm:ss} {Game.GameTime / 1000.0:0.00} {text}"));
+                events.Write(I($"{DateTime.Now:HH:mm:ss} {Game.GameTime / 1000.0:0.00} {text}"));
             }
         }
 
@@ -35,6 +31,7 @@ namespace RivalCars.Heat
         {
             bool on = On;
             On = true;
+            events.Retry();
             Event("error, " + during + ": " + e);
             On = on;
         }
@@ -46,34 +43,22 @@ namespace RivalCars.Heat
             {
                 return;
             }
-            cars = cars ?? Open("heat.csv", Header);
             GTA.Math.Vector3 p = cop.Body.Position, own = player.Position;
-            cars.WriteLine(I($"{Game.GameTime / 1000.0:0.00},{run},{cop.Id},{cop.Car.DisplayName},{cop.Doing},{p.DistanceTo(player.Position):0.0},{cop.Car.Speed * 3.6f:0},")
+            cars.Write(I($"{Game.GameTime / 1000.0:0.00},{run},{cop.Id},{cop.Car.DisplayName},{cop.Doing},{p.DistanceTo(player.Position):0.0},{cop.Car.Speed * 3.6f:0},")
                 + I($"{(cop.Sees ? 1 : 0)},{cop.Car.BodyHealth:0},{cop.Car.EngineHealth:0},{(cop.Condition.Disabled ? 1 : 0)},{cop.Stuck:0.0},{p.X:0.0},{p.Y:0.0},{p.Z:0.0},{own.X:0.0},{own.Y:0.0},{own.Z:0.0}"));
+        }
+
+        /// <summary>For a new run: files that couldn't be written are tried again.</summary>
+        public void Retry()
+        {
+            events.Retry();
+            cars.Retry();
         }
 
         public void Dispose()
         {
-            events?.Dispose();
-            cars?.Dispose();
-            events = cars = null;
-        }
-
-        StreamWriter Open(string name, string header)
-        {
-            string path = Path.Combine(dir, name);
-            if (header != null && File.Exists(path) && File.ReadLines(path).FirstOrDefault() != header)
-            {
-                // Of a version with other columns.
-                File.Move(path, Path.Combine(dir, I($"{Path.GetFileNameWithoutExtension(name)}-{DateTime.Now:yyyyMMdd-HHmmss}.csv")));
-            }
-            bool fresh = !File.Exists(path) || new FileInfo(path).Length == 0;
-            var writer = new StreamWriter(path, true, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
-            if (fresh && header != null)
-            {
-                writer.WriteLine(header);
-            }
-            return writer;
+            events.Dispose();
+            cars.Dispose();
         }
 
         static string I(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);

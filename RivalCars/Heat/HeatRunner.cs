@@ -166,8 +166,8 @@ namespace RivalCars.Heat
         {
             if (On)
             {
-                log.Event("run ended by " + why);
                 Close();
+                log.Event("run ended by " + why);
             }
         }
 
@@ -635,6 +635,7 @@ namespace RivalCars.Heat
                 Deny("No run during a " + busy);
                 return;
             }
+            log.Retry();
             config = HeatConfig.Load(iniPath);
             log.On = config.Log;
             heat = new HeatMeter(config);
