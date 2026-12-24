@@ -88,4 +88,4 @@ jobs:
             # A tag with no release is left if an earlier run failed here.
             gh release delete nightly --cleanup-tag --yes || gh api -X DELETE "repos/$GH_REPO/git/refs/tags/nightly"
           fi
-          gh release create nightly dist/*.zip --prerelease --target "$GITHUB_SHA" --title "HeatRun $NIGHTLY" --notes "$notes"
+          gh release create nightly dist/*.zip --latest --target "$GITHUB_SHA" --title "HeatRun $NIGHTLY" --notes "$notes"

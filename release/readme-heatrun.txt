@@ -1,5 +1,5 @@
 HeatRun {version}
-====================
+================================
 
 An experimental fork of Rival Cars/Radar Detector that adds a new game mode, HeatRun,
 that can be started by pressing F8.
