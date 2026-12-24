@@ -25,6 +25,9 @@ namespace RivalCars.Heat
             Drawn = hidden && Function.Call<bool>(Hash.IS_MINIMAP_RENDERING);
             hidden = true;
             Function.Call(Hash.DISPLAY_RADAR, false);
+            // For the rest of the frame, even when something else turns the minimap on again after this.
+            Function.Call(Hash.HIDE_MINIMAP_EXTERIOR_MAP_THIS_FRAME);
+            Function.Call(Hash.HIDE_MINIMAP_INTERIOR_MAP_THIS_FRAME);
             foreach (int part in Parts)
             {
                 Function.Call(Hash.HIDE_HUD_COMPONENT_THIS_FRAME, part);
