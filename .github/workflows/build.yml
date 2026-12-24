@@ -9,7 +9,7 @@ on:
   pull_request:
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   SHVDN_VERSION: v3.7.0-nightly.206
@@ -17,6 +17,9 @@ env:
 jobs:
   build:
     runs-on: windows-2022
+    outputs:
+      radar_version: ${{ steps.versions.outputs.radar }}
+      rivals_version: ${{ steps.versions.outputs.rivals }}
     steps:
       - uses: actions/checkout@v4
 
@@ -32,6 +35,7 @@ jobs:
 
       # A tag sets its own mod's version and packages only that mod; other builds package both, as dev versions.
       - name: Set versions
+        id: versions
         shell: pwsh
         run: |
           function Dev($project) {
@@ -48,6 +52,8 @@ jobs:
           "RADAR_VERSION=$radar" >> $env:GITHUB_ENV
           "RIVALS_VERSION=$rivals" >> $env:GITHUB_ENV
           "MODS=$mods" >> $env:GITHUB_ENV
+          "radar=$radar" >> $env:GITHUB_OUTPUT
+          "rivals=$rivals" >> $env:GITHUB_OUTPUT
 
       # Warnings, analyzers' too, fail the build here; locally they don't.
       - name: Build Radar Detector
@@ -93,12 +99,24 @@ jobs:
           name: zips-${{ github.sha }}
           path: dist/*.zip
 
+  # The only job that can write to the repo.
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: zips-${{ github.sha }}
+          path: dist
+
       # Rival Cars releases aren't marked as the repo's latest, which stays Radar Detector's.
       - name: Create draft release
-        if: github.ref_type == 'tag'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           draft: true
-          name: ${{ startsWith(github.ref_name, 'rivals-v') && format('Rival Cars {0}', env.RIVALS_VERSION) || format('Radar Detector {0}', env.RADAR_VERSION) }}
+          name: ${{ startsWith(github.ref_name, 'rivals-v') && format('Rival Cars {0}', needs.build.outputs.rivals_version) || format('Radar Detector {0}', needs.build.outputs.radar_version) }}
           make_latest: ${{ startsWith(github.ref_name, 'rivals-v') && 'false' || 'true' }}
           files: dist/*.zip
