@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GTA.Math;
 
 namespace RivalCars
@@ -204,7 +205,7 @@ namespace RivalCars
         /// <summary>By point, for Place.</summary>
         float[] racingLine = Array.Empty<float>(), lowest = Array.Empty<float>(), highest = Array.Empty<float>(), bending = Array.Empty<float>(), corner = Array.Empty<float>(), lapSlide = Array.Empty<float>(), middles = Array.Empty<float>();
         bool[] oncomingFree = Array.Empty<bool>(), recorded = Array.Empty<bool>();
-        float speed = -1f, targetSpeed = float.MaxValue, lastSide, sideAccel;
+        float speed = -1f, targetSpeed = float.MaxValue, sideAccel;
 
         /// <summary>human can have no roads. seed makes the rival's own mix of lines, drifts, and mistakes.</summary>
         public RoadDriver(float halfWidth, float halfLength, CarLimits car, Style style, HumanRoads human, int seed)
@@ -370,7 +371,6 @@ namespace RivalCars
                     p.Side += moved;
                     path[i] = p;
                 }
-                lastSide += moved;
             }
             Road = road;
             if (speed < 0f)
@@ -430,7 +430,6 @@ namespace RivalCars
             path.Clear();
             var start = new PathPoint { Time = now, Side = side };
             path.Add(start);
-            lastSide = side;
             kept = 1;
             return start;
         }
@@ -512,12 +511,51 @@ namespace RivalCars
         void SetLine(float along, bool planned)
         {
             int n = Road.Points.Length;
-            float edge = halfWidth + LineMargin, hard = 1f + PressedCurves * style.Pressure * Pressed;
-            float grip = car.Grip * style.Cornering * hard, brake = car.Brake * style.Braking * hard;
+            LinePlace[] places = FindPlaces(along, planned);
+            SetEdges(places, out float[] low, out float[] high);
+            float[] racing = RacingLine.Solve(Road, low, high);
+            line = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                line[i] = places[i].Found ? Across(i, places[i].Point) : Habit(i, racing[i], low[i], high[i], along);
+                // A recorded line can use a bit more than the lane data's side, but not a wall.
+                line[i] = Math.Max(room[i].Left + halfWidth, Math.Min(room[i].Right - halfWidth, line[i]));
+            }
+            EaseJoins(places, low, high);
+            KeepHabits(low, high);
+            TakeWrongSide(places, along);
+            for (int i = 0; style.RacingLine > 0f && i < n; i++)
+            {
+                // It's on the racing line where the laps weren't, too.
+                usedLeft[i] += (Math.Min(usedLeft[i], line[i] - UsedMargin) - usedLeft[i]) * style.RacingLine;
+                usedRight[i] += (Math.Max(usedRight[i], line[i] + UsedMargin) - usedRight[i]) * style.RacingLine;
+            }
+            if (InLineWith.HasValue)
+            {
+                float side = Road.Locate(InLineWith.Value).Side;
+                for (int i = 0; i < n; i++)
+                {
+                    line[i] = Math.Max(low[i], Math.Min(high[i], side));
+                    wrongSide[i] = 0f;
+                }
+            }
+            if (places.Any(p => p.Found))
+            {
+                line = Ease(Ease(line));
+            }
+            racingLine = racing;
+            lowest = low;
+            highest = high;
+            bending = RacingLine.Bends(Road, line);
+            SetSpeeds(places, along);
+        }
+
+        /// <summary>The place on a recorded road at each point, and Following.</summary>
+        LinePlace[] FindPlaces(float along, bool planned)
+        {
+            int n = Road.Points.Length, place = 0;
             var places = new LinePlace[n];
             Course course = null;
-            int place = 0;
-            bool any = false;
             Following = "";
             for (int i = 0; human.Courses.Count > 0 && i < n; i++)
             {
@@ -551,7 +589,6 @@ namespace RivalCars
                 if (course != null)
                 {
                     places[i] = mix.At(course, place);
-                    any = true;
                     if (Following.Length == 0 && i * Line.Step >= along)
                     {
                         float[] shares = mix.Shares(course, place);
@@ -564,8 +601,16 @@ namespace RivalCars
                     }
                 }
             }
+            return places;
+        }
 
-            float[] low = new float[n], high = new float[n];
+        /// <summary>The edges for the line at each point, and the part of the road the laps used; also narrows the room to a recorded road's edges.</summary>
+        void SetEdges(LinePlace[] places, out float[] low, out float[] high)
+        {
+            int n = places.Length;
+            float edge = halfWidth + LineMargin;
+            low = new float[n];
+            high = new float[n];
             usedLeft = new float[n];
             usedRight = new float[n];
             for (int i = 0; i < n; i++)
@@ -589,41 +634,15 @@ namespace RivalCars
                     low[i] = high[i] = (low[i] + high[i]) / 2f;
                 }
             }
-            float[] racing = RacingLine.Solve(Road, low, high);
-            line = new float[n];
-            for (int i = 0; i < n; i++)
-            {
-                line[i] = places[i].Found ? Across(i, places[i].Point) : Habit(i, racing[i], low[i], high[i], along);
-                // A recorded line can use a bit more than the lane data's side, but not a wall.
-                line[i] = Math.Max(room[i].Left + halfWidth, Math.Min(room[i].Right - halfWidth, line[i]));
-            }
-            EaseJoins(places, low, high);
-            KeepHabits(low, high);
-            TakeWrongSide(places, along);
-            for (int i = 0; style.RacingLine > 0f && i < n; i++)
-            {
-                // It's on the racing line where the laps weren't, too.
-                usedLeft[i] += (Math.Min(usedLeft[i], line[i] - UsedMargin) - usedLeft[i]) * style.RacingLine;
-                usedRight[i] += (Math.Max(usedRight[i], line[i] + UsedMargin) - usedRight[i]) * style.RacingLine;
-            }
-            if (InLineWith.HasValue)
-            {
-                float side = Road.Locate(InLineWith.Value).Side;
-                for (int i = 0; i < n; i++)
-                {
-                    line[i] = Math.Max(low[i], Math.Min(high[i], side));
-                    wrongSide[i] = 0f;
-                }
-            }
-            if (any)
-            {
-                line = Ease(Ease(line));
-            }
-            float[] bends = RacingLine.Bends(Road, line);
-            racingLine = racing;
-            lowest = low;
-            highest = high;
-            bending = bends;
+        }
+
+        /// <summary>The speed at each point of the line that still allows slowing for every curve after it, the throttle out of curves, and slides.</summary>
+        void SetSpeeds(LinePlace[] places, float along)
+        {
+            int n = line.Length;
+            float hard = 1f + PressedCurves * style.Pressure * Pressed;
+            float grip = car.Grip * style.Cornering * hard, brake = car.Brake * style.Braking * hard;
+            float[] bends = bending;
             corner = new float[n];
             lapSlide = new float[n];
             recorded = new bool[n];
@@ -1313,7 +1332,6 @@ namespace RivalCars
             // The road's direction can change from one frame to the next, as when the route changes.
             move = Math.Max(moving - MaxSideAccel * dt, Math.Min(moving + MaxSideAccel * dt, move));
             sideAccel += (Math.Max(-20f, Math.Min(20f, (move - moving) / dt)) - sideAccel) * Math.Min(1f, 6f * dt);
-            lastSide = side;
 
             float curvature = Road.CurvatureAt(here.Along + speed * 0.05f);
             float want = slide.Length > 0 && speed > MinDriftSpeed && Math.Abs(dodge) < DriftDodge && nudges.Count == 0

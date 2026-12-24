@@ -142,6 +142,24 @@ namespace RivalCars.Tests
         }
 
         [Fact]
+        public void SlowsBehindAStuckVehicleWhereThereIsNoGap()
+        {
+            var traffic = new List<Vehicle> { new Vehicle { Id = 1, Along = 320f, Speed = 22f, Stuck = true } };
+            Drive d = Run(Fast, new CarLimits(), 1, -3.4f, 3.4f, traffic, 20f);
+            Assert.False(d.Nudged || d.Touched);
+            Assert.InRange(d.Slowest, 20f, 24f);
+        }
+
+        [Fact]
+        public void PassesAStuckVehicleWhereThereIsAGap()
+        {
+            var traffic = new List<Vehicle> { new Vehicle { Id = 1, Along = 320f, Speed = 22f, Stuck = true } };
+            Drive d = Run(Fast, new CarLimits(), 3, -10f, 10f, traffic, 10f);
+            Assert.False(d.Nudged || d.Touched);
+            Assert.True(d.Slowest > 45f, $"slowed to {d.Slowest}");
+        }
+
+        [Fact]
         public void StaysBetweenTheWalls()
         {
             var traffic = Enumerable.Range(1, 8).Select(i => new Vehicle { Id = i, Along = 200f + i * 90f, Side = i % 2 == 0 ? -1.5f : 1.5f, Speed = 24f }).ToList();
