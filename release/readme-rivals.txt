@@ -22,6 +22,7 @@ To install, copy the following into the scripts/ folder, next to GTA5.exe or GTA
 
     scripts/RivalCars.dll
     scripts/RivalCars.ini
+    scripts/HeatRun.ini
     scripts/RivalCars/
 
 When updating, keep your scripts/RivalCars/names.txt if you've edited it.

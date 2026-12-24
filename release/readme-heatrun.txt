@@ -1,4 +1,4 @@
-HeatRun 0.1.0-beta.1
+HeatRun {version}
 ====================
 
 An experimental fork of Rival Cars/Radar Detector that adds a new game mode, HeatRun,
