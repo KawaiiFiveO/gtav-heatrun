@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using GTA;
 
 namespace RadarDetector
@@ -22,6 +23,17 @@ namespace RadarDetector
 
         /// <summary>given are names and values used in place of the INI's, in any section; null for none.</summary>
         public static IniFile Load(string path, IReadOnlyDictionary<string, string> given = null) => new IniFile(ScriptSettings.Load(path), given);
+
+        /// <summary>Throws for a file that's there but can't be opened; Load gives defaults for one.</summary>
+        public static void Check(string path)
+        {
+            if (File.Exists(path))
+            {
+                using (File.OpenRead(path))
+                {
+                }
+            }
+        }
 
         /// <summary>The value of name in section; fallback when it's missing or can't be read.</summary>
         public T GetValue<T>(string section, string name, T fallback)

@@ -42,8 +42,6 @@ namespace RivalCars.Heat
         public float ComboTime;
         /// <summary>Points factor of a race started during a chase.</summary>
         public float HotRace;
-        /// <summary>Most winnings of a run in each mode; saved by the mod.</summary>
-        public int Best, BestYolo;
 
         // By Heat level.
         /// <summary>Police cars around with no chase, and in one.</summary>
@@ -210,8 +208,6 @@ namespace RivalCars.Heat
                 RivalWreck = Points(ini, "RivalWreck", 250),
                 Roadblock = Points(ini, "Roadblock", 150),
                 HotRace = Clamp(ini.GetValue("Score", "HotRace", 1.5f), 1f, 10f),
-                Best = Math.Max(0, ini.GetValue("Score", "Best", 0)),
-                BestYolo = Math.Max(0, ini.GetValue("Score", "BestYolo", 0)),
                 Patrols = Levels(ini, "Patrols", 0f, 12f, 2, 3, 4, 4, 5, 6).Select(n => (int)n).ToArray(),
                 Cops = Levels(ini, "Cops", 1f, 12f, 2, 3, 4, 5, 6, 8).Select(n => (int)n).ToArray(),
                 RoadPatrol = Levels(ini, "RoadPatrol", 0f, 6f, 1, 1, 2, 2, 3, 3).Select(n => (int)n).ToArray(),

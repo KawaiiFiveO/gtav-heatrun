@@ -25,7 +25,11 @@ To install, copy the following into the scripts/ folder, next to GTA5.exe or GTA
     scripts/HeatRun.ini
     scripts/RivalCars/
 
-When updating, keep your scripts/RivalCars/names.txt if you've edited it.
+When updating, keep your own copies of these if you've edited them:
+
+    scripts/RivalCars.ini
+    scripts/HeatRun.ini
+    scripts/RivalCars/names.txt
 
 
 Usage
@@ -55,7 +59,7 @@ use completely random cars, and use only add-on cars or vanilla cars if you want
 Uninstallation
 --------------
 
-To uninstall, delete the files listed above. scripts/RivalCars/ also has your Rival Profile.
+To uninstall, delete the files listed above. scripts/RivalCars/ also has your Rival Profile and best scores.
 
 
 License

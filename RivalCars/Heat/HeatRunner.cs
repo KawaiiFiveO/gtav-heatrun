@@ -13,7 +13,7 @@ namespace RivalCars.Heat
 {
     /// <summary>
     /// HeatRun: a run, from the Start key to the next, with Heat, points, and its own police in place of the game's. Reads
-    /// HeatRun.ini at load and at each start, and saves the best score there; stations.csv and race_spots.csv are in scripts/RivalCars/.
+    /// HeatRun.ini at load and at each start; best_scores.txt, stations.csv, and race_spots.csv are in scripts/RivalCars/.
     /// </summary>
     sealed class HeatRunner : IDisposable
     {
@@ -47,6 +47,7 @@ namespace RivalCars.Heat
         readonly HeatLog log;
         readonly CopFleet police;
         readonly StationList stations;
+        readonly BestScores bests;
         readonly PursuitState pursuit = new PursuitState();
         readonly BustMeter bust = new BustMeter();
         readonly RoofTimer roof = new RoofTimer();
@@ -108,6 +109,8 @@ namespace RivalCars.Heat
             driveBy = new DriveByWatch(log.Event);
             guard = new PlayerGuard(log.Event);
             config = HeatConfig.Load(iniPath);
+            bests = new BestScores(Path.Combine(dir, "best_scores.txt"));
+            bests.Load();
         }
 
         /// <summary>A run is on.</summary>
@@ -219,10 +222,10 @@ namespace RivalCars.Heat
                 Deny("End the run first");
                 return;
             }
-            config = HeatConfig.Load(iniPath);
-            config.Mode = config.Mode == RunMode.Endless ? RunMode.Yolo : RunMode.Endless;
-            string name = RunRules.NameOf(config.Mode);
-            if (Save("HeatRun", "Mode", name))
+            bool read = ReadConfig();
+            RunMode mode = config.Mode == RunMode.Endless ? RunMode.Yolo : RunMode.Endless;
+            string name = RunRules.NameOf(mode);
+            if (read && SaveMode(name))
             {
                 Say("Mode", MessageKind.Info, RunSound.Start, name);
             }
@@ -232,11 +235,27 @@ namespace RivalCars.Heat
             }
         }
 
-        bool Save(string section, string key, string value)
+        /// <summary>Settings stay as they are if the INI can't be opened.</summary>
+        bool ReadConfig()
         {
             try
             {
-                IniEdit.Save(iniPath, section, key, value);
+                IniFile.Check(iniPath);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                log.Event("settings: INI not read, " + e.Message);
+                return false;
+            }
+            config = HeatConfig.Load(iniPath);
+            return true;
+        }
+
+        bool SaveMode(string name)
+        {
+            try
+            {
+                IniEdit.Save(iniPath, "HeatRun", "Mode", name);
                 return true;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
@@ -636,11 +655,12 @@ namespace RivalCars.Heat
                 return;
             }
             log.Retry();
-            config = HeatConfig.Load(iniPath);
+            ReadConfig();
             log.On = config.Log;
             heat = new HeatMeter(config);
             rules = new RunRules(config.Mode, config.Repairs);
-            score = new RunScore(config, Best);
+            bests.Load();
+            score = new RunScore(config, bests[rules.Mode]);
             pursuit.End();
             bust.Clear();
             car = new RunCar(vehicle, config.PlayerDamage, config.CosmeticDamage, config.MostDent);
@@ -716,32 +736,15 @@ namespace RivalCars.Heat
             }
         }
 
-        /// <summary>Of the run's mode.</summary>
-        int Best
-        {
-            get => rules.Mode == RunMode.Yolo ? config.BestYolo : config.Best;
-            set
-            {
-                if (rules.Mode == RunMode.Yolo)
-                {
-                    config.BestYolo = value;
-                }
-                else
-                {
-                    config.Best = value;
-                }
-            }
-        }
-
         void End()
         {
             score.CashOut();
             bool best = SaveBest();
-            log.Event(I($"run ended: Heat {heat.Level}, winnings {score.Winnings}, best {score.Best}"));
+            log.Event(I($"run ended: Heat {heat.Level}, winnings {score.Winnings}, best {bests[rules.Mode]}"));
             Say(best ? "Run ended, new best" : "Run ended, payout", MessageKind.Money, score.Winnings > 0 ? RunSound.CashOut : RunSound.Start, I($"{score.Winnings:N0}"));
-            if (!best && score.Best > 0)
+            if (!best && bests[rules.Mode] > 0)
             {
-                Say("Best", MessageKind.Info, RunSound.None, I($"{score.Best:N0}"));
+                Say("Best", MessageKind.Info, RunSound.None, I($"{bests[rules.Mode]:N0}"));
             }
             Close();
         }
@@ -749,14 +752,10 @@ namespace RivalCars.Heat
         /// <summary>True when this run's winnings are the most so far.</summary>
         bool SaveBest()
         {
-            bool best = score.Winnings > Best;
-            if (best)
+            bool best = bests.Beat(rules.Mode, score.Winnings, out bool saved);
+            if (!saved)
             {
-                Best = score.Best;
-                if (!Save("Score", rules.Mode == RunMode.Yolo ? "BestYolo" : "Best", score.Best.ToString(CultureInfo.InvariantCulture)))
-                {
-                    Deny("Best score not saved to the INI");
-                }
+                Deny("Best score not saved");
             }
             return best;
         }

@@ -22,6 +22,11 @@ To install, copy the following into the scripts/ folder, next to GTA5.exe:
     scripts/RadarDetector.ini
     scripts/RadarDetector/
 
+When updating, keep your own copies of these if you've edited them:
+
+    scripts/RadarDetector.ini
+    scripts/RadarDetector/spots.txt
+
 Then, in OpenIV, add Textures/radardetector.ytd to:
 
 mods/update/update.rpf/x64/textures/script_txds.rpf/
