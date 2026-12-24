@@ -1,6 +1,6 @@
 # GTAV-HeatRun
 
-Experimental fork of [Rival Cars](https://github.com/KawaiiFiveO/gtav-radardetector) for Grand Theft Auto V.
+Experimental fork of [Radar Detector and Rival Cars](https://github.com/KawaiiFiveO/gtav-radardetector) for Grand Theft Auto V.
 
 ### Requirements (Legacy)
 
@@ -21,6 +21,8 @@ Experimental fork of [Rival Cars](https://github.com/KawaiiFiveO/gtav-radardetec
 ### From prebuilt package
 
 Install the requirements, then download the latest [Nightly release](https://github.com/KawaiiFiveO/gtav-heatrun/releases) and follow the instructions in `readme-heatrun.txt`.
+
+HeatRun replaces the standard versions of Rival Cars and Radar Detector; don't install those. They are already included, and function the same outside of the HeatRun mode.
 
 ### Build from source
 
