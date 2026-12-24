@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
@@ -58,7 +59,7 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { 50f / 100f, 93.7f / 100f, 1.6f / 100f, 77.6f / 100f, 1f }, new[] { c.ChaseX, c.ChaseY, c.CarX, c.CarY, c.HudScale });
                 Assert.False(c.GameFont);
                 Assert.True(c.ShowMap && c.MapRotate && c.MapAlone);
-                Assert.Equal(new[] { 7.6f / 100f, 82.9f / 100f, 112f, 200f, 450f }, new[] { c.MapX, c.MapY, c.MapRadius, c.MapNear, c.MapFar });
+                Assert.Equal(new[] { 7.6f / 100f, 82.9f / 100f, 112f, 200f, 450f, 50f }, new[] { c.MapX, c.MapY, c.MapRadius, c.MapNear, c.MapFar, c.HeatBarSpeed });
                 Assert.Equal(RunSounds.Defaults.OrderBy(s => s.Key), c.Sounds.OrderBy(s => s.Key));
                 Assert.Equal(5, c.Spots);
                 Assert.Equal(180f, c.SpotsMove);
@@ -97,7 +98,7 @@ namespace RivalCars.Tests
             Culture.Run("pt-BR", () =>
             {
                 HeatConfig c = HeatSettings.From("[HeatRun]\nOn = false\nStart = Ctrl+F7\n[Heat]\nHeatRace1 = 12.5\nHeatTakedown = 500\nHeatBonus = -5\n"
-                    + "[Score]\nRace1 = -10\nTakedown = 9999999\nComboTime = 2.5\nHotRace = 0\nBest = 1234\n[Police]\nTrapSpeed = 5\nPatrols2 = 50\nCops0 = 0\nCars1 = f4090 ,, police\nDamage5 = 1.75\nView3 = 9000\nRammedDamage = 150\nCopHealth = -5\n[Busted]\nBustTime = 0\nMostDent = 500\n[Hud]\nCarX = 120\nScale = 0\nFont = game\n[Voices]\nOn = false\nVolume = 150\nPause = -1\nRepeat = 7.5\nOrders = 9999\n");
+                    + "[Score]\nRace1 = -10\nTakedown = 9999999\nComboTime = 2.5\nHotRace = 0\nBest = 1234\n[Police]\nTrapSpeed = 5\nPatrols2 = 50\nCops0 = 0\nCars1 = f4090 ,, police\nDamage5 = 1.75\nView3 = 9000\nRammedDamage = 150\nCopHealth = -5\n[Busted]\nBustTime = 0\nMostDent = 500\n[Hud]\nCarX = 120\nScale = 0\nFont = game\nHeatBarSpeed = -20\n[Voices]\nOn = false\nVolume = 150\nPause = -1\nRepeat = 7.5\nOrders = 9999\n");
                 Assert.False(c.On);
                 Assert.Equal(Keys.Control | Keys.F7, c.Start);
                 Assert.Equal(12.5f, c.HeatRaces[0]);
@@ -116,6 +117,7 @@ namespace RivalCars.Tests
                 Assert.Equal(1f, c.MostDent);
                 Assert.Equal(1f, c.CarX);
                 Assert.Equal(0.5f, c.HudScale);
+                Assert.Equal(0f, c.HeatBarSpeed);
                 Assert.True(c.GameFont);
                 Assert.False(c.Voices);
                 Assert.Equal(new[] { 1f, 0f, 7.5f, 600f }, new[] { c.VoiceVolume, c.VoicePause, c.VoiceRepeat, c.VoiceOrders });
@@ -394,6 +396,53 @@ namespace RivalCars.Tests
             HeatMeter heat = New();
             heat.Escape(3);
             Assert.Equal(35f, heat.Meter, 3);
+        }
+    }
+
+    public class HeatBarTests
+    {
+        static readonly HeatConfig Config = HeatSettings.From("[Heat]\nHeatTakedown = 60\n");
+
+        [Fact]
+        public void RisesAtAnEvenSpeedOverLevels()
+        {
+            var heat = new HeatMeter(Config);
+            var bar = new HeatBar();
+            heat.Takedown(false);
+            heat.Takedown(false);
+            Assert.Equal((1, 20f), (heat.Level, heat.Meter));
+            var shares = new List<(int Level, float Share)>();
+            for (int i = 0; i < 6; i++)
+            {
+                bar.Update(0.5f, heat, 50f);
+                shares.Add((bar.Level, (float)Math.Round(bar.Share, 3)));
+            }
+            Assert.Equal(new[] { (0, 0.25f), (0, 0.5f), (0, 0.75f), (1, 0f), (1, 0.2f), (1, 0.2f) }, shares);
+        }
+
+        [Fact]
+        public void FallsAtOnceAsInANewRun()
+        {
+            var heat = new HeatMeter(Config);
+            var bar = new HeatBar();
+            heat.Takedown(false);
+            bar.Update(0.1f, heat, 0f);
+            Assert.Equal(0.6f, bar.Share, 3);
+            bar.Update(0.1f, new HeatMeter(Config), 50f);
+            Assert.Equal((0, 0f), (bar.Level, bar.Share));
+        }
+
+        [Fact]
+        public void IsFullAtTheHighestLevel()
+        {
+            var heat = new HeatMeter(Config);
+            var bar = new HeatBar();
+            for (int i = 0; i < 20; i++)
+            {
+                heat.Takedown(false);
+            }
+            bar.Update(0.1f, heat, 0f);
+            Assert.Equal((HeatMeter.MaxLevel, 1f), (bar.Level, bar.Share));
         }
     }
 

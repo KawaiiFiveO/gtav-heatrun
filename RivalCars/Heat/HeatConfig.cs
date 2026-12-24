@@ -151,6 +151,9 @@ namespace RivalCars.Heat
         /// <summary>Middle of the line with the chase, and left end of the car's health, 0 to 1 across and down the screen; and size of the HUD.</summary>
         public float ChaseX, ChaseY, CarX, CarY, HudScale;
 
+        /// <summary>How fast the Heat bar fills, %/s; 0 for at once.</summary>
+        public float HeatBarSpeed;
+
         /// <summary>A round map, once heatmap.ytd is there; its middle, 0 to 1 across and down the screen, radius, in pixels of a screen 1080 high, and how far it shows at rest and at speed, m.</summary>
         public bool ShowMap;
         public float MapX, MapY, MapRadius, MapNear, MapFar;
@@ -300,6 +303,7 @@ namespace RivalCars.Heat
                 MapFar = Clamp(ini.GetValue("Map", "MapFar", 450f), 50f, 2000f),
                 MapRotate = ini.GetValue("Map", "MapRotate", true),
                 MapAlone = ini.GetValue("Map", "HideGameHud", true),
+                HeatBarSpeed = Clamp(ini.GetValue("Hud", "HeatBarSpeed", 50f), 0f, 1000f),
                 HudScale = Clamp(ini.GetValue("Hud", "Scale", 1f), 0.5f, 2f),
                 GameFont = ini.GetValue("Hud", "Font", "DIN").Trim().Equals("Game", StringComparison.OrdinalIgnoreCase),
                 Sounds = ini.GetValue("Sounds", "On", true) ? RunSounds.Defaults.ToDictionary(s => s.Key, s => ini.GetValue("Sounds", s.Key.ToString(), s.Value)) : new Dictionary<RunSound, string>(),

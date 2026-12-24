@@ -63,6 +63,7 @@ namespace RivalCars.Heat
         readonly Dictionary<int, int> rivalHits = new Dictionary<int, int>();
         readonly DriveByWatch driveBy;
         readonly MapZoom zoom = new MapZoom();
+        readonly HeatBar heatBar = new HeatBar();
         readonly WaypointGuide guide = new WaypointGuide();
         /// <summary>The player's own, outside a race; null for none.</summary>
         Vector3? waypoint;
@@ -351,7 +352,8 @@ namespace RivalCars.Heat
                 }
                 DrawWay(target);
                 HeatHud.DrawHealth(config, police.Active, target.Position);
-                HeatHud.DrawScore(config, heat, score);
+                heatBar.Update(dt, heat, config.HeatBarSpeed);
+                HeatHud.DrawScore(config, heatBar, score);
                 bool map = config.ShowMap && HeatHud.Draw.HasMap;
                 if (map)
                 {

@@ -79,7 +79,7 @@ namespace RivalCars.Tests
                 HeatHud.DrawWay(config, new Fork { Side = -1, Distance = 450f }, "ROADBLOCK, GAP ", true);
                 HeatHud.DrawMark(config, 0.22f, 0.45f, 0.7f, 1f);
                 HeatHud.DrawMark(config, 0.78f, 0.5f, 0.25f, 0.8f);
-                HeatHud.DrawScore(config, heat, score);
+                HeatHud.DrawScore(config, BarOf(heat), score);
                 if (draw.HasMap)
                 {
                     DrawMap(config, true);
@@ -107,7 +107,7 @@ namespace RivalCars.Tests
             {
                 HeatHud.DrawCompass(config, Stations(), 0, Vector3.Zero, 20f, null);
                 HeatHud.DrawWay(config, new Fork { Side = 1, Distance = 180f }, null, false);
-                HeatHud.DrawScore(config, heat, score);
+                HeatHud.DrawScore(config, BarOf(heat), score);
                 HeatHud.DrawCar(config, new RunRules(RunMode.Endless, 0), 0.22f, 1f);
                 HeatHud.DrawPursuit(config, new PursuitState(), 3, new HeliShift(), 0.55f);
                 HeatHud.DrawMessages(config, messages, 2000);
@@ -125,7 +125,7 @@ namespace RivalCars.Tests
             Show(draw, () =>
             {
                 HeatHud.DrawCompass(config, Stations(), 0, Vector3.Zero, 20f, new Vector3(1200f, 900f, 0f), new Vector3(-300f, 1500f, 0f));
-                HeatHud.DrawScore(config, new HeatMeter(config), new RunScore(config, 0));
+                HeatHud.DrawScore(config, BarOf(new HeatMeter(config)), new RunScore(config, 0));
                 DrawMap(config, false);
                 HeatHud.DrawCar(config, new RunRules(RunMode.Endless, 0), 0.9f, 1f, true);
                 HeatHud.DrawPursuit(config, pursuit, 3, new HeliShift(), 0f);
@@ -165,6 +165,13 @@ namespace RivalCars.Tests
             }
             scene.Marks.Add(new MapMark { Kind = MapMarkKind.Station, Place = at.Position + new Vector3(-160f, 210f, 0f), OnEdge = true });
             MapHud.Show(config, scene);
+        }
+
+        static HeatBar BarOf(HeatMeter heat)
+        {
+            var bar = new HeatBar();
+            bar.Update(0f, heat, 0f);
+            return bar;
         }
 
         static void Show(HudDraw draw, Action show)
