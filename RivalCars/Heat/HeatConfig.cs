@@ -7,7 +7,7 @@ using RadarDetector;
 namespace RivalCars.Heat
 {
     /// <summary>Whose police voice lines: of the files where there are any, and of the game elsewhere; of the files only; or of the game only.</summary>
-    enum VoiceSource { Auto, Nfs, Game }
+    enum VoiceSource { Auto, Files, Game }
 
     /// <summary>What leads to a race's goal on the map: a line over the race's roads, the game's waypoint, or nothing.</summary>
     enum RaceGuide { Route, Waypoint, None }
@@ -18,7 +18,7 @@ namespace RivalCars.Heat
         /// <summary>HeatRun's keys work.</summary>
         public bool On;
         public Keys Start;
-        /// <summary>Calls rivals for a race.</summary>
+        /// <summary>Debug: calls rivals for a race.</summary>
         public Keys Race;
         /// <summary>For the next run, switched by a key; and repairs in a Yolo run.</summary>
         public RunMode Mode;
@@ -185,7 +185,7 @@ namespace RivalCars.Heat
             {
                 On = ini.GetValue("HeatRun", "On", true),
                 Start = KeyName.TryParse(ini.GetValue("HeatRun", "Start", "F8"), out Keys start) ? start : Keys.None,
-                Race = KeyName.TryParse(ini.GetValue("HeatRun", "Race", "Shift+F8"), out Keys race) ? race : Keys.None,
+                Race = KeyName.TryParse(ini.GetValue("Debug", "Race", "None"), out Keys race) ? race : Keys.None,
                 Mode = Enum.TryParse(ini.GetValue("HeatRun", "Mode", "Endless").Trim(), true, out RunMode mode) && Enum.IsDefined(typeof(RunMode), mode) ? mode : RunMode.Endless,
                 SwitchMode = KeyName.TryParse(ini.GetValue("HeatRun", "SwitchMode", "Ctrl+F8"), out Keys change) ? change : Keys.None,
                 Repairs = (int)Clamp(ini.GetValue("HeatRun", "Repairs", 5f), 0f, 100f),

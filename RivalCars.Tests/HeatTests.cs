@@ -30,7 +30,7 @@ namespace RivalCars.Tests
             {
                 Assert.True(c.On);
                 Assert.Equal(Keys.F8, c.Start);
-                Assert.Equal(Keys.Shift | Keys.F8, c.Race);
+                Assert.Equal(Keys.None, c.Race);
                 Assert.Equal(new[] { 4000f, 6000f, 25f, 1000f, 400f }, new[] { c.RaceShortest, c.RaceLongest, c.GoalRadius, c.RaceLeave, c.RaceTimeout });
                 Assert.Equal(new[] { 60f, 180f, 0.5f, 0.03f }, new[] { c.StationSpeed, c.StationCooldown, c.CompassX, c.CompassY });
                 Assert.True(c.SpeedingAnyHeat && c.StationBlips && c.ShowCompass);
@@ -150,6 +150,9 @@ namespace RivalCars.Tests
 
         [Fact]
         public void KeyCanBeTurnedOff() => Assert.Equal(Keys.None, HeatSettings.From("[HeatRun]\nStart = None\n").Start);
+
+        [Fact]
+        public void RaceKeyIsADebugKey() => Assert.Equal(Keys.Shift | Keys.F8, HeatSettings.From("[Debug]\nRace = Shift+F8\n").Race);
     }
 
     public class RunSoundsTests

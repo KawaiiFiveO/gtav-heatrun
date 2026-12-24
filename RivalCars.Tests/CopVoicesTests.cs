@@ -322,7 +322,7 @@ namespace RivalCars.Tests
 
         [Theory]
         [InlineData("", "Auto")]
-        [InlineData("Source = NFS", "Nfs")]
+        [InlineData("Source = files", "Files")]
         [InlineData("Source = game", "Game")]
         [InlineData("Source = 7", "Auto")]
         [InlineData("Source = other", "Auto")]

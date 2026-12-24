@@ -676,7 +676,7 @@ namespace RivalCars.Heat
             if (config.VoiceSource != VoiceSource.Game)
             {
                 var files = new VoicePlayer(voicePath, heardPath, fleet.Random, log.Event);
-                if (files.Count > 0 || config.VoiceSource == VoiceSource.Nfs)
+                if (files.Count > 0 || config.VoiceSource == VoiceSource.Files)
                 {
                     return files;
                 }
