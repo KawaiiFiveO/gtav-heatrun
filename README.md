@@ -1,6 +1,6 @@
-# GTAV-RadarDetector
+# GTAV-HeatRun
 
-Radar detector mod for Grand Theft Auto V.
+Experimental fork of [Rival Cars](https://github.com/KawaiiFiveO/gtav-radardetector) for Grand Theft Auto V.
 
 ### Requirements (Legacy)
 
@@ -20,7 +20,7 @@ Radar detector mod for Grand Theft Auto V.
 
 ### From prebuilt package
 
-Install the requirements, then download the latest [Release](https://github.com/KawaiiFiveO/gtav-radardetector/releases) and follow the instructions in `readme.txt`.
+Install the requirements, then download the latest Pre-release and follow the instructions in `readme.txt`.
 
 ### Build from source
 
@@ -30,9 +30,10 @@ To build, copy `GameDir.props.example` to `GameDir.props`, set `GameDir` to the 
 
 ```
 dotnet build RadarDetector -c Release
+dotnet build RivalCars -c Release
 ```
 
-To build and deploy to the game's `scripts/` folder, run `deploy.ps1`.
+To build and deploy to the game's `scripts/` folder, run `deploy.ps1 -Rivals`.
 
 ## Mods
 
@@ -49,9 +50,9 @@ Features:
 - Arcade mode hides police from the minimap, showing them on the detector instead
 - Over 100 hand-placed speed trap locations that police rotate between, in shifts
 
-### Rival Cars
+### Rival Cars (HeatRun)
 
-Adds rival cars: NPC drivers that race through traffic in supercars/sports cars.
+Adds rival cars: NPC drivers that race through traffic in supercars/sports cars. Also adds the new HeatRun game mode, featuring high-speed chases.
 
 Features:
 
@@ -60,7 +61,9 @@ Features:
 - Proficient racing AI, based on human input (it cheats a bit too)
 - Radar Detector integration: radar cops will chase speeding rival cars, rivals will slow for radar
 - Learns your style - share your Rival Profile with others and race them (inspired by Drivatar)
+- HeatRun: Start a Run for non-stop driving action. Race rivals, wreck/outrun cops, and rack up points!
 
 ## Licenses
 
 RadarDetector - 0BSD
+RivalCars - 0BSD

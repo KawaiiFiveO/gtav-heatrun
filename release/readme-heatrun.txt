@@ -1,0 +1,50 @@
+HeatRun 0.1.0-beta.1
+====================
+
+An experimental fork of Rival Cars/Radar Detector that adds a new game mode, HeatRun,
+that can be started by pressing F8.
+
+
+Installation
+------------
+
+HeatRun replaces the standard Radar Detector and Rival Cars script files. Follow the instructions
+in their readme.txt files to install them.
+
+Additionally, in your RPF editor, add heatrun.ytd and heatmap.ytd to:
+
+mods/update/update.rpf/x64/textures/script_txds.rpf/
+
+These files are required for the custom HUD to function.
+
+Optional: Download and install voices.zip in the scripts/RivalCars/ directory for alternate police
+voiceovers. If not present, standard GTA V police voices will be used.
+
+Optional: Compatible with DriftPhysicsV for nitro, speedometer, manual transmission, etc.
+
+
+Gameplay
+--------
+
+Get in any car of your choice, and start a Run by pressing F8. You will automatically receive the
+Radar Detector if the car does not already have one.
+
+During a Run, rack up points by winning races and wrecking cops! At the Gas Stations on the map,
+cash in your points to add them to your total score. Gas Stations also repair your car. As the
+Heat level increases, the police get stronger, but you also earn more points.
+
+Rivals spawn continuously on the freeways, while cops drive much faster and more aggressively.
+They also take increased damage, so slam them into the walls, and keep driving nonstop!
+
+Ctrl+F8 to switch between the two modes:
+
+Endless - Getting Busted or Wasted respawns you at the nearest gas station.
+YOLO - Getting Busted or Wasted ends your run. You have 5 repairs max.
+
+
+Warning
+-------
+
+As HeatRun is an experimental mod, it will likely contain bugs, and active support is not provided.
+Police AI is only modified during a Run, so the vanilla Wanted system should continue to function
+normally outside of this game mode, but this is not guaranteed.
