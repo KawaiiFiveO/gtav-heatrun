@@ -62,11 +62,12 @@ namespace RadarDetector
         readonly Random random = new Random();
         int nextPlacement;
 
-        /// <summary>Debug: a CSV line for each spot, with how its beams were chosen; filled as they're set.</summary>
+        /// <summary>Debug, with Log: a CSV line for each spot, with how its beams were chosen; filled as they're set. The script clears it.</summary>
         public readonly List<string> SpotReport = new List<string>();
-        /// <summary>Debug: a CSV line for each activation, spawn, and removal, with the reason and distance.</summary>
+        /// <summary>Debug, with Log: a CSV line for each activation, spawn, and removal, with the reason and distance. The script clears it.</summary>
         public readonly List<string> Events = new List<string>();
         int now;
+        bool logging;
 
         public Traps(List<Spot> spots, Func<int> nextId)
         {
@@ -126,6 +127,7 @@ namespace RadarDetector
         public void Update(int now, float dt, Vector3 player, Vector3 travel, bool onHighway, bool encounter, Config config)
         {
             this.now = now;
+            logging = config.DebugLog;
             if (encounter)
             {
                 adversary.Encounter();
@@ -351,6 +353,10 @@ namespace RadarDetector
         /// <summary>Debug: an event for the trap: time, spot, event, distance, and its state after.</summary>
         void Note(Trap t, string what, float distance)
         {
+            if (!logging)
+            {
+                return;
+            }
             Events.Add(string.Format(CultureInfo.InvariantCulture, "{0:0.00},{1},{2},{3:0},{4},{5},{6},{7},{8}",
                 now / 1000.0, t.Index, what, distance, t.Active, t.Desired, t.Adversarial, t.Source.Clocked,
                 t.Source.Vehicle != null && t.Source.Vehicle.Exists()));
@@ -402,6 +408,10 @@ namespace RadarDetector
             }
             t.Source.Beams = beams;
             t.Source.Mode = receding ? RadarMode.Receding : RadarMode.Approaching;
+            if (!logging)
+            {
+                return;
+            }
             SpotReport.Add(string.Format(CultureInfo.InvariantCulture, "{0},{1:0.0},{2:0.0},{3:0.0},{4},{5:0.0},{6:0.0},{7},{8},{9:0.0},{10},{11},{12},{13},{14},{15:0.0},{16},{17},{18},{19}",
                 t.Index, spot.Position.X, spot.Position.Y, spot.Heading, found, traffic, node == Vector3.Zero ? -1f : node.DistanceTo(spot.Position),
                 lanesForward, lanesBack, median, flags, twoWay, onMedian, both, both ? "both" : Vector3.Dot(antenna, facing) > 0f ? "front" : "rear",
