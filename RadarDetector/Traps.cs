@@ -45,6 +45,8 @@ namespace RadarDetector
             public int Index;
             public Source Source;
             public bool Active, Desired, Adversarial, InstantOn, Receding, TwoAntennas, NoRoom;
+            /// <summary>Its models are requested, with no car yet.</summary>
+            public bool Loading;
             /// <summary>Removed from the spot file since load; its blip is hidden.</summary>
             public bool Unmarked;
             /// <summary>Officer left: clocked a car, drove off, or the car is gone.</summary>
@@ -193,7 +195,7 @@ namespace RadarDetector
                     {
                         Spawn(t, distance);
                     }
-                    else if (t.Source.Vehicle != null && distance > RemoveDistance)
+                    else if (distance > RemoveDistance)
                     {
                         Despawn(t, "out of range", distance);
                     }
@@ -527,10 +529,8 @@ namespace RadarDetector
         /// <summary>Requests the car's and officer's models, and spawns them on a later frame once both are loaded.</summary>
         void Spawn(Trap t, float distance)
         {
-            bool county = t.Spot.Position.Y > CountyLine;
-            string[] cars = county ? CountyCars : CityCars;
-            var carModel = new Model(cars[t.Index % cars.Length]);
-            var copModel = new Model(county ? CountyCop : CityCop);
+            (Model carModel, Model copModel) = ModelsOf(t);
+            t.Loading = true;
             bool carLoaded = GameApi.Load(carModel), copLoaded = GameApi.Load(copModel);
             if (!carLoaded || !copLoaded)
             {
@@ -546,15 +546,32 @@ namespace RadarDetector
                 }
                 return;
             }
-            t.NoRoom = false;
+            t.NoRoom = t.Loading = false;
             t.Source.Vehicle = car;
             t.Cop = GameApi.CreateCop(car, copModel);
             Note(t, "spawn", distance);
         }
 
-        /// <summary>A trap whose officer left is left to the game, which may be chasing; others are deleted.</summary>
+        static (Model Car, Model Cop) ModelsOf(Trap t)
+        {
+            bool county = t.Spot.Position.Y > CountyLine;
+            string[] cars = county ? CountyCars : CityCars;
+            return (new Model(cars[t.Index % cars.Length]), new Model(county ? CountyCop : CityCop));
+        }
+
+        /// <summary>
+        /// A trap whose officer left is left to the game, which may be chasing; others are deleted. With no car yet, releases
+        /// its models.
+        /// </summary>
         void Despawn(Trap t, string why, float distance)
         {
+            if (t.Loading)
+            {
+                t.Loading = false;
+                (Model carModel, Model copModel) = ModelsOf(t);
+                carModel.MarkAsNoLongerNeeded();
+                copModel.MarkAsNoLongerNeeded();
+            }
             Vehicle car = t.Source.Vehicle;
             if (car != null && car.Exists())
             {
