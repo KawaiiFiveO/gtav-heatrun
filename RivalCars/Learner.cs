@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using RadarDetector;
 
 namespace RivalCars
 {
@@ -427,7 +428,7 @@ namespace RivalCars
             {
                 text.Append(sum.Key).Append(" = ").Append(sum.Value.ToString("R", CultureInfo.InvariantCulture)).Append('\n');
             }
-            File.WriteAllText(path, text.ToString(), new UTF8Encoding(false));
+            TextFile.Write(path, text.ToString());
         }
 
         public static Learner Load(string path)

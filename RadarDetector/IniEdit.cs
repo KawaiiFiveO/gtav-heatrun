@@ -7,17 +7,16 @@ using System.Text;
 namespace RadarDetector
 {
     /// <summary>
-    /// Sets one key in an INI, keeping other lines, comments, and line endings. A missing key is added at the end of its
-    /// section, and a missing section at the end of the file. No game calls.
+    /// Sets one key in an INI, keeping other lines, comments, line endings, and the encoding. A missing key is added at the end
+    /// of its section, and a missing section at the end of the file. No game calls.
     /// </summary>
     static class IniEdit
     {
         public static void Save(string path, string section, string name, string value)
         {
-            byte[] bytes = File.Exists(path) ? File.ReadAllBytes(path) : Array.Empty<byte>();
-            bool bom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
-            string text = new UTF8Encoding(false).GetString(bytes, bom ? 3 : 0, bytes.Length - (bom ? 3 : 0));
-            File.WriteAllText(path, SetValue(text, section, name, value), new UTF8Encoding(bom));
+            byte[] old = File.Exists(path) ? File.ReadAllBytes(path) : Array.Empty<byte>();
+            string text = TextFile.Decode(old, out Encoding encoding, out int bom);
+            TextFile.Write(path, old.Take(bom).Concat(encoding.GetBytes(SetValue(text, section, name, value))).ToArray());
         }
 
         public static string SetValue(string text, string section, string name, string value)

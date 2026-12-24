@@ -44,6 +44,7 @@
     <Compile Include="../RadarDetector/FrameWatch.cs" Link="FrameWatch.cs" />
     <Compile Include="../RadarDetector/HeatLink.cs" Link="HeatLink.cs" />
     <Compile Include="../RadarDetector/RivalLink.cs" Link="RivalLink.cs" />
+    <Compile Include="../RadarDetector/TextFile.cs" Link="TextFile.cs" />
     <Compile Include="../RadarDetector/ScriptAudio.cs" Link="ScriptAudio.cs" />
   </ItemGroup>
 
