@@ -20,7 +20,7 @@ Experimental fork of [Rival Cars](https://github.com/KawaiiFiveO/gtav-radardetec
 
 ### From prebuilt package
 
-Install the requirements, then download the latest Pre-release and follow the instructions in `readme.txt`.
+Install the requirements, then download the latest [Pre-release](https://github.com/KawaiiFiveO/gtav-heatrun/releases) and follow the instructions in `readme.txt`.
 
 ### Build from source
 
@@ -65,5 +65,5 @@ Features:
 
 ## Licenses
 
-RadarDetector - 0BSD
+RadarDetector - 0BSD  
 RivalCars - 0BSD
