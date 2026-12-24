@@ -1,0 +1,91 @@
+# Builds HeatRun's zips each night if main has new commits since the last nightly, and replaces the "nightly"
+# pre-release with them. A manual run always builds.
+name: Nightly
+
+on:
+  schedule:
+    - cron: '17 8 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nightly
+
+env:
+  SHVDN_VERSION: v3.7.0-nightly.206
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.compare.outputs.build }}
+      previous: ${{ steps.compare.outputs.previous }}
+    steps:
+      # The nightly tag is on the commit of the last nightly.
+      - name: Compare with the last nightly
+        id: compare
+        run: |
+          previous=$(gh api "repos/$GH_REPO/git/matching-refs/tags/nightly" --jq '.[] | select(.ref == "refs/tags/nightly") | .object.sha')
+          build=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$previous" = "$GITHUB_SHA" ]; then build=false; fi
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
+  nightly:
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Download ScriptHookVDotNet
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\shvdn.zip"
+          Invoke-WebRequest "https://github.com/scripthookvdotnet/scripthookvdotnet-nightly/releases/download/$env:SHVDN_VERSION/ScriptHookVDotNet-$env:SHVDN_VERSION.zip" -OutFile $zip
+          Expand-Archive $zip "$env:RUNNER_TEMP\shvdn"
+          "GameDir=$env:RUNNER_TEMP\shvdn" >> $env:GITHUB_ENV
+
+      - name: Set version
+        shell: pwsh
+        run: |
+          "NIGHTLY=nightly-$((Get-Date).ToUniversalTime().ToString('yyyyMMdd'))-$($env:GITHUB_SHA.Substring(0, 7))" >> $env:GITHUB_ENV
+
+      - name: Build Radar Detector
+        run: dotnet build RadarDetector -c Release -warnaserror
+
+      - name: Build Rival Cars
+        run: dotnet build RivalCars -c Release -warnaserror
+
+      - name: Test Radar Detector
+        run: dotnet test RadarDetector.Tests -c Release --blame-hang-timeout 300s --blame-hang-dump-type none
+
+      - name: Test Rival Cars
+        run: dotnet test RivalCars.Tests -c Release --blame-hang-timeout 300s --blame-hang-dump-type none
+
+      - name: Package
+        run: python release/package.py heatrun $env:NIGHTLY dist --strict
+
+      # Deleted and created again, for the new date and tag.
+      - name: Replace the nightly release
+        shell: bash
+        env:
+          PREVIOUS: ${{ needs.check.outputs.previous }}
+        run: |
+          notes="Automatic build of $GITHUB_SHA."
+          if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$GITHUB_SHA" ]; then
+            notes="$notes [Changes since the last nightly]($GITHUB_SERVER_URL/$GH_REPO/compare/$PREVIOUS...$GITHUB_SHA)"
+          fi
+          if [ -n "$PREVIOUS" ]; then
+            # A tag with no release is left if an earlier run failed here.
+            gh release delete nightly --cleanup-tag --yes || gh api -X DELETE "repos/$GH_REPO/git/refs/tags/nightly"
+          fi
+          gh release create nightly dist/*.zip --prerelease --target "$GITHUB_SHA" --title "HeatRun $NIGHTLY" --notes "$notes"
