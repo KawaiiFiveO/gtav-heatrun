@@ -737,7 +737,7 @@ namespace RivalCars.Heat
             score.CashOut();
             bool best = SaveBest();
             log.Event(I($"run ended: Heat {heat.Level}, winnings {score.Winnings}, best {score.Best}"));
-            Say(best ? "Run ended, new best" : "Run ended, winnings", MessageKind.Money, score.Winnings > 0 ? RunSound.CashOut : RunSound.Start, I($"{score.Winnings:N0}"));
+            Say(best ? "Run ended, new best" : "Run ended, payout", MessageKind.Money, score.Winnings > 0 ? RunSound.CashOut : RunSound.Start, I($"{score.Winnings:N0}"));
             if (!best && score.Best > 0)
             {
                 Say("Best", MessageKind.Info, RunSound.None, I($"{score.Best:N0}"));
@@ -1044,7 +1044,7 @@ namespace RivalCars.Heat
             log.Event(I($"{(busted ? "busted" : "wasted")}: {lost} lost, car {car.Health:0.00}, life {guard.Life.Left:0.00}, dead {player.IsDead}, on fire {car.OnFire}, at {at.X:0}, {at.Y:0}, to {place.X:0}, {place.Y:0}"));
             driveBy.Reset("before the reset", now);
             HeatLink.ShareCops(0, Array.Empty<int>());
-            scene.Start(busted, lost > 0 ? I($"Stakes lost: {lost:N0}") : "", place);
+            scene.Start(busted, lost > 0 ? I($"Stake lost: {lost:N0}") : "", place);
         }
 
         /// <summary>The screen is faded out.</summary>

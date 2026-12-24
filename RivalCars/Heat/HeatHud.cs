@@ -26,7 +26,7 @@ namespace RivalCars.Heat
         /// <summary>Middle of the row with Heat and points, from the compass; of the race, or an arrow with no race; and of the arrow in a race.</summary>
         const float ScoreRow = 74f, RaceRow = 131f, ArrowRow = 164f, ArrowRaceRow = 202f;
 
-        /// <summary>Heat between stakes and winnings, and the best while cashing out would beat it.</summary>
+        /// <summary>Heat between stake and payout, and the best while cashing out would beat it.</summary>
         public static void DrawScore(HeatConfig config, HeatBar heat, RunScore score)
         {
             const float Side = 146f, Apart = 120f, Name = -14f, Value = 12f, Small = 11.3f, Large = 19f, Wide = 720f;
@@ -34,12 +34,12 @@ namespace RivalCars.Heat
             Draw.Band(0f, ScoreRow, Wide + (score.CanBeatBest ? 2f * Apart : 0f), 62f, Shade);
             Draw.Text(I($"HEAT {heat.Level}"), 0f, ScoreRow - 13f, 21f, Plain, Align.Center);
             Draw.Bar(-120f, ScoreRow + 14f, 240f, 13f, heat.Share, Hot);
-            Draw.Text("STAKES", -Side, ScoreRow + Name, Small, Soft, Align.Right);
+            Draw.Text("STAKE", -Side, ScoreRow + Name, Small, Soft, Align.Right);
             Draw.Text(I($"{score.Stakes:N0}"), -Side, ScoreRow + Value, Large, Plain, Align.Right);
             float x = Side;
             if (score.Winnings > 0)
             {
-                Draw.Text("WINNINGS", x, ScoreRow + Name, Small, Soft);
+                Draw.Text("PAYOUT", x, ScoreRow + Name, Small, Soft);
                 Draw.Text(I($"{score.Winnings:N0}"), x, ScoreRow + Value, Large, Money);
                 x += Apart;
             }
