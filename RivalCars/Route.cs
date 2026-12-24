@@ -8,7 +8,7 @@ namespace RivalCars
 {
     readonly struct RoadNode
     {
-        public const int HighwayFlag = 64;
+        public const int HighwayFlag = GameApi.HighwayFlag;
         public readonly Vector3 Position;
         /// <summary>Direction of travel past the node, flat, unit length.</summary>
         public readonly Vector3 Direction;

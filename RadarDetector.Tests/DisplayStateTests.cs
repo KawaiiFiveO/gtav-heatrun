@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Xunit;
 
@@ -392,10 +393,20 @@ namespace RadarDetector.Tests
 
     public class RivalAlertsTests
     {
+        /// <summary>An installed Rival Cars can be older or newer than Radar Detector.</summary>
+        [Fact]
+        public void SharedDataStaysTheSame()
+        {
+            Assert.Equal("RivalCars.Detectors", SharedData.RivalDetectors);
+            Assert.Equal("RadarDetector.RivalAlerts", SharedData.RivalAlerts);
+            Assert.Equal("RadarDetector.PlayerAlert", SharedData.PlayerAlert);
+            Assert.Equal(new[] { 0, 1, 2 }, new[] { (int)Band.K, (int)Band.Ka, (int)Band.Laser });
+        }
+
         [Fact]
         public void PlayersStrongestAlertIsShared()
         {
-            Assert.Equal(new[] { 0, 0, 150 }, RivalAlerts.PlayerAlert(new Bogey[0], 150f));
+            Assert.Equal(new[] { 0, 0, 150 }, RivalAlerts.PlayerAlert(Array.Empty<Bogey>(), 150f));
             var weak = new Bogey(Band.K, 1f, -20f, Arrow.Front);
             var strong = new Bogey(Band.Ka, -20f, 30f, Arrow.Rear);
             int[] alert = RivalAlerts.PlayerAlert(new[] { weak, strong }, 120f);

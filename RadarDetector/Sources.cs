@@ -53,7 +53,7 @@ namespace RadarDetector
         /// <summary>A laser trap's alert lasts this long past the beam, ms.</summary>
         const int LaserHoldMs = 500;
         /// <summary>Above the car's position, m.</summary>
-        public const float RadarHeight = 0.8f, DetectorHeight = 0.8f;
+        public const float RadarHeight = 0.8f, DetectorHeight = 0.8f, RoofHeight = 1.2f;
 
         readonly Dictionary<int, Source> police = new Dictionary<int, Source>();
         readonly Random random = new Random();
@@ -79,7 +79,7 @@ namespace RadarDetector
 
             Vector3 up = car.UpVector;
             Vector3 antenna = car.Position + up * DetectorHeight;
-            Vector3 roof = car.Position + up * 1.2f;
+            Vector3 roof = car.Position + up * RoofHeight;
             Vector3 hood = car.Position + car.ForwardVector * 1.5f + up * 0.6f;
             Vector3 forward = Signal.Flat(car.ForwardVector);
             GameApi.Weather(out int weatherFrom, out int weatherTo, out float blend);

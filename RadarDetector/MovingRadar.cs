@@ -12,7 +12,7 @@ namespace RadarDetector
     /// </summary>
     sealed class MovingRadar
     {
-        const int ScanMs = 500, HighwayFlag = 64;
+        const int ScanMs = 500;
         /// <summary>Police cars this far from the player are checked, m.</summary>
         const float ScanRadius = 400f;
         /// <summary>Released beyond this, m, or after OutOfRangeTime out of detection range, s.</summary>
@@ -71,7 +71,7 @@ namespace RadarDetector
                     continue;
                 }
                 int flags = GameApi.NodeFlags(v.Position);
-                if (flags < 0 || (flags & HighwayFlag) == 0)
+                if (flags < 0 || (flags & GameApi.HighwayFlag) == 0)
                 {
                     continue;
                 }

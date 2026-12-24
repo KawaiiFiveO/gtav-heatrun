@@ -19,7 +19,7 @@ namespace RadarDetector
     {
         /// <summary>Realistic mode mutes beeps this long into a wanted level, s.</summary>
         const float WantedMuteDelay = 2f;
-        const int PruneMs = 30000, LogMs = 200, RoadMs = 1000, HighwayFlag = 64;
+        const int PruneMs = 30000, LogMs = 200, RoadMs = 1000;
         /// <summary>Continuous driving: hitting someone on foot within this, ms, is another crime.</summary>
         const int HitPedMs = 1000;
         /// <summary>Debug: a highest wanted level raised again and again is logged once, with this long between, ms.</summary>
@@ -311,7 +311,7 @@ namespace RadarDetector
             {
                 nextRoad = now + RoadMs;
                 int flags = car != null ? GameApi.NodeFlags(car.Position) : -1;
-                onHighway = flags >= 0 && (flags & HighwayFlag) != 0;
+                onHighway = flags >= 0 && (flags & GameApi.HighwayFlag) != 0;
             }
             Vector3 travel = car != null && car.Speed > 2f ? car.Velocity : ped.ForwardVector;
             bool encounter = sources.InRange.Any(s => (s.Kind == SourceKind.Trap || s.Kind == SourceKind.Moving)

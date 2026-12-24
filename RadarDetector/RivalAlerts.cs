@@ -7,17 +7,10 @@ using GTA.Math;
 namespace RadarDetector
 {
     /// <summary>
-    /// What detectors in rivals' cars pick up, for Rival Cars. Data is shared through the script AppDomain, in .NET types
-    /// only. Sensitivity isn't applied.
+    /// What detectors in rivals' cars pick up, for Rival Cars, shared as SharedData. Sensitivity isn't applied.
     /// </summary>
     sealed class RivalAlerts
     {
-        /// <summary>From Rival Cars: Dictionary of int to bool, each rival's vehicle handle, and whether it has a detector.</summary>
-        const string Detectors = "RivalCars.Detectors";
-        /// <summary>For Rival Cars: Dictionary of int to int[], vehicle handle, and its strongest alert's Band and segments.</summary>
-        const string Alerts = "RadarDetector.RivalAlerts";
-        /// <summary>For Rival Cars: int[] of the player's strongest alert's Band and segments, 0 for none, and ClockSpeed, km/h; null with no detector.</summary>
-        const string Player = "RadarDetector.PlayerAlert";
         const int CheckMs = 200;
 
         int nextCheck;
@@ -26,7 +19,7 @@ namespace RadarDetector
 
         /// <summary>Whether a rival's car has a detector; null for any other car.</summary>
         public static bool? DetectorIn(Vehicle car) =>
-            AppDomain.CurrentDomain.GetData(Detectors) is Dictionary<int, bool> rivals && rivals.TryGetValue(car.Handle, out bool has) ? has : (bool?)null;
+            AppDomain.CurrentDomain.GetData(SharedData.RivalDetectors) is Dictionary<int, bool> rivals && rivals.TryGetValue(car.Handle, out bool has) ? has : (bool?)null;
 
         /// <summary>radar is the speed traps and moving radar transmitting; own is the player's car, or null.</summary>
         public void Update(int now, Vehicle own, ICollection<Source> radar, Config config)
@@ -36,7 +29,7 @@ namespace RadarDetector
                 return;
             }
             nextCheck = now + CheckMs;
-            var rivals = AppDomain.CurrentDomain.GetData(Detectors) as Dictionary<int, bool>;
+            var rivals = AppDomain.CurrentDomain.GetData(SharedData.RivalDetectors) as Dictionary<int, bool>;
             if (rivals == null || radar.Count == 0)
             {
                 ClearRivals();
@@ -50,7 +43,7 @@ namespace RadarDetector
                     alerts[handle] = alert;
                 }
             }
-            AppDomain.CurrentDomain.SetData(Alerts, alerts);
+            AppDomain.CurrentDomain.SetData(SharedData.RivalAlerts, alerts);
             published = true;
         }
 
@@ -59,7 +52,7 @@ namespace RadarDetector
             if (alert == null ? player != null : player == null || !alert.SequenceEqual(player))
             {
                 player = alert;
-                AppDomain.CurrentDomain.SetData(Player, alert);
+                AppDomain.CurrentDomain.SetData(SharedData.PlayerAlert, alert);
             }
         }
 
@@ -89,14 +82,14 @@ namespace RadarDetector
             if (published)
             {
                 published = false;
-                AppDomain.CurrentDomain.SetData(Alerts, null);
+                AppDomain.CurrentDomain.SetData(SharedData.RivalAlerts, null);
             }
         }
 
         /// <summary>Band and segments of the strongest source; null for none.</summary>
         static int[] Strongest(Vehicle car, IEnumerable<Source> radar, Config config)
         {
-            Vector3 up = car.UpVector, antenna = car.Position + up * Sources.DetectorHeight, roof = car.Position + up * 1.2f;
+            Vector3 up = car.UpVector, antenna = car.Position + up * Sources.DetectorHeight, roof = car.Position + up * Sources.RoofHeight;
             Vector3 forward = Signal.Flat(car.ForwardVector);
             GameApi.Weather(out int weatherFrom, out int weatherTo, out float blend);
             int[] best = null;
