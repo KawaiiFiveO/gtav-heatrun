@@ -244,6 +244,16 @@ namespace RivalCars.Heat
             }
         }
 
+        /// <summary>The text, or as many of its letters as there's room for.</summary>
+        public string Fit(string text, float height, float room)
+        {
+            while (text.Length > 0 && WidthOf(text, height) > room)
+            {
+                text = text.Substring(0, text.Length - 1).TrimEnd();
+            }
+            return text;
+        }
+
         public float WidthOf(string text, float height) =>
             FontHas(text) ? HudText.WidthOf(text) * height : GameWidth(text, height * scale / GameCapitals) * ScreenHeight * aspect / scale;
 

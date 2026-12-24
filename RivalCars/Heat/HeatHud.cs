@@ -75,11 +75,7 @@ namespace RivalCars.Heat
                 float at = racing ? Names : Edge + Space, room = End - Draw.WidthOf(lead, Letters) - Gap;
                 Draw.Text(name, at, middle, Letters, Of(Plain));
                 at += Draw.WidthOf(name, Letters) + Space;
-                string car = row.Car.ToUpperInvariant();
-                if (at + Draw.WidthOf(car, Small) <= room)
-                {
-                    Draw.Text(car, at, middle + 1.5f, Small, Color.FromArgb(alpha * 3 / 4, Soft));
-                }
+                Draw.Text(Draw.Fit(row.Car.ToUpperInvariant(), Small, room - at), at, middle + 1.5f, Small, Color.FromArgb(alpha * 3 / 4, Soft));
                 Draw.Text(lead, End, middle, Letters, Of(side), Align.Right);
                 middle += Apart;
             }

@@ -280,6 +280,38 @@ namespace RivalCars.Tests
             Assert.InRange(BarShape.Filled(240f, 13f, 0.01f), 13f, 16f);
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void LongTextsAreCutOff(bool textured)
+        {
+            const float Height = 10f;
+            const string Car = "TRANS AM 20000";
+            var draw = new RecordingDraw(HeatSettings.From(""), Usual, textured);
+            foreach (string part in new[] { Car, "TRANS AM", "TRANS", "T" })
+            {
+                Assert.Equal(part, draw.Fit(Car, Height, draw.WidthOf(part, Height) + 0.1f));
+            }
+            Assert.Equal("", draw.Fit(Car, Height, 1f));
+        }
+
+        [Theory]
+        [InlineData("Nelly", 1)]
+        [InlineData("Rustygmr", 3)]
+        public void EveryRivalHasACar(string name, int place)
+        {
+            HeatConfig config = HeatSettings.From("");
+            float Right(string car)
+            {
+                var draw = new RecordingDraw(config, Usual, true);
+                Show(draw, () => HeatHud.DrawRivals(config, 0.02f, 0.16f, new[] { new RivalRow { Name = name, Car = car, Place = place, Lead = -1234f } }));
+                // The distance is on the right, and has 7 pieces.
+                List<RecordingDraw.Item> texts = draw.Items.Where(i => i.Name == HudFont.Texture).OrderBy(i => i.X).ToList();
+                return texts.Take(texts.Count - 7).Max(i => i.X);
+            }
+            Assert.True(Right("Lamborghini Aventador LP 780-4 Ultimae") > Right("") + 0.01f);
+        }
+
         [Fact]
         public void RivalsOfTheRaceComeFirstByPlace()
         {
