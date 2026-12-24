@@ -176,7 +176,7 @@ namespace RivalCars
             float dt = Game.LastFrameTime;
             if (!started)
             {
-                if (Function.Call<bool>(Hash.IS_SCREEN_FADED_OUT))
+                if (!fleet.RoadsRead || Function.Call<bool>(Hash.IS_SCREEN_FADED_OUT))
                 {
                     return;
                 }
@@ -186,7 +186,7 @@ namespace RivalCars
                 {
                     fleet.ListCars(csv);
                 }
-                fleet.LoadRoads();
+                fleet.UseRoads();
             }
             Ped player = Game.Player.Character;
             watch.Restart();
