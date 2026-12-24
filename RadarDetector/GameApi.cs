@@ -75,12 +75,15 @@ namespace RadarDetector
             return type == 6 || type == 27;
         }
 
-        public static bool IsHudHidden()
-        {
-            return Function.Call<bool>(Hash.IS_HUD_HIDDEN) || Function.Call<bool>(Hash.IS_PAUSE_MENU_ACTIVE)
-                || Function.Call<bool>(Hash.IS_CUTSCENE_PLAYING) || Function.Call<bool>(Hash.IS_PLAYER_SWITCH_IN_PROGRESS)
-                || Function.Call<bool>(Hash.IS_SCREEN_FADED_OUT);
-        }
+        public static bool IsHudHidden() => HudHiddenBy() != null;
+
+        /// <summary>For logs; null for nothing.</summary>
+        public static string HudHiddenBy() =>
+            Function.Call<bool>(Hash.IS_HUD_HIDDEN) ? "the game"
+            : Function.Call<bool>(Hash.IS_PAUSE_MENU_ACTIVE) ? "the pause menu"
+            : Function.Call<bool>(Hash.IS_CUTSCENE_PLAYING) ? "a cutscene"
+            : Function.Call<bool>(Hash.IS_PLAYER_SWITCH_IN_PROGRESS) ? "a player switch"
+            : Function.Call<bool>(Hash.IS_SCREEN_FADED_OUT) ? "a fade" : null;
 
         /// <summary>0.9 to 1 of the screen.</summary>
         public static float SafeZone() => Function.Call<float>(Hash.GET_SAFE_ZONE_SIZE);

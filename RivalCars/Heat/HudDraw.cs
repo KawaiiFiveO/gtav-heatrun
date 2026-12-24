@@ -41,6 +41,9 @@ namespace RivalCars.Heat
         /// <summary>heatmap.ytd may be there soon.</summary>
         public bool AwaitsMap { get; private set; }
 
+        /// <summary>The game still has heatmap.ytd.</summary>
+        public bool MapInMemory => map.InMemory;
+
         /// <summary>0 to 1, for what's drawn next; back to 1 at Begin.</summary>
         public float Opacity { get; set; } = 1f;
 
@@ -90,6 +93,8 @@ namespace RivalCars.Heat
             /// <summary>Game time, ms.</summary>
             public int LoadedAt { get; private set; }
 
+            public bool InMemory => Function.Call<bool>(Hash.HAS_STREAMED_TEXTURE_DICT_LOADED, name);
+
             /// <summary>Time since the first request, ms.</summary>
             public int AskedFor(int now) => requestedAt < 0 ? 0 : now - requestedAt;
 
@@ -102,7 +107,7 @@ namespace RivalCars.Heat
                 }
                 requestedAt = requestedAt < 0 ? now : requestedAt;
                 Function.Call(Hash.REQUEST_STREAMED_TEXTURE_DICT, name, false);
-                loaded = Function.Call<bool>(Hash.HAS_STREAMED_TEXTURE_DICT_LOADED, name);
+                loaded = InMemory;
                 LoadedAt = now;
                 missing = !loaded && now - requestedAt > MissingAfterMs;
                 return loaded;

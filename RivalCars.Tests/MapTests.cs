@@ -148,4 +148,91 @@ namespace RivalCars.Tests
             Assert.InRange(after, 445f, 450f);
         }
     }
+
+    public class MapWatchTests
+    {
+        /// <summary>Frames of 100 ms after the map is there.</summary>
+        static List<string> Seen(int count, Func<int, (string HiddenBy, bool InMemory, bool Minimap)> frame)
+        {
+            var watch = new MapWatch();
+            watch.Update(0, true, null, true, false, false, 0.1f, 0);
+            return Enumerable.Range(1, count).Select(i =>
+            {
+                (string hiddenBy, bool inMemory, bool minimap) = frame(i);
+                return watch.Update(i * 100, true, hiddenBy, inMemory, minimap, minimap, 0.1f, 200 + i % 5);
+            }).Where(s => s != null).ToList();
+        }
+
+        [Fact]
+        public void TellsHowLongTheLoadTook()
+        {
+            var watch = new MapWatch();
+            Assert.Null(watch.Update(1000, false, null, false, false, false, 0.02f, 0));
+            Assert.Null(watch.Update(1020, false, null, false, false, false, 0.25f, 0));
+            Assert.Equal("round map loaded after 270 ms, 3 frames, longest 250 ms", watch.Update(1270, true, null, true, false, false, 0.02f, 0));
+        }
+
+        [Fact]
+        public void SaysNothingWhileAllIsWell() => Assert.Empty(Seen(50, i => (null, true, false)));
+
+        [Fact]
+        public void DescribesSecondsWithSomethingWrong()
+        {
+            List<string> seen = Seen(40, i => i == 12 || i == 14 ? ("a fade", true, false) : i == 25 ? (null, false, false) : (null, true, i == 26));
+            Assert.Equal(new[]
+            {
+                "round map: of 10 frames, HUD hidden in 2 by a fade, textures gone in 0, game's minimap back in 0, drawn in 0; longest frame 100 ms, up to 204 drawn",
+                "round map: of 10 frames, HUD hidden in 0, textures gone in 1, game's minimap back in 1, drawn in 1; longest frame 100 ms, up to 204 drawn",
+            }, seen);
+        }
+    }
+
+    public class ScriptWatchTests
+    {
+        /// <summary>10 s of 100 ms frames, with the minimap back in frames 32 and 57, where launcher runs, and selector always.</summary>
+        static ScriptWatch Watched(Action onList = null)
+        {
+            var watch = new ScriptWatch();
+            for (int i = 0; i < 100; i++)
+            {
+                bool back = i == 32 || i == 57;
+                watch.Update(i * 100, back, () =>
+                {
+                    onList?.Invoke();
+                    return back ? new[] { "selector", "launcher", "launcher" } : i < 50 ? new[] { "selector", "shop" } : new[] { "selector" };
+                });
+            }
+            return watch;
+        }
+
+        [Fact]
+        public void ComparesScriptsWithTheMinimapBackToTheRest() =>
+            Assert.Equal("game's minimap back in 2 frames; scripts running then/otherwise, % of 2 and 10 samples: launcher 100/0, selector 100/100", Watched().Describe());
+
+        [Fact]
+        public void ListsScriptsOnceASecondAndWithTheMinimapBack()
+        {
+            int lists = 0;
+            Watched(() => lists++);
+            Assert.Equal(12, lists);
+        }
+
+        [Fact]
+        public void SaysNothingWithTheMinimapNeverBack()
+        {
+            var watch = new ScriptWatch();
+            watch.Update(0, false, () => new[] { "selector" });
+            Assert.Null(watch.Describe());
+        }
+
+        [Fact]
+        public void StartsAgainForANewRun()
+        {
+            ScriptWatch watch = Watched();
+            watch.Reset();
+            Assert.Null(watch.Describe());
+            watch.Update(0, true, () => new[] { "selector" });
+            Assert.Equal("game's minimap back in 1 frames; scripts running then/otherwise, % of 1 and 0 samples: selector 100/0", watch.Describe());
+        }
+    }
 }

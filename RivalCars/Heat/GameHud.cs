@@ -12,9 +12,17 @@ namespace RivalCars.Heat
         static readonly int[] Parts = { 1, 3, 4, 6, 7, 8, 9, 13 };
         static bool hidden;
 
+        /// <summary>At the last Hide, the minimap was on again.</summary>
+        public static bool CameBack { get; private set; }
+
+        /// <summary>At the last Hide, the game was drawing the minimap.</summary>
+        public static bool Drawn { get; private set; }
+
         /// <summary>Call each frame.</summary>
         public static void Hide()
         {
+            CameBack = hidden && !Function.Call<bool>(Hash.IS_RADAR_HIDDEN);
+            Drawn = hidden && Function.Call<bool>(Hash.IS_MINIMAP_RENDERING);
             hidden = true;
             Function.Call(Hash.DISPLAY_RADAR, false);
             foreach (int part in Parts)
@@ -27,7 +35,7 @@ namespace RivalCars.Heat
         {
             if (hidden)
             {
-                hidden = false;
+                hidden = CameBack = Drawn = false;
                 Function.Call(Hash.DISPLAY_RADAR, true);
             }
         }
