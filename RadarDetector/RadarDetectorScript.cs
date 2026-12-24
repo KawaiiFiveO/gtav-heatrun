@@ -46,7 +46,7 @@ namespace RadarDetector
         /// <summary>Debug: last level logged, and when the player was clocked, and the highest level raised, ms.</summary>
         int loggedWanted, clockedAt = -1, raisedAt;
         readonly string spotsPath, iniPath;
-        bool powered;
+        readonly PowerSwitch power;
         int lastId, nextRoad;
         bool onHighway;
         readonly AlertBeeper beeper = new AlertBeeper();
@@ -83,7 +83,7 @@ namespace RadarDetector
             logPath = Path.Combine(dataDir, "debug.csv");
             iniPath = Path.Combine(BaseDirectory, "RadarDetector.ini");
             config = Config.Load(iniPath);
-            powered = config.On;
+            power = new PowerSwitch(config.On);
             audio = new ScriptAudio(Path.Combine(dataDir, "sounds"));
             SoundClip k = audio.Load("k"), ka = audio.Load("ka");
             kLength = k != null ? k.Frames / (float)ScriptAudio.Rate : kLength;
@@ -159,6 +159,12 @@ namespace RadarDetector
             {
                 inRun = heat;
                 ReloadConfig();
+                bool wasOn = power.On;
+                power.SetRun(heat);
+                if (wasOn && !power.On)
+                {
+                    TurnOff("run ended");
+                }
                 LogEvent("run " + (heat ? "started, settings: " + string.Join(", ", (HeatLink.Settings ?? new Dictionary<string, string>()).Select(s => s.Key + " = " + s.Value)) : "ended"));
             }
             // HeatRun clears the wanted level itself.
@@ -174,18 +180,18 @@ namespace RadarDetector
             bool spotted = heat ? chased && !wasChased : allBogeys && wanted > 0 && wasSearching && !searching;
             modeTime = mode == shownMode ? modeTime + dt : 0f;
             shownMode = mode;
-            SetPoliceShown(powered && heat ? HeatLink.Blips : !(powered && wanted > 0 && (allBogeys || config.HidePoliceRealistic)));
+            SetPoliceShown(power.On && heat ? HeatLink.Blips : !(power.On && wanted > 0 && (allBogeys || config.HidePoliceRealistic)));
             Prune(now);
 
             Ped ped = Game.Player.Character;
             Vehicle car = ped.CurrentVehicle;
             car = car != null && car.Exists() ? car : null;
-            if (powered)
+            if (power.On)
             {
                 UpdateWorld(now, dt, ped, car, wanted);
             }
             frames.Mark("traps, radar, and chases");
-            bool on = powered && car != null && HasDetector(car);
+            bool on = power.On && car != null && HasDetector(car);
             if (on && (!detectorOn || car.Handle != vehicle))
             {
                 sweepTime = 0f;
@@ -266,32 +272,37 @@ namespace RadarDetector
             }
         }
 
+        void TurnOff(string why)
+        {
+            Stop(why);
+            transmitting.Clear();
+            clocker.Readout.Clear();
+        }
+
         /// <summary>
         /// Powers the mod on or off, with a notification, and saves it to the INI, which is read again on powering on; off,
         /// there are no speed traps, moving radar, or clocking.
         /// </summary>
         void TogglePower()
         {
-            powered = !powered;
-            if (!powered)
+            power.Toggle();
+            if (!power.On)
             {
-                Stop("power off");
-                transmitting.Clear();
-                clocker.Readout.Clear();
+                TurnOff("power off");
             }
             try
             {
-                IniEdit.Save(iniPath, "Detector", "On", powered ? "true" : "false");
+                IniEdit.Save(iniPath, "Detector", "On", power.On ? "true" : "false");
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {
                 GameApi.Notify("~b~Radar Detector~w~: power not saved to the INI.");
             }
-            if (powered)
+            if (power.On)
             {
                 ReloadConfig();
             }
-            GameApi.Notify(powered ? "~b~Radar Detector~w~: on." : "~b~Radar Detector~w~: off.");
+            GameApi.Notify(power.On ? "~b~Radar Detector~w~: on." : "~b~Radar Detector~w~: off.");
         }
 
         /// <summary>Reads the INI again, with HeatRun's settings in a run; settings stay as they are if it can't be opened.</summary>
@@ -673,7 +684,7 @@ namespace RadarDetector
             soundLog.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0:0.000},{1},{2},{3},{4:0.00}", Game.GameTime / 1000.0, clip, source, priority, volume));
         }
 
-        /// <summary>Own cars always; a rival's if the rival had one; others by their class's chance.</summary>
+        /// <summary>Every car in a run of HeatRun. Otherwise, own cars always; a rival's if the rival had one; others by their class's chance.</summary>
         bool HasDetector(Vehicle car)
         {
             int model = car.Model.Hash;
@@ -682,7 +693,7 @@ namespace RadarDetector
                 known = (model, GameApi.IsPersonalVehicle(car), GameApi.Plate(car), RivalAlerts.DetectorIn(car));
                 entered[car.Handle] = known;
             }
-            return config.DebugAlwaysDetector || (config.OwnCars && known.Own)
+            return inRun || config.DebugAlwaysDetector || (config.OwnCars && known.Own)
                 || (known.Rival ?? DetectorChoice.Has(model, known.Plate, config.ChanceFor(GameApi.VehicleClass(car))));
         }
 
