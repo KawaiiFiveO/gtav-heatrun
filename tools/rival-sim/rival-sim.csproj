@@ -24,6 +24,7 @@
     <Compile Include="../../RivalCars/RoadMap.cs" Link="RoadMap.cs" />
     <Compile Include="../../RivalCars/RoutePlan.cs" Link="RoutePlan.cs" />
     <Compile Include="../../RadarDetector/GameApi.cs" Link="GameApi.cs" />
+    <Compile Include="../../RadarDetector/SafeFile.cs" Link="SafeFile.cs" />
     <Reference Include="ScriptHookVDotNet3">
       <HintPath>$(GameDir)\ScriptHookVDotNet3.dll</HintPath>
     </Reference>
