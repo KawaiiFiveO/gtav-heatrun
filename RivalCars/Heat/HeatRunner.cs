@@ -50,7 +50,7 @@ namespace RivalCars.Heat
         readonly PursuitState pursuit = new PursuitState();
         readonly BustMeter bust = new BustMeter();
         readonly RoofTimer roof = new RoofTimer();
-        readonly PlayerGuard guard = new PlayerGuard();
+        readonly PlayerGuard guard;
         readonly BigMessage message = new BigMessage();
         readonly MessageBar messages = new MessageBar();
         readonly RunSounds sounds = new RunSounds();
@@ -106,6 +106,7 @@ namespace RivalCars.Heat
             scene = new ResetScene(message, OnHidden);
             race = new HeatRace(fleet, spawner, spots, log.Event);
             driveBy = new DriveByWatch(log.Event);
+            guard = new PlayerGuard(log.Event);
             config = HeatConfig.Load(iniPath);
         }
 

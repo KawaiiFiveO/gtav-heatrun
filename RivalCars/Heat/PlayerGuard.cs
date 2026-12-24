@@ -19,11 +19,20 @@ namespace RivalCars.Heat
         /// <summary>The one protected; it stays in the game after a switch to another character.</summary>
         Ped kept;
         int usual;
+        readonly Action<string> log;
+        /// <summary>The windshield flag was found on in this run, and logged.</summary>
+        bool flagLogged;
+
+        public PlayerGuard(Action<string> log)
+        {
+            this.log = log;
+        }
 
         public Life Life { get; private set; } = new Life(1f);
 
         public void Start(Ped player)
         {
+            flagLogged = false;
             Take(player);
             Function.Call(Hash.PAUSE_DEATH_ARREST_RESTART, true);
             Function.Call(Hash.SET_FADE_OUT_AFTER_DEATH, false);
@@ -45,6 +54,7 @@ namespace RivalCars.Heat
                 // Changed by another script.
                 Protect(player, true);
             }
+            HoldInCar(player);
             // A reset or another script can change it.
             bool inCar = player.IsInVehicle();
             if (player.IsInvincible != inCar)
@@ -56,6 +66,21 @@ namespace RivalCars.Heat
             if (player.Health != full)
             {
                 player.Health = full;
+            }
+        }
+
+        /// <summary>Keeps the player from flying through the windshield; each frame, as the flag can be turned on again.</summary>
+        void HoldInCar(Ped player)
+        {
+            if (!Function.Call<bool>(Hash.GET_PED_CONFIG_FLAG, player.Handle, Windshield, true))
+            {
+                return;
+            }
+            Function.Call(Hash.SET_PED_CONFIG_FLAG, player.Handle, Windshield, false);
+            if (!flagLogged)
+            {
+                flagLogged = true;
+                log("windshield flag was on again");
             }
         }
 
