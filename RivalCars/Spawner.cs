@@ -52,8 +52,13 @@ namespace RivalCars
         /// <summary>Cars are loading.</summary>
         public bool Busy => cars.Count > 0;
 
+        /// <summary>Also releases the models of cars that weren't created, the one still loading included.</summary>
         public void Cancel()
         {
+            for (int i = spawned; i < cars.Count && i <= loaded; i++)
+            {
+                new Model(cars[i].Car.Hash).MarkAsNoLongerNeeded();
+            }
             cars.Clear();
             spots = null;
         }
@@ -114,7 +119,7 @@ namespace RivalCars
             float speed = ((Entity)player.CurrentVehicle ?? player).Speed * ToKmh;
             kind = plan.Kind(forced ? 0f : fleet.Config.OncomingChance, speed, cars.Min(Cruise));
             loadStart = nextLoad = now;
-            loaded = 0;
+            loaded = spawned = tried = 0;
             slowestLoading = slowestAfter = 0f;
             watchUntil = 0;
             creating.Reset();
@@ -167,7 +172,6 @@ namespace RivalCars
             if (spots == null)
             {
                 spots = Spots(at);
-                spawned = tried = 0;
                 watchUntil = now + WatchMs;
             }
             if (tried < spots.Count)

@@ -87,6 +87,7 @@ namespace RivalCars
             laps.Stop("script stop");
             meter.Stop("script stop");
             chase.EndChase("script stop", true);
+            spawner.Cancel();
             RemoveAll("script stop");
             fleet.Radar.Clear();
             profile.Save();
