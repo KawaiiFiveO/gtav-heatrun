@@ -986,6 +986,124 @@ namespace RivalCars.Tests
         }
     }
 
+    public class ChaseOrderTests
+    {
+        /// <summary>A chase on the freeway, with the police car behind the player, in sight of them.</summary>
+        static ChaseView Behind() => new ChaseView
+        {
+            Chase = true, InCar = true, OnRoad = true, PlayerOnRoad = true, Sees = true, Knows = true, PlayerSeen = true, RadioHeard = true, Distance = 60f, MostAttackers = 1,
+        };
+
+        /// <summary>The same, with the police car in front of the player and no sight of them.</summary>
+        static ChaseView InFront(float distance)
+        {
+            ChaseView view = Behind();
+            view.InFront = true;
+            view.Sees = view.Knows = false;
+            view.Distance = distance;
+            return view;
+        }
+
+        [Fact]
+        public void ChasesThePlayerItKnowsOf()
+        {
+            ChaseOrder order = ChaseOrder.From(Behind());
+            Assert.True(order.Chases && order.Knows && order.CanAttack);
+            Assert.False(order.Told || order.Waits || order.CatchesUp);
+        }
+
+        [Fact]
+        public void OnlySomeAttackAtOnce()
+        {
+            ChaseView view = Behind();
+            view.Attackers = 1;
+            Assert.False(ChaseOrder.From(view).CanAttack);
+            view.Attacking = true;
+            Assert.True(ChaseOrder.From(view).CanAttack);
+        }
+
+        [Fact]
+        public void CatchesUpByRadioOnTheFreewayWithNoAttack()
+        {
+            ChaseView view = Behind();
+            view.Sees = view.Knows = false;
+            ChaseOrder order = ChaseOrder.From(view);
+            Assert.True(order.Chases && order.CatchesUp);
+            Assert.False(order.Knows || order.CanAttack);
+            view.PlayerOnRoad = false;
+            Assert.False(ChaseOrder.From(view).Chases);
+            view.PlayerOnRoad = true;
+            view.RadioHeard = false;
+            Assert.False(ChaseOrder.From(view).Chases);
+        }
+
+        [Fact]
+        public void WaitsInFrontUntilThePlayerIsCloseAndSeen()
+        {
+            ChaseOrder far = ChaseOrder.From(InFront(200f)), close = ChaseOrder.From(InFront(100f));
+            Assert.True(far.Waits);
+            Assert.False(far.Told || far.Chases);
+            Assert.True(close.Told && close.Chases && close.CanAttack);
+            Assert.False(close.Waits);
+            ChaseView unseen = InFront(100f);
+            unseen.PlayerSeen = false;
+            Assert.True(ChaseOrder.From(unseen).Waits);
+        }
+
+        [Fact]
+        public void GoesOnToAPlaceAheadThePlayerIsStillComingTo()
+        {
+            ChaseView view = Behind();
+            view.Sees = false;
+            view.Ahead = view.Coming = true;
+            view.Distance = 300f;
+            Assert.False(ChaseOrder.From(view).Chases);
+            view.Sees = true;
+            Assert.True(ChaseOrder.From(view).Chases);
+        }
+
+        [Fact]
+        public void EndsAnAttackInItsBlindSpot()
+        {
+            ChaseView view = InFront(100f);
+            view.PlayerSeen = false;
+            view.Attacking = true;
+            ChaseOrder order = ChaseOrder.From(view);
+            Assert.True(order.Chases && order.CanAttack);
+            Assert.False(order.Waits);
+        }
+
+        [Fact]
+        public void GoesAfterItsRivalInAChaseOnly()
+        {
+            var view = new ChaseView { Chase = true, HasPrey = true };
+            ChaseOrder order = ChaseOrder.From(view);
+            Assert.True(order.Chases && order.CanAttack);
+            Assert.False(order.Knows);
+            view.Chase = false;
+            Assert.False(ChaseOrder.From(view).Chases);
+        }
+
+        [Fact]
+        public void APlayerOnFootIsNotChasedByCar()
+        {
+            ChaseView view = Behind();
+            view.InCar = false;
+            ChaseOrder order = ChaseOrder.From(view);
+            Assert.True(order.Knows);
+            Assert.False(order.Chases);
+        }
+
+        [Fact]
+        public void NoOneChasesWithNoChaseOn()
+        {
+            ChaseView view = Behind();
+            view.Chase = false;
+            ChaseOrder order = ChaseOrder.From(view);
+            Assert.False(order.Chases || order.Knows || order.CanAttack || order.Waits || order.Told);
+        }
+    }
+
     public class CopTacticsTests
     {
         const float Dt = 1f / 30f;

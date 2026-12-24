@@ -55,8 +55,6 @@ namespace RivalCars.Heat
         const float HeliVary = 0.25f;
         /// <summary>Between a wave's cars, ms.</summary>
         const int WaveGapMs = 1000;
-        /// <summary>Police in front of the player join the chase from this close, m.</summary>
-        const float JoinRange = 140f;
         /// <summary>Player's road of the map is this close, m.</summary>
         const float OnRoad = 14f;
         /// <summary>An officer handed over keeps the player in sight this long, ms.</summary>
@@ -194,17 +192,7 @@ namespace RivalCars.Heat
             {
                 cop.UpdateFuse(now);
             }
-            if (now >= nextMap)
-            {
-                nextMap = now + LookMs;
-                playerOnMap = ride != null && CopDriver.OnMap(fleet, ride);
-                ShareRivals(now, state, racing, target.Position, config);
-                foreach (Cop cop in Active)
-                {
-                    cop.OnMap = CopDriver.OnMap(fleet, cop.Car);
-                    cop.PreyOnMap = cop.Prey != null && CopDriver.OnMap(fleet, cop.Prey.Car);
-                }
-            }
+            LookAtMap(now, ride, target, state, racing, config);
             UpdateHelicopter(now, dt, target, state, config, heat);
             if (meetUntil >= 0)
             {
@@ -224,76 +212,20 @@ namespace RivalCars.Heat
                 {
                     takedowns.Add(kind);
                 }
-                if (!cop.Condition.Disabled)
+                if (cop.Condition.Disabled)
                 {
-                    cop.Update(dt);
-                    cop.SetDamage(now, target, NearRange);
-                    Look(cop, now, target, state, config, heat);
-                    Rival prey = cop.Prey;
-                    Vehicle chased = prey?.Car ?? ride;
-                    // A move goes on to its end, such as a block with the player in its blind spot.
-                    bool free = state == Pursuit.Chase && prey == null && !cop.Attacking, far = ride != null && cop.Car.Position.DistanceTo(ride.Position) > JoinRange;
-                    bool inFront = free && IsInFront(cop, ride);
-                    if (inFront && !far && PlayerSeen)
-                    {
-                        // Called out by those behind the player, to block.
-                        cop.Tell(now);
-                    }
-                    bool knows = state == Pursuit.Chase && (cop.Knows(now, config.LostAfter) || cop.Attacking);
-                    if (free && far && !cop.Sees && IsComing(cop, ride))
-                    {
-                        knows = false;
-                    }
-                    else if (inFront && (!knows || far))
-                    {
-                        // Drives on until the player comes.
-                        cop.Ahead = true;
-                        cop.Goal = null;
-                        knows = false;
-                    }
-                    // On the freeway behind the player, those that go by radio catch up, too.
-                    bool catches = free && !knows && !cop.Ahead && ride != null && radio.Heard && playerOnMap && cop.OnMap && cop.Driving;
-                    bool chases = chased != null && state == Pursuit.Chase && (prey != null || knows || catches);
-                    if (knows && prey == null)
-                    {
-                        cop.Chases(now);
-                        cop.Forget();
-                    }
-                    // One car after a rival can always attack.
-                    bool attacker = prey != null || cop.Attacking || knows && cops.Count(c => c.Prey == null && c.Attacking) < config.Attackers[heat];
-                    CopTask was = cop.Task;
-                    CopMove move = cop.Move;
-                    if (chases && cop.TakesRoad(now, dt, chased, prey != null ? cop.PreyOnMap : playerOnMap))
-                    {
-                        cop.DriveRoad(now, dt, chased, rideTop, fleet, config, heat, attacker, prey != null ? 0 : slot++, weather, log);
-                        if (was != CopTask.Road)
-                        {
-                            cop.SetSiren(true, true);
-                        }
-                    }
-                    else
-                    {
-                        cop.LeaveRoad();
-                        if (chases && !catches)
-                        {
-                            cop.ChaseSlow(now, dt, prey?.Driver ?? player, chased, config, heat, attacker, random);
-                            if (was != CopTask.Chase && was != CopTask.Ram && was != CopTask.Block)
-                            {
-                                cop.SetSiren(true, true);
-                            }
-                        }
-                        else
-                        {
-                            cop.StopAttack();
-                            Direct(cop, now, player, state, knows);
-                        }
-                    }
-                    if (prey == null && cop.Move != move && (cop.Move == CopMove.Ram || cop.Move == CopMove.Swipe || cop.Move == CopMove.Block || cop.Move == CopMove.Pit))
-                    {
-                        Attack = cop.Move;
-                    }
-                    cop.ShowBlip(config.CopBlips, state == Pursuit.Chase || state == Pursuit.Escaping, now);
+                    continue;
                 }
+                cop.Update(dt);
+                cop.SetDamage(now, target, NearRange);
+                Look(cop, now, target, state, config, heat);
+                CopMove move = cop.Move;
+                Drive(cop, now, dt, player, ride, state, config, heat, weather, ref slot);
+                if (cop.Prey == null && cop.Move != move && (cop.Move == CopMove.Ram || cop.Move == CopMove.Swipe || cop.Move == CopMove.Block || cop.Move == CopMove.Pit))
+                {
+                    Attack = cop.Move;
+                }
+                cop.ShowBlip(config.CopBlips, state == Pursuit.Chase || state == Pursuit.Escaping, now);
             }
             if (PlayerSeen || state == Pursuit.Patrol)
             {
@@ -308,6 +240,87 @@ namespace RivalCars.Heat
             }
             return takedowns;
         }
+
+        /// <summary>Now and then: who's on a road of the map, and which police go after rivals.</summary>
+        void LookAtMap(int now, Vehicle ride, Entity target, Pursuit state, IReadOnlyList<Rival> racing, HeatConfig config)
+        {
+            if (now < nextMap)
+            {
+                return;
+            }
+            nextMap = now + LookMs;
+            playerOnMap = ride != null && CopDriver.OnMap(fleet, ride);
+            ShareRivals(now, state, racing, target.Position, config);
+            foreach (Cop cop in Active)
+            {
+                cop.OnMap = CopDriver.OnMap(fleet, cop.Car);
+                cop.PreyOnMap = cop.Prey != null && CopDriver.OnMap(fleet, cop.Prey.Car);
+            }
+        }
+
+        /// <summary>One frame of a car that can drive. slot is the place in line of the next one after the player on the freeway.</summary>
+        void Drive(Cop cop, int now, float dt, Ped player, Vehicle ride, Pursuit state, HeatConfig config, int heat, float weather, ref int slot)
+        {
+            Rival prey = cop.Prey;
+            Vehicle chased = prey?.Car ?? ride;
+            ChaseOrder order = ChaseOrder.From(ViewOf(cop, now, ride, state, config, heat));
+            if (order.Told)
+            {
+                cop.Tell(now);
+            }
+            if (order.Waits)
+            {
+                cop.Ahead = true;
+                cop.Goal = null;
+            }
+            if (order.Knows && prey == null)
+            {
+                cop.Chases(now);
+                cop.Forget();
+            }
+            CopTask was = cop.Task;
+            if (order.Chases && cop.TakesRoad(now, dt, chased, prey != null ? cop.PreyOnMap : playerOnMap))
+            {
+                cop.DriveRoad(now, dt, chased, rideTop, fleet, config, heat, order.CanAttack, prey != null ? 0 : slot++, weather, log);
+                if (was != CopTask.Road)
+                {
+                    cop.SetSiren(true, true);
+                }
+                return;
+            }
+            cop.LeaveRoad();
+            if (order.Chases && !order.CatchesUp)
+            {
+                cop.ChaseSlow(now, dt, prey?.Driver ?? player, chased, config, heat, order.CanAttack, random);
+                if (was != CopTask.Chase && was != CopTask.Ram && was != CopTask.Block)
+                {
+                    cop.SetSiren(true, true);
+                }
+                return;
+            }
+            cop.StopAttack();
+            Direct(cop, now, player, state, order.Knows);
+        }
+
+        ChaseView ViewOf(Cop cop, int now, Vehicle ride, Pursuit state, HeatConfig config, int heat) => new ChaseView
+        {
+            Chase = state == Pursuit.Chase,
+            InCar = ride != null,
+            HasPrey = cop.Prey != null,
+            Attacking = cop.Attacking,
+            Sees = cop.Sees,
+            Knows = cop.Knows(now, config.LostAfter),
+            Ahead = cop.Ahead,
+            Coming = ride != null && IsComing(cop, ride),
+            InFront = IsInFront(cop, ride),
+            OnRoad = cop.OnMap && cop.Driving,
+            PlayerOnRoad = playerOnMap,
+            Distance = ride == null ? 0f : cop.Car.Position.DistanceTo(ride.Position),
+            PlayerSeen = PlayerSeen,
+            RadioHeard = radio.Heard,
+            Attackers = cops.Count(c => c.Prey == null && c.Attacking),
+            MostAttackers = config.Attackers[heat],
+        };
 
         /// <summary>Roadblocks on the player's road ahead, a race's route or the road straight on. True in the frame the player gets past one.</summary>
         public bool UpdateRoadblock(int now, float dt, Entity target, Pursuit state, RaceRoute route, HeatConfig config, int heat)
