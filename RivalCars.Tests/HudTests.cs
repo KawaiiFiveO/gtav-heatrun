@@ -342,6 +342,23 @@ namespace RivalCars.Tests
         }
 
         [Fact]
+        public void TheMapFadesIn()
+        {
+            Assert.Equal(new[] { 0f, 0.25f, 1f, 1f }, new[] { 0, 500, 2000, 9000 }.Select(ms => HudDraw.Faded(ms, 2f)));
+            Assert.Equal(1f, HudDraw.Faded(0, 0f));
+            HeatConfig config = HeatSettings.From("");
+            int[] Alphas(float opacity)
+            {
+                var draw = new RecordingDraw(config, Usual, true) { Opacity = opacity };
+                Show(draw, () => DrawMap(config, true));
+                return draw.Items.Select(i => (int)i.Color.A).ToArray();
+            }
+            int[] whole = Alphas(1f);
+            Assert.All(Alphas(0f), a => Assert.Equal(0, a));
+            Assert.Equal(whole.Select(a => a / 2), Alphas(0.5f));
+        }
+
+        [Fact]
         public void RivalsOfTheRaceComeFirstByPlace()
         {
             IReadOnlyList<RivalRow> race = RivalRow.Order(1000f, new[] { ("Behind", "", 1250f, false), ("Ahead", "", 900f, false), ("There", "", 0f, true) });

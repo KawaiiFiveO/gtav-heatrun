@@ -159,6 +159,8 @@ namespace RivalCars.Heat
         public float MapX, MapY, MapRadius, MapNear, MapFar;
         /// <summary>It turns with the camera; otherwise, north is up. And the game's minimap and names are hidden meanwhile.</summary>
         public bool MapRotate, MapAlone;
+        /// <summary>Time it takes to appear once it's loaded, s.</summary>
+        public float MapFadeIn;
 
         /// <summary>Texts are in the game's font, not that of heatrun.ytd.</summary>
         public bool GameFont;
@@ -303,6 +305,7 @@ namespace RivalCars.Heat
                 MapFar = Clamp(ini.GetValue("Map", "MapFar", 450f), 50f, 2000f),
                 MapRotate = ini.GetValue("Map", "MapRotate", true),
                 MapAlone = ini.GetValue("Map", "HideGameHud", true),
+                MapFadeIn = Clamp(ini.GetValue("Map", "FadeIn", 1f), 0f, 10f),
                 HeatBarSpeed = Clamp(ini.GetValue("Hud", "HeatBarSpeed", 50f), 0f, 1000f),
                 HudScale = Clamp(ini.GetValue("Hud", "Scale", 1f), 0.5f, 2f),
                 GameFont = ini.GetValue("Hud", "Font", "DIN").Trim().Equals("Game", StringComparison.OrdinalIgnoreCase),
