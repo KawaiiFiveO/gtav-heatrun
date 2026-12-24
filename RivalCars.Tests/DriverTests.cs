@@ -15,7 +15,6 @@ namespace RivalCars.Tests
         {
             public int Id;
             public float Along, Side, Speed;
-            public bool Stuck;
         }
 
         sealed class Drive
@@ -42,7 +41,7 @@ namespace RivalCars.Tests
                 {
                     int ahead = (int)(position.Y / 30f) + 1, from = Math.Max(0, ahead - 3);
                     driver.Plan(now, nodes.GetRange(from, 20), position, velocity,
-                        traffic.Select(v => new Obstacle(v.Id, new Vector3(v.Side, v.Along, 0f), new Vector3(0f, v.Speed, 0f), 1f, 2.4f, !v.Stuck)).ToList(),
+                        traffic.Select(v => new Obstacle(v.Id, new Vector3(v.Side, v.Along, 0f), new Vector3(0f, v.Speed, 0f), 1f, 2.4f, true)).ToList(),
                         (p, d, l, s) => new Room(left, right));
                     foreach (Nudge n in driver.Nudges)
                     {
