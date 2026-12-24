@@ -1,5 +1,5 @@
 # Builds HeatRun's zips each night if files other than the top-level README.md changed on main since the last
-# nightly, and replaces the "nightly" pre-release with them. A manual run always builds.
+# nightly, and replaces the "nightly" release with them. A manual run always builds.
 name: Nightly
 
 on:
@@ -8,15 +8,10 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: nightly
-
-env:
-  SHVDN_VERSION: v3.7.0-nightly.206
-  GH_TOKEN: ${{ github.token }}
-  GH_REPO: ${{ github.repository }}
 
 jobs:
   check:
@@ -28,6 +23,9 @@ jobs:
       # The nightly tag is on the commit of the last nightly.
       - name: Compare with the last nightly
         id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           previous=$(gh api "repos/$GH_REPO/git/matching-refs/tags/nightly" --jq '.[] | select(.ref == "refs/tags/nightly") | .object.sha')
           build=true
@@ -39,12 +37,38 @@ jobs:
           echo "previous=$previous" >> "$GITHUB_OUTPUT"
           echo "build=$build" >> "$GITHUB_OUTPUT"
 
-  nightly:
+  tools:
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - run: pip install numpy==2.3.2
+
+      - name: Test the tools
+        run: |
+          for test in tools/*/test_*.py; do
+            echo "== $test"
+            (cd "$(dirname "$test")" && python "$(basename "$test")")
+          done
+
+  package:
     needs: check
     if: needs.check.outputs.build == 'true'
     runs-on: windows-2022
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-python@v5
         with:
@@ -52,16 +76,22 @@ jobs:
 
       - name: Download ScriptHookVDotNet
         shell: pwsh
+        env:
+          VERSION: v3.7.0-nightly.206
+          SHA256: a5fb7dcb7e981eeec2a9885cfdb02ef6fb7a09b64e9dd59ec23fe746499b922a
         run: |
           $zip = "$env:RUNNER_TEMP\shvdn.zip"
-          Invoke-WebRequest "https://github.com/scripthookvdotnet/scripthookvdotnet-nightly/releases/download/$env:SHVDN_VERSION/ScriptHookVDotNet-$env:SHVDN_VERSION.zip" -OutFile $zip
+          Invoke-WebRequest "https://github.com/scripthookvdotnet/scripthookvdotnet-nightly/releases/download/$env:VERSION/ScriptHookVDotNet-$env:VERSION.zip" -OutFile $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash
+          if ($hash -ne $env:SHA256) { throw "ScriptHookVDotNet $env:VERSION has checksum $hash, not $env:SHA256" }
           Expand-Archive $zip "$env:RUNNER_TEMP\shvdn"
           "GameDir=$env:RUNNER_TEMP\shvdn" >> $env:GITHUB_ENV
 
       - name: Set version
+        id: version
         shell: pwsh
         run: |
-          "NIGHTLY=nightly-$((Get-Date).ToUniversalTime().ToString('yyyyMMdd'))-$($env:GITHUB_SHA.Substring(0, 7))" >> $env:GITHUB_ENV
+          "version=nightly-$((Get-Date).ToUniversalTime().ToString('yyyyMMdd'))-$($env:GITHUB_SHA.Substring(0, 7))" >> $env:GITHUB_OUTPUT
 
       - name: Build Radar Detector
         run: dotnet build RadarDetector -c Release -warnaserror
@@ -76,13 +106,36 @@ jobs:
         run: dotnet test RivalCars.Tests -c Release --blame-hang-timeout 300s --blame-hang-dump-type none
 
       - name: Package
-        run: python release/package.py heatrun $env:NIGHTLY dist --strict
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: python release/package.py heatrun $env:VERSION dist --strict
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zips
+          path: dist/*.zip
+          if-no-files-found: error
+
+  # The only job that can write to the repo; it runs none of the repo's code.
+  release:
+    needs: [check, tools, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: zips
+          path: dist
 
       # Deleted and created again, for the new date and tag.
       - name: Replace the nightly release
-        shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           PREVIOUS: ${{ needs.check.outputs.previous }}
+          VERSION: ${{ needs.package.outputs.version }}
         run: |
           notes="Automatic build of $GITHUB_SHA."
           if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$GITHUB_SHA" ]; then
@@ -92,4 +145,4 @@ jobs:
             # A tag with no release is left if an earlier run failed here.
             gh release delete nightly --cleanup-tag --yes || gh api -X DELETE "repos/$GH_REPO/git/refs/tags/nightly"
           fi
-          gh release create nightly dist/*.zip --latest --target "$GITHUB_SHA" --title "HeatRun $NIGHTLY" --notes "$notes"
+          gh release create nightly dist/*.zip --latest --target "$GITHUB_SHA" --title "HeatRun $VERSION" --notes "$notes"
