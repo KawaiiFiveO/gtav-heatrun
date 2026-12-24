@@ -412,7 +412,7 @@ namespace RivalCars.Heat
                 street = GameApi.StreetName(at);
                 areaName = GameApi.AreaName(at);
             }
-            bool chase = pursuit.State == Pursuit.Chase, searched = pursuit.State == Pursuit.Escaping || pursuit.State == Pursuit.Searching;
+            bool searched = pursuit.State == Pursuit.Escaping || pursuit.State == Pursuit.Searching;
             var scene = new MapScene
             {
                 Player = at,
@@ -421,7 +421,7 @@ namespace RivalCars.Heat
                 Range = zoom.Update(dt, target.Speed, config.MapNear, config.MapFar),
                 Way = race.On ? race.WayLine : guide.Line,
                 Own = !race.On,
-                Chase = chase || pursuit.State == Pursuit.Escaping,
+                State = pursuit.State,
                 Flash = now / FlashMs % 2 == 0,
                 Street = street,
                 Area = areaName,
@@ -451,7 +451,7 @@ namespace RivalCars.Heat
             scene.Marks.AddRange(fleet.Rivals.Where(r => r.Car.Exists() && r.Wreck == null).Select(r => new MapMark { Kind = MapMarkKind.Rival, Place = r.Car.Position, Heading = r.Car.Heading }));
             if (config.CopBlips)
             {
-                scene.Marks.AddRange(police.Active.Select(c => new MapMark { Kind = MapMarkKind.Police, Place = c.Body.Position }));
+                scene.Marks.AddRange(police.Active.Select(c => new MapMark { Kind = MapMarkKind.Police, Place = c.Body.Position, Heading = c.Body.Heading }));
                 if (police.HelicopterPlace is Vector3 heli)
                 {
                     scene.Marks.Add(new MapMark { Kind = MapMarkKind.Helicopter, Place = heli });

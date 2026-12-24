@@ -141,7 +141,7 @@ namespace RivalCars.Tests
             Assert.True(Roads.Find(new Vector3(-400f, -500f, 25f), new Vector3(1f, 0f, 0f), 80f, out MapRoad road, out float along) || Roads.Find(new Vector3(-400f, -500f, 25f), new Vector3(-1f, 0f, 0f), 80f, out road, out along));
             RoadNode at = Roads.NodeAhead(road, along, 0f);
             float heading = (float)(Math.Atan2(-at.Direction.X, at.Direction.Y) * 180.0 / Math.PI);
-            var scene = new MapScene { Player = at.Position, Heading = heading, View = heading - 4f, Range = racing ? 420f : 260f, Flash = true, Chase = racing, Street = racing ? "Del Perro Fwy" : "Vinewood Blvd", Area = racing ? "Little Seoul" : "Downtown Vinewood" };
+            var scene = new MapScene { Player = at.Position, Heading = heading, View = heading - 4f, Range = racing ? 420f : 260f, Flash = true, State = racing ? Pursuit.Chase : Pursuit.Searching, Street = racing ? "Del Perro Fwy" : "Vinewood Blvd", Area = racing ? "Little Seoul" : "Downtown Vinewood" };
             Vector3 Ahead(float distance, float side = 0f) => Roads.NodeAhead(road, along, distance).Beside(side);
             if (racing)
             {
@@ -150,7 +150,7 @@ namespace RivalCars.Tests
                 scene.Marks.Add(new MapMark { Kind = MapMarkKind.Rival, Place = Ahead(130f), Heading = heading });
                 scene.Marks.Add(new MapMark { Kind = MapMarkKind.Rival, Place = Ahead(230f), Heading = heading });
                 scene.Marks.Add(new MapMark { Kind = MapMarkKind.Roadblock, Place = Ahead(700f), OnEdge = true });
-                scene.Marks.AddRange(new[] { -90f, -140f, -220f }.Select((d, i) => new MapMark { Kind = MapMarkKind.Police, Place = at.Position + at.Direction * d + Flatland.Right(at.Direction) * (i * 6f - 6f) }));
+                scene.Marks.AddRange(new[] { -90f, -140f, -220f }.Select((d, i) => new MapMark { Kind = MapMarkKind.Police, Place = at.Position + at.Direction * d + Flatland.Right(at.Direction) * (i * 6f - 6f), Heading = heading + i * 25f }));
             }
             else
             {
@@ -161,7 +161,7 @@ namespace RivalCars.Tests
                 scene.Way = RaceRoute.Toward(Roads, at.Position, at.Direction, station).Line(250);
                 scene.Marks.Add(new MapMark { Kind = MapMarkKind.Waypoint, Place = station, OnEdge = true });
                 scene.Marks.Add(new MapMark { Kind = MapMarkKind.Spot, Place = at.Position + new Vector3(900f, 1200f, 0f), OnEdge = true });
-                scene.Marks.AddRange(new[] { new Vector3(120f, 90f, 0f), new Vector3(-60f, 150f, 0f) }.Select(d => new MapMark { Kind = MapMarkKind.Police, Place = at.Position + d }));
+                scene.Marks.AddRange(new[] { new Vector3(120f, 90f, 0f), new Vector3(-60f, 150f, 0f) }.Select(d => new MapMark { Kind = MapMarkKind.Police, Place = at.Position + d, Heading = d.X }));
             }
             scene.Marks.Add(new MapMark { Kind = MapMarkKind.Station, Place = at.Position + new Vector3(-160f, 210f, 0f), OnEdge = true });
             MapHud.Show(config, scene);
@@ -317,6 +317,28 @@ namespace RivalCars.Tests
                 return texts.Take(texts.Count - 7).Max(i => i.X);
             }
             Assert.True(Right("Lamborghini Aventador LP 780-4 Ultimae") > Right("") + 0.01f);
+        }
+
+        [Theory]
+        [InlineData(Pursuit.Chase)]
+        [InlineData(Pursuit.Escaping)]
+        [InlineData(Pursuit.Searching)]
+        [InlineData(Pursuit.Patrol)]
+        public void PoliceOnTheMapAreTrianglesInTheColorOfTheChase(object pursuit)
+        {
+            HeatConfig config = HeatSettings.From("");
+            var scene = new MapScene { State = (Pursuit)pursuit, Range = 300f, Heading = 30f, View = 30f };
+            scene.Marks.Add(new MapMark { Kind = MapMarkKind.Police, Place = new Vector3(50f, 50f, 0f), Heading = -60f });
+            var draw = new RecordingDraw(config, Usual, true);
+            Show(draw, () => MapHud.Show(config, scene));
+            // The border, then the fill.
+            RecordingDraw.Item[] parts = draw.Items.Where(i => i.Name == "diamond").ToArray();
+            Assert.Equal(2, parts.Length);
+            Assert.All(parts, p => Assert.Equal((90f, 0.5f), ((float)Math.Round(p.Turn, 2), p.V2)));
+            Assert.True(parts[0].Width > parts[1].Width && parts[0].Color.GetBrightness() == 0f);
+            Color color = parts[1].Color;
+            string seen = color.B > color.R ? "blue" : color.G > 100 ? "orange" : "red";
+            Assert.Equal((Pursuit)pursuit == Pursuit.Patrol ? "blue" : (Pursuit)pursuit == Pursuit.Chase ? "red" : "orange", seen);
         }
 
         [Fact]

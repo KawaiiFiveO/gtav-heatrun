@@ -32,8 +32,7 @@ namespace RivalCars.Heat
         /// <summary>Police search there, m; 0 for no search.</summary>
         public Vector3 SearchMiddle;
         public float SearchRadius;
-        /// <summary>Police are after the player.</summary>
-        public bool Chase;
+        public Pursuit State;
         /// <summary>Changes twice a second.</summary>
         public bool Flash;
         public string Street = "", Area = "";
@@ -43,7 +42,7 @@ namespace RivalCars.Heat
     static class MapHud
     {
         static readonly Color Plain = Color.White, Ground = Color.FromArgb(232, 16, 22, 40), Roads = Color.FromArgb(190, 204, 228), Way = Color.FromArgb(255, 204, 0), Search = Color.FromArgb(95, 225, 25, 50),
-            Money = Color.FromArgb(246, 236, 84), Red = Color.FromArgb(255, 70, 70), Blue = Color.FromArgb(80, 150, 255), Own = Color.FromArgb(186, 104, 255), Pink = Color.FromArgb(255, 110, 160), Soft = Color.FromArgb(205, 210, 222);
+            Money = Color.FromArgb(246, 236, 84), Red = Color.FromArgb(255, 70, 70), Blue = Color.FromArgb(80, 150, 255), Orange = Color.FromArgb(255, 128, 0), Own = Color.FromArgb(186, 104, 255), Grey = Color.FromArgb(200, 202, 208), Soft = Color.FromArgb(205, 210, 222);
         /// <summary>The car's health stands this far over the map.</summary>
         const float HealthOver = 24f;
 
@@ -72,7 +71,7 @@ namespace RivalCars.Heat
                 Pieces(view.Circle("map_disc", scene.SearchMiddle, scene.SearchRadius), Search);
             }
             Pieces(view.Line(scene.Way, WayWide, "map_line", "map_dot"), scene.Own ? Own : Way);
-            Color ring = !scene.Chase ? Plain : scene.Flash ? Red : Blue;
+            Color ring = scene.State != Pursuit.Chase && scene.State != Pursuit.Escaping ? Plain : scene.Flash ? Red : Blue;
             draw.MapPart("map_ring", 0f, 0f, size * MapTiles.RingSize, size * MapTiles.RingSize, 0f, ring, false);
             foreach (MapMark mark in scene.Marks.OrderBy(m => m.Kind == MapMarkKind.Waypoint ? 2 : m.Kind == MapMarkKind.Police ? 1 : 0))
             {
@@ -94,7 +93,7 @@ namespace RivalCars.Heat
 
         static void Mark(HudDraw draw, MapView view, MapMark mark, MapScene scene)
         {
-            const float Icon = 25f, Small = 21f, Arrow = 25f, BlockSize = 34f;
+            const float Icon = 25f, Arrow = 25f, CopWide = 12f, CopHigh = 17f, BlockSize = 34f;
             const int FaintAlpha = 110;
             (float x, float y) = view.OnMap(mark.Place, out bool inside);
             if (!inside && !mark.OnEdge)
@@ -120,18 +119,21 @@ namespace RivalCars.Heat
                     draw.Icon("goal", x, y, Icon * 1.25f, Plain);
                     break;
                 case MapMarkKind.Police:
-                    draw.Icon("police", x, y, Small, scene.Chase && scene.Flash ? Red : Blue);
+                    draw.Triangle(x, y, CopWide, CopHigh, view.TurnOf(mark.Heading), PoliceColor(scene.State));
                     break;
                 case MapMarkKind.Helicopter:
-                    draw.Icon("helicopter", x, y, Icon * 1.2f, scene.Flash ? Red : Blue);
+                    draw.Icon("helicopter", x, y, Icon * 1.2f, PoliceColor(scene.State));
                     break;
                 case MapMarkKind.Rival:
-                    draw.MapPart("map_rival", x, y, Arrow, Arrow, view.TurnOf(mark.Heading), Pink, true);
+                    draw.MapPart("map_rival", x, y, Arrow, Arrow, view.TurnOf(mark.Heading), Grey, true);
                     break;
                 case MapMarkKind.Roadblock:
                     draw.MapPart("map_block", x, y, BlockSize, BlockSize, 0f, Plain, true);
                     break;
             }
         }
+
+        /// <summary>Orange once they lost sight of the player.</summary>
+        static Color PoliceColor(Pursuit state) => state == Pursuit.Patrol ? Blue : state == Pursuit.Chase ? Red : Orange;
     }
 }
