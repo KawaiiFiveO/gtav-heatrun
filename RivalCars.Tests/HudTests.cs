@@ -46,6 +46,7 @@ namespace RivalCars.Tests
         protected override float GameWidth(string text, float size) => text.Length * size * 0.011f;
     }
 
+    [Collection("HUD")]
     public class HudTests
     {
         static readonly Size Usual = new Size(2560, 1440);

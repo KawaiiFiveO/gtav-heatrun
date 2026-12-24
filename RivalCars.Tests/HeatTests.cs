@@ -259,6 +259,8 @@ namespace RivalCars.Tests
         }
     }
 
+    // With HudTests: ArrowShape keeps its arrows in a Dictionary, which parallel tests can break.
+    [Collection("HUD")]
     public class ArrowShapeTests
     {
         static bool Covers(int side, float x, float y) => ArrowShape.Of(side, 0f).Any(r => x >= r.X && x < r.X + r.Width && y >= r.Y && y < r.Y + ArrowShape.RowHeight(0f));
