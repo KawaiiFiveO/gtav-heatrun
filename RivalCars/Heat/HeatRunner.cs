@@ -32,22 +32,14 @@ namespace RivalCars.Heat
         /// <summary>A race is lost after this long out of the car, s.</summary>
         const float MostOnFoot = 15f;
 
-        /// <summary>Under this share of the run car's health, police call it out; and they order the player to stop from this close, m.</summary>
-        const float LowCar = 0.3f, OrderRange = 60f;
-        /// <summary>The busted meter has to fill to this before police say so, 0 to 1.</summary>
-        const float BustingFrom = 0.1f;
-        /// <summary>Police call out a landing after this long in the air, s.</summary>
-        const float LongJump = 1.2f;
-        /// <summary>From this Heat level, backup is of stronger units; and the last car left is denied it with this long to the next wave, s.</summary>
-        const int StrongFrom = 4;
-        const float FarWave = 15f;
-
-        readonly string iniPath, voicePath, heardPath;
+        readonly string iniPath;
         readonly Action readSettings;
         readonly HeatLog log;
         readonly CopFleet police;
         readonly StationList stations;
         readonly BestScores bests;
+        readonly RunVoices voices;
+        readonly RunMap map;
         readonly PursuitState pursuit = new PursuitState();
         readonly BustMeter bust = new BustMeter();
         readonly RoofTimer roof = new RoofTimer();
@@ -63,34 +55,21 @@ namespace RivalCars.Heat
         /// <summary>By rival, game time the player last hit them, ms.</summary>
         readonly Dictionary<int, int> rivalHits = new Dictionary<int, int>();
         readonly DriveByWatch driveBy;
-        readonly MapZoom zoom = new MapZoom();
         readonly HeatBar heatBar = new HeatBar();
-        readonly MapWatch mapWatch = new MapWatch();
-        readonly ScriptWatch scriptWatch = new ScriptWatch();
-        readonly WaypointGuide guide = new WaypointGuide();
-        /// <summary>The player's own, outside a race; null for none.</summary>
-        Vector3? waypoint;
         HeatConfig config;
         HeatMeter heat;
         RunScore score;
         RunRules rules = new RunRules(RunMode.Endless, 0);
         RunCar car;
-        /// <summary>Null outside a run, and with voices off.</summary>
-        IPoliceVoices voices;
-        int now, nextLog, nextRoad, nextShare, nextName, trapUntil;
+        int now, nextLog, nextRoad, nextShare, trapUntil;
         /// <summary>Textures and rectangles of the HUD in the last frame.</summary>
         int lastDrawn;
-        string street = "", areaName = "";
         bool onHighway;
         /// <summary>As of the last frame: a helicopter is there, and the way through a roadblock shows.</summary>
         bool helicopter, blockShown;
-        /// <summary>Said already, until it's over: the helicopter sees the player, the run car is nearly wrecked, an arrest, and a race.</summary>
-        bool helicopterSaw, carLow, busting, raceSeen;
         /// <summary>The call for a helicopter was said already.</summary>
         bool helicopterCalled;
-        float onFoot, inAir;
-        /// <summary>In this run.</summary>
-        int chases;
+        float onFoot;
 
         /// <summary>dir is scripts/RivalCars/; readSettings has Rival Cars read its settings again.</summary>
         public HeatRunner(string iniPath, string dir, Fleet fleet, Spawner spawner, Action readSettings)
@@ -98,8 +77,6 @@ namespace RivalCars.Heat
             this.readSettings = readSettings;
             this.iniPath = iniPath;
             this.fleet = fleet;
-            voicePath = Path.Combine(dir, "voices.zip");
-            heardPath = Path.Combine(dir, "voices_heard.txt");
             log = new HeatLog(dir);
             police = new CopFleet(fleet, log.Event);
             stations = StationList.Load(Path.Combine(dir, "stations.csv"));
@@ -108,6 +85,8 @@ namespace RivalCars.Heat
             race = new HeatRace(fleet, spawner, spots, log.Event);
             driveBy = new DriveByWatch(log.Event);
             guard = new PlayerGuard(log.Event);
+            voices = new RunVoices(dir, fleet.Random, police, log.Event);
+            map = new RunMap(fleet, police, stations, spots, race, log);
             config = HeatConfig.Load(iniPath);
             bests = new BestScores(Path.Combine(dir, "best_scores.txt"));
             bests.Load();
@@ -154,7 +133,7 @@ namespace RivalCars.Heat
                 Guard("update", () =>
                 {
                     Drive(dt);
-                    voices?.Update(now, config);
+                    voices.Update(now, config);
                 });
             }
             if (!scene.On && !GameApi.IsHudHidden())
@@ -305,7 +284,7 @@ namespace RivalCars.Heat
             if (police.UpdateRoadblock(now, dt, target, pursuit.State, race.Route, config, heat.Level))
             {
                 Gain("Roadblock", score.Roadblock(), false, RunSound.Points);
-                voices?.Want(now, police.BlockHit ? CopLine.RoadblockHit : CopLine.RoadblockPassed);
+                voices.Want(now, police.BlockHit ? CopLine.RoadblockHit : CopLine.RoadblockPassed);
             }
             police.UpdateRoadPatrols(now, dt, target, pursuit.State, race.Route, race.On ? race.Left : (float?)null, config, heat.Level);
             TakeClocks();
@@ -319,12 +298,12 @@ namespace RivalCars.Heat
             if (police.Reinforced)
             {
                 Say("Reinforcements arriving", MessageKind.Police, RunSound.Reinforcements);
-                voices?.Want(now, heat.Level >= StrongFrom ? CopLine.BackupStrong : CopLine.Backup);
+                voices.Want(now, ChaseCalls.Backup(heat.Level));
             }
             if (police.Heli.Coming && !helicopterCalled)
             {
                 Say("Helicopter inbound", MessageKind.Police, RunSound.None);
-                voices?.Want(now, CopLine.Helicopter);
+                voices.Want(now, CopLine.Helicopter);
             }
             helicopterCalled = police.Heli.Coming;
             if (police.Heli.On != helicopter)
@@ -333,14 +312,10 @@ namespace RivalCars.Heat
                 Say(helicopter ? "Police helicopter" : "Helicopter left", MessageKind.Police, helicopter ? RunSound.Helicopter : RunSound.None);
                 if (!helicopter)
                 {
-                    voices?.Want(now, CopLine.HelicopterLeaves);
+                    voices.Want(now, CopLine.HelicopterLeaves);
                 }
-                helicopterSaw = false;
             }
-            if (voices != null)
-            {
-                CallOut(dt, target);
-            }
+            voices.Comment(now, dt, ViewOf(target), config);
             if (now >= nextShare)
             {
                 nextShare = now + ShareMs;
@@ -370,17 +345,17 @@ namespace RivalCars.Heat
                 {
                     DrawHud(dt, player, target);
                 }
-                WatchMap(dt, hiddenBy);
+                map.Watch(now, dt, hiddenBy, lastDrawn, config);
             }
         }
 
         void DrawHud(float dt, Ped player, Entity target)
         {
             race.DrawSpots(target.Position);
-            FindWaypoint(target);
+            map.FindWaypoint(now, target);
             if (config.ShowCompass)
             {
-                HeatHud.DrawCompass(config, stations, now, target.Position, GameplayCamera.Rotation.Z, race.On ? race.Goal : NearestSpot(target.Position), waypoint);
+                HeatHud.DrawCompass(config, stations, now, target.Position, GameplayCamera.Rotation.Z, race.On ? race.Goal : NearestSpot(target.Position), map.Waypoint);
             }
             if (race.On)
             {
@@ -390,48 +365,22 @@ namespace RivalCars.Heat
             HeatHud.DrawHealth(config, police.Active, target.Position);
             heatBar.Update(dt, heat, config.HeatBarSpeed);
             HeatHud.DrawScore(config, heatBar, score);
-            bool map = config.ShowMap && HeatHud.Draw.HasMap;
-            if (map)
+            bool round = config.ShowMap && HeatHud.Draw.HasMap;
+            if (round)
             {
                 HeatHud.Draw.Opacity = HeatHud.Draw.MapOpacity(now, config.MapFadeIn);
-                DrawMap(dt, target);
+                map.Draw(now, dt, target, pursuit.State, config);
             }
             // Its place depends on the map.
             if (!HeatHud.Draw.AwaitsMap)
             {
-                HeatHud.DrawCar(config, rules, car.Health, player.IsInVehicle() ? 1f : guard.Life.Left, map);
+                HeatHud.DrawCar(config, rules, car.Health, player.IsInVehicle() ? 1f : guard.Life.Left, round);
             }
             HeatHud.Draw.Opacity = 1f;
             HeatHud.DrawPursuit(config, pursuit, police.Active.Count(), police.Heli, bust.Level);
             if (config.Overlay)
             {
                 HeatHud.DrawPolice(police.All, target.Position);
-            }
-        }
-
-        /// <summary>Logs the round map's load, and what makes it blink.</summary>
-        void WatchMap(float dt, string hiddenBy)
-        {
-            if (!log.On || !config.ShowMap)
-            {
-                return;
-            }
-            // GameHud isn't called with the HUD hidden.
-            bool back = hiddenBy == null && GameHud.CameBack, minimapDrawn = hiddenBy == null && GameHud.Drawn;
-            string seen = mapWatch.Update(now, HeatHud.Draw.HasMap, hiddenBy, HeatHud.Draw.MapInMemory, back, minimapDrawn, dt, lastDrawn);
-            if (seen != null)
-            {
-                log.Event(seen);
-            }
-            scriptWatch.Update(now, back, ScriptWatch.Running);
-        }
-
-        void LogScripts()
-        {
-            string scripts = scriptWatch.Describe();
-            if (scripts != null)
-            {
-                log.Event(scripts);
             }
         }
 
@@ -448,89 +397,6 @@ namespace RivalCars.Heat
             HeatHud.DrawRivals(config, fleet.Config.AdvantageX, fleet.Config.AdvantageY, RivalRow.Shown(race.Standings, near, Most));
         }
 
-        /// <summary>The player's own waypoint, and the way over the freeways toward it; a race has its own.</summary>
-        void FindWaypoint(Entity target)
-        {
-            waypoint = !race.On && Game.IsWaypointActive ? World.WaypointPosition : (Vector3?)null;
-            guide.Update(now, fleet.Map, target.Position, WayOf(target), waypoint);
-        }
-
-        static Vector3 WayOf(Entity target) => target is Vehicle car ? CopDriver.WayOf(car) : target.ForwardVector;
-
-        /// <summary>On the way to the player's waypoint, as close as a race's forks show.</summary>
-        Fork? NextFork(Entity target)
-        {
-            Fork? next = config.ForkArrow > 0f ? guide.NextFork(target.Position, WayOf(target)) : null;
-            return next?.Distance < HeatRace.ForkRange(target.Speed, config) ? next : null;
-        }
-
-        /// <summary>The round map, in place of the game's.</summary>
-        void DrawMap(float dt, Entity target)
-        {
-            const int NameMs = 500, FlashMs = 400, Stations = 3;
-            if (config.MapAlone)
-            {
-                GameHud.Hide();
-            }
-            Vector3 at = target.Position;
-            if (now >= nextName)
-            {
-                nextName = now + NameMs;
-                street = GameApi.StreetName(at);
-                areaName = GameApi.AreaName(at);
-            }
-            bool searched = pursuit.State == Pursuit.Escaping || pursuit.State == Pursuit.Searching;
-            var scene = new MapScene
-            {
-                Player = at,
-                Heading = target.Heading,
-                View = GameplayCamera.Rotation.Z,
-                Range = zoom.Update(dt, target.Speed, config.MapNear, config.MapFar),
-                Way = race.On ? race.WayLine : guide.Line,
-                Own = !race.On,
-                State = pursuit.State,
-                Flash = now / FlashMs % 2 == 0,
-                Street = street,
-                Area = areaName,
-            };
-            if (searched)
-            {
-                (scene.SearchMiddle, scene.SearchRadius) = police.SearchPlace;
-            }
-            if (waypoint is Vector3 own)
-            {
-                scene.Marks.Add(new MapMark { Kind = MapMarkKind.Waypoint, Place = own, OnEdge = true });
-            }
-            int nearest = 0;
-            foreach (int station in stations.Nearby(at, Stations))
-            {
-                scene.Marks.Add(new MapMark { Kind = stations.IsGarage(station) ? MapMarkKind.Garage : MapMarkKind.Station, Place = stations.Middle(station), OnEdge = nearest++ == 0, Faint = !stations.IsReady(station, now, config.StationCooldown) });
-            }
-            if (race.On)
-            {
-                scene.Marks.Add(new MapMark { Kind = MapMarkKind.Goal, Place = race.Goal, OnEdge = true });
-            }
-            else
-            {
-                int spot = spots.Nearest(at);
-                scene.Marks.AddRange(spots.Active.Select(s => new MapMark { Kind = MapMarkKind.Spot, Place = spots.Place(s), OnEdge = s == spot }));
-            }
-            scene.Marks.AddRange(fleet.Rivals.Where(r => r.Car.Exists() && r.Wreck == null).Select(r => new MapMark { Kind = MapMarkKind.Rival, Place = r.Car.Position, Heading = r.Car.Heading }));
-            if (config.CopBlips)
-            {
-                scene.Marks.AddRange(police.Active.Select(c => new MapMark { Kind = MapMarkKind.Police, Place = c.Body.Position, Heading = c.Body.Heading }));
-                if (police.HelicopterPlace is Vector3 heli)
-                {
-                    scene.Marks.Add(new MapMark { Kind = MapMarkKind.Helicopter, Place = heli });
-                }
-                if (police.RoadblockPlace is Vector3 block)
-                {
-                    scene.Marks.Add(new MapMark { Kind = MapMarkKind.Roadblock, Place = block, OnEdge = true });
-                }
-            }
-            MapHud.Show(config, scene);
-        }
-
         /// <summary>For the compass; null for none.</summary>
         Vector3? NearestSpot(Vector3 at)
         {
@@ -542,7 +408,7 @@ namespace RivalCars.Heat
         void DrawWay(Entity target)
         {
             const float BlockTime = 8f, LeastRange = 300f;
-            Fork? block = police.BlockGap, fork = race.On ? race.Fork : NextFork(target);
+            Fork? block = police.BlockGap, fork = race.On ? race.Fork : map.NextFork(target, config);
             if (block?.Distance > Math.Max(LeastRange, target.Speed * BlockTime))
             {
                 block = null;
@@ -550,7 +416,7 @@ namespace RivalCars.Heat
             if (block.HasValue && !blockShown)
             {
                 sounds.Want(now, RunSound.Roadblock);
-                voices?.Want(now, CopLine.Roadblock);
+                voices.Want(now, CopLine.Roadblock);
             }
             blockShown = block.HasValue;
             if (block.HasValue && !(fork?.Distance < block.Value.Distance))
@@ -563,71 +429,22 @@ namespace RivalCars.Heat
             }
         }
 
-        /// <summary>What police say about the chase as it goes on.</summary>
-        void CallOut(float dt, Entity target)
+        CallView ViewOf(Entity target) => new CallView
         {
-            bool chase = pursuit.State == Pursuit.Chase;
-            if (helicopter && police.HelicopterSees && !helicopterSaw)
-            {
-                helicopterSaw = true;
-                voices.Want(now, CopLine.HelicopterThere);
-            }
-            bool low = car.Health < LowCar;
-            if (low && !carLow && chase)
-            {
-                voices.Want(now, CopLine.CarLow);
-            }
-            carLow = low;
-            if (!busting && bust.Level >= BustingFrom)
-            {
-                busting = true;
-                voices.Want(now, CopLine.Busting);
-            }
-            else if (busting && bust.Level <= 0f)
-            {
-                busting = false;
-                if (chase)
-                {
-                    voices.Want(now, CopLine.BustFailed);
-                }
-            }
-            bool landed = !target.IsInAir && inAir >= LongJump;
-            inAir = target.IsInAir ? inAir + dt : 0f;
-            raceSeen &= race.On;
-            if (!chase)
-            {
-                return;
-            }
-            if (landed)
-            {
-                voices.Want(now, CopLine.Landed);
-            }
-            if (race.On && !raceSeen && police.PlayerSeen)
-            {
-                raceSeen = true;
-                voices.Want(now, CopLine.Race);
-            }
-            if (police.Contact)
-            {
-                voices.Want(now, CopLine.Contact);
-            }
-            if (police.Rammed)
-            {
-                voices.Want(now, CopLine.Rammed);
-            }
-            if (police.Attack is CopMove move)
-            {
-                voices.Want(now, move == CopMove.Pit ? CopLine.Pit : move == CopMove.Block ? CopLine.Block : move == CopMove.Swipe ? CopLine.Swipe : CopLine.Ram);
-            }
-            if (config.VoiceOrders > 0f && !busting && police.PlayerSeen && police.Nearest(target.Position) < OrderRange)
-            {
-                voices.Want(now, CopLine.Order);
-            }
-            if (config.VoiceStatus > 0f && !busting && pursuit.ChaseTime > config.VoiceStatus)
-            {
-                voices.Want(now, CopLine.Status);
-            }
-        }
+            Chase = pursuit.State == Pursuit.Chase,
+            ChaseTime = pursuit.ChaseTime,
+            Car = car.Health,
+            Bust = bust.Level,
+            InAir = target.IsInAir,
+            Race = race.On,
+            Helicopter = helicopter,
+            HelicopterSees = police.HelicopterSees,
+            PlayerSeen = police.PlayerSeen,
+            Nearest = police.Nearest(target.Position),
+            Contact = police.Contact,
+            Rammed = police.Rammed,
+            Attack = police.Attack,
+        };
 
         /// <summary>Stakes are cashed out outside a chase, as when the player ends the run, and lost in one.</summary>
         void Interrupt(string why)
@@ -672,15 +489,10 @@ namespace RivalCars.Heat
             UseRunSettings();
             message.Load();
             HeatHud.Draw.Retry();
-            zoom.Reset();
-            mapWatch.Reset();
-            scriptWatch.Reset();
-            nextName = 0;
+            map.Reset();
             fleet.Messages = text => Say(text, MessageKind.Info, RunSound.None);
-            helicopter = blockShown = helicopterSaw = carLow = busting = raceSeen = helicopterCalled = false;
-            chases = 0;
-            voices = config.Voices ? MakeVoices() : null;
-            log.Event(voices == null ? "voices off" : I($"voices: {voices.Count} {(voices is GameVoices ? "kinds of the game's lines" : "files")}"));
+            helicopter = blockShown = helicopterCalled = false;
+            voices.Start(config);
             stations.Reset();
             spots.Reset();
             rivalHits.Clear();
@@ -691,20 +503,6 @@ namespace RivalCars.Heat
             log.Event("run started in " + vehicle.DisplayName + ", " + RunRules.NameOf(rules.Mode));
             bool yolo = rules.Mode == RunMode.Yolo;
             Say(yolo ? "YOLO run started" : "Run started", MessageKind.Info, RunSound.Start, yolo ? I($"{rules.RepairsLeft} repairs") : "");
-        }
-
-        IPoliceVoices MakeVoices()
-        {
-            if (config.VoiceSource != VoiceSource.Game)
-            {
-                var files = new VoicePlayer(voicePath, heardPath, fleet.Random, log.Event);
-                if (files.Count > 0 || config.VoiceSource == VoiceSource.Files)
-                {
-                    return files;
-                }
-                files.Dispose();
-            }
-            return new GameVoices(fleet.Random, pilot => police.Speaker(pilot, Game.Player.Character.Position), log.Event);
         }
 
         /// <summary>Gives Rival Cars and Radar Detector their settings for the run.</summary>
@@ -895,7 +693,7 @@ namespace RivalCars.Heat
         void Take(TakedownKind kind)
         {
             int others = police.Active.Count();
-            voices?.Want(now, others == 1 && pursuit.State == Pursuit.Chase && police.NextWave > FarWave ? CopLine.BackupDenied : others > 0 ? CopLine.LeadTakedown : CopLine.Takedown);
+            voices.Want(now, ChaseCalls.Takedown(others, pursuit.State == Pursuit.Chase, police.NextWave));
             if (kind == TakedownKind.Shot)
             {
                 pursuit.Takedown();
@@ -924,12 +722,11 @@ namespace RivalCars.Heat
                 () => fleet.Messages = null,
                 race.End,
                 GameHud.Show,
-                LogScripts,
+                map.LogScripts,
                 stationBlips.Remove,
                 spotBlips.Remove,
                 message.Release,
-                () => voices?.Dispose(),
-                () => voices = null,
+                voices.Stop,
                 () => scene.Abort(own),
                 guard.End,
                 police.ReleaseAll,
@@ -1008,12 +805,7 @@ namespace RivalCars.Heat
                 return;
             }
             log.Event(I($"pursuit: {change}, Heat {heat.Level}, {pursuit.ChaseTime:0} s"));
-            if (change != PursuitChange.Escaped)
-            {
-                // Those before it don't fit anymore.
-                voices?.Clear();
-                voices?.Want(now, change == PursuitChange.Started ? chases++ > 0 ? CopLine.ChaseAgain : CopLine.Chase : change == PursuitChange.Found ? CopLine.Found : change == PursuitChange.Lost ? CopLine.Lost : CopLine.GaveUp);
-            }
+            voices.Want(now, change);
             if (change == PursuitChange.Escaped)
             {
                 Gain("Escaped", score.Escape(pursuit.ChaseTime, heat.Level), heat.Escape(pursuit.Takedowns), RunSound.Escaped);
@@ -1044,12 +836,7 @@ namespace RivalCars.Heat
         {
             int lost = score.Lose();
             race.End();
-            voices?.Clear();
-            busting = false;
-            if (busted)
-            {
-                voices?.Want(now, CopLine.Busted);
-            }
+            voices.Lose(now, busted);
             Vector3 at = player.Position;
             Vector3 place = stations.Nearest(at) ?? (GameApi.TrafficHeading(at, out _, out Vector3 node) ? node : at);
             log.Event(I($"{(busted ? "busted" : "wasted")}: {lost} lost, car {car.Health:0.00}, life {guard.Life.Left:0.00}, dead {player.IsDead}, on fire {car.OnFire}, at {at.X:0}, {at.Y:0}, to {place.X:0}, {place.Y:0}"));
@@ -1112,7 +899,7 @@ namespace RivalCars.Heat
             Say(I($"Heat {heat.Level}"), MessageKind.Heat, RunSound.HeatUp);
             if (pursuit.State == Pursuit.Chase)
             {
-                voices?.Want(now, CopLine.HeatUp);
+                voices.Want(now, CopLine.HeatUp);
             }
         }
 

@@ -1104,6 +1104,129 @@ namespace RivalCars.Tests
         }
     }
 
+    public class ChaseCallsTests
+    {
+        static readonly HeatConfig Config = HeatSettings.From("");
+
+        /// <summary>A chase with nothing to say.</summary>
+        static CallView Quiet() => new CallView { Chase = true, Car = 1f, Nearest = 200f };
+
+        static List<CopLine> Next(ChaseCalls calls, CallView view, float dt = 0.1f) => calls.Update(dt, view, Config);
+
+        [Fact]
+        public void SaysNothingWithNoReason() => Assert.Empty(Next(new ChaseCalls(), Quiet()));
+
+        [Fact]
+        public void SaysOnceThatTheHelicopterSeesThePlayer()
+        {
+            var calls = new ChaseCalls();
+            CallView view = Quiet();
+            view.Helicopter = view.HelicopterSees = true;
+            Assert.Equal(new[] { CopLine.HelicopterThere }, Next(calls, view));
+            Assert.Empty(Next(calls, view));
+            Next(calls, Quiet());
+            Assert.Equal(new[] { CopLine.HelicopterThere }, Next(calls, view));
+        }
+
+        [Fact]
+        public void CallsOutAnArrestAndItsFailure()
+        {
+            var calls = new ChaseCalls();
+            CallView view = Quiet();
+            view.Bust = 0.05f;
+            Assert.Empty(Next(calls, view));
+            view.Bust = 0.2f;
+            Assert.Equal(new[] { CopLine.Busting }, Next(calls, view));
+            view.Bust = 0.05f;
+            Assert.Empty(Next(calls, view));
+            view.Bust = 0f;
+            Assert.Equal(new[] { CopLine.BustFailed }, Next(calls, view));
+        }
+
+        [Fact]
+        public void ALostRunHasNoFailedArrest()
+        {
+            var calls = new ChaseCalls();
+            CallView view = Quiet();
+            view.Bust = 1f;
+            Next(calls, view);
+            calls.Lose();
+            Assert.Empty(Next(calls, Quiet()));
+        }
+
+        [Fact]
+        public void CallsOutALongJumpWhenItLands()
+        {
+            var calls = new ChaseCalls();
+            CallView view = Quiet();
+            view.InAir = true;
+            Next(calls, view, 1f);
+            Assert.Empty(Next(calls, Quiet()));
+            Next(calls, view, 1.3f);
+            Assert.Equal(new[] { CopLine.Landed }, Next(calls, Quiet()));
+        }
+
+        [Fact]
+        public void CallsOutALowCarAndARaceOnce()
+        {
+            var calls = new ChaseCalls();
+            CallView view = Quiet();
+            view.Car = 0.2f;
+            view.Race = view.PlayerSeen = true;
+            Assert.Equal(new[] { CopLine.CarLow, CopLine.Race }, Next(calls, view));
+            Assert.Empty(Next(calls, view));
+        }
+
+        [Fact]
+        public void CallsOutAttacks()
+        {
+            CallView view = Quiet();
+            foreach ((CopMove move, CopLine line) in new[] { (CopMove.Pit, CopLine.Pit), (CopMove.Block, CopLine.Block), (CopMove.Swipe, CopLine.Swipe), (CopMove.Ram, CopLine.Ram) })
+            {
+                view.Attack = move;
+                Assert.Equal(new[] { line }, Next(new ChaseCalls(), view));
+            }
+        }
+
+        [Fact]
+        public void OrdersToStopFromCloseAndAsksForStatusLater()
+        {
+            CallView view = Quiet();
+            view.PlayerSeen = true;
+            view.Nearest = 50f;
+            view.ChaseTime = Config.VoiceStatus + 1f;
+            Assert.Equal(new[] { CopLine.Order, CopLine.Status }, Next(new ChaseCalls(), view));
+            Assert.Empty(new ChaseCalls().Update(0.1f, view, HeatSettings.From("[Voices]\nOrders = 0\nStatus = 0\n")));
+        }
+
+        [Fact]
+        public void NothingIsSaidOnPatrol()
+        {
+            var view = new CallView { Contact = true, Rammed = true, Attack = CopMove.Ram, PlayerSeen = true, Race = true, Car = 0.1f };
+            Assert.Empty(Next(new ChaseCalls(), view));
+        }
+
+        [Fact]
+        public void TellsTheFirstChaseFromLaterOnes()
+        {
+            var calls = new ChaseCalls();
+            Assert.Equal(new CopLine?[] { CopLine.Chase, CopLine.Lost, CopLine.Found, null, CopLine.GaveUp, CopLine.ChaseAgain, null },
+                new[] { PursuitChange.Started, PursuitChange.Lost, PursuitChange.Found, PursuitChange.Escaped, PursuitChange.GaveUp, PursuitChange.Started, PursuitChange.None }.Select(calls.Of));
+            calls.Reset();
+            Assert.Equal(CopLine.Chase, calls.Of(PursuitChange.Started));
+        }
+
+        [Fact]
+        public void FitsBackupAndTakedowns()
+        {
+            Assert.Equal(new[] { CopLine.Backup, CopLine.BackupStrong }, new[] { ChaseCalls.Backup(3), ChaseCalls.Backup(4) });
+            Assert.Equal(CopLine.BackupDenied, ChaseCalls.Takedown(1, true, 20f));
+            Assert.Equal(CopLine.LeadTakedown, ChaseCalls.Takedown(1, true, 5f));
+            Assert.Equal(CopLine.LeadTakedown, ChaseCalls.Takedown(2, true, 20f));
+            Assert.Equal(CopLine.Takedown, ChaseCalls.Takedown(0, true, 20f));
+        }
+    }
+
     public class CopTacticsTests
     {
         const float Dt = 1f / 30f;
