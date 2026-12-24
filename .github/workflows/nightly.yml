@@ -1,5 +1,5 @@
-# Builds HeatRun's zips each night if main has new commits since the last nightly, and replaces the "nightly"
-# pre-release with them. A manual run always builds.
+# Builds HeatRun's zips each night if files other than the top-level README.md changed on main since the last
+# nightly, and replaces the "nightly" pre-release with them. A manual run always builds.
 name: Nightly
 
 on:
@@ -31,7 +31,11 @@ jobs:
         run: |
           previous=$(gh api "repos/$GH_REPO/git/matching-refs/tags/nightly" --jq '.[] | select(.ref == "refs/tags/nightly") | .object.sha')
           build=true
-          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$previous" = "$GITHUB_SHA" ]; then build=false; fi
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ -n "$previous" ]; then
+            # Builds if the comparison fails, or if main was rewritten.
+            unchanged=$(gh api "repos/$GH_REPO/compare/$previous...$GITHUB_SHA" --jq '(.status == "identical" or .status == "ahead") and all(.files[]; .filename == "README.md")') || unchanged=false
+            if [ "$unchanged" = true ]; then build=false; fi
+          fi
           echo "previous=$previous" >> "$GITHUB_OUTPUT"
           echo "build=$build" >> "$GITHUB_OUTPUT"
 

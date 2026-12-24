@@ -20,7 +20,7 @@ Experimental fork of [Rival Cars](https://github.com/KawaiiFiveO/gtav-radardetec
 
 ### From prebuilt package
 
-Install the requirements, then download the latest [Pre-release](https://github.com/KawaiiFiveO/gtav-heatrun/releases) and follow the instructions in `readme.txt`.
+Install the requirements, then download the latest [Nightly release](https://github.com/KawaiiFiveO/gtav-heatrun/releases) and follow the instructions in `readme-heatrun.txt`.
 
 ### Build from source
 
