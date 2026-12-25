@@ -78,7 +78,7 @@ namespace RivalCars.Tests
                 HeatHud.DrawCompass(config, Stations(), 0, Vector3.Zero, 20f, new Vector3(-800f, 3300f, 0f));
                 HeatHud.DrawRace(config, 2, 3, 3400f, 4.2f);
                 HeatHud.DrawWay(config, new Fork { Side = -1, Distance = 450f }, "ROADBLOCK, GAP ", true);
-                HeatHud.DrawGps(config, new GpsView { Aim = GpsAim.Goal, Left = 3400f, Turns = new[] { Row(TurnKind.KeepLeft, 450f, "Los Santos Fwy"), Row(TurnKind.KeepRight, 1200f, "Olympic Fwy"), Row(TurnKind.Straight, 2900f, "Elysian Fields Fwy"), Row(TurnKind.KeepLeft, 3100f, "Del Perro Fwy") } });
+                HeatHud.DrawGps(config, Way(GpsAim.Goal, 3400f, Row(TurnKind.KeepLeft, 450f, "Los Santos Fwy"), Row(TurnKind.KeepRight, 1200f, "Olympic Fwy"), Row(TurnKind.Straight, 2900f, "Elysian Fields Fwy"), Row(TurnKind.KeepLeft, 3100f, "Del Perro Fwy")));
                 HeatHud.DrawMark(config, 0.22f, 0.45f, 0.7f, 1f);
                 HeatHud.DrawMark(config, 0.78f, 0.5f, 0.25f, 0.8f);
                 HeatHud.DrawScore(config, BarOf(heat), score);
@@ -109,7 +109,7 @@ namespace RivalCars.Tests
             {
                 HeatHud.DrawCompass(config, Stations(), 0, Vector3.Zero, 20f, null);
                 HeatHud.DrawTurn(config, Row(TurnKind.Right, 180f, "Elgin Ave"), false);
-                HeatHud.DrawGps(config, new GpsView { Aim = GpsAim.Repair, Left = 960f, Turns = new[] { Row(TurnKind.Right, 180f, "Elgin Ave"), Row(TurnKind.SharpLeft, 420f, "Hawick Ave"), Row(TurnKind.Left, 760f, "") } });
+                HeatHud.DrawGps(config, Way(GpsAim.Repair, 960f, Row(TurnKind.Right, 180f, "Elgin Ave"), Row(TurnKind.SharpLeft, 420f, "Hawick Ave"), Row(TurnKind.Left, 760f, "")));
                 HeatHud.DrawScore(config, BarOf(heat), score);
                 HeatHud.DrawCar(config, new RunRules(RunMode.Endless, 0), 0.22f, 1f);
                 HeatHud.DrawPursuit(config, new PursuitState(), 3, new HeliShift(), 0.55f);
@@ -117,6 +117,10 @@ namespace RivalCars.Tests
             });
             return draw;
         }
+
+        /// <summary>To a destination, m away.</summary>
+        static GpsView Way(GpsAim aim, float left, params GpsRow[] turns) =>
+            new GpsView { Aim = aim, Left = left, Turns = turns.Select(t => new GpsRow { Kind = t.Kind, Distance = t.Distance, Left = left - t.Distance, Street = t.Street }).ToList() };
 
         static GpsRow Row(TurnKind kind, float distance, string street) => new GpsRow { Kind = kind, Distance = distance, Street = street };
 
@@ -132,7 +136,7 @@ namespace RivalCars.Tests
                 HeatHud.DrawCompass(config, Stations(), 0, Vector3.Zero, 20f, new Vector3(1200f, 900f, 0f), new Vector3(-300f, 1500f, 0f));
                 HeatHud.DrawScore(config, BarOf(new HeatMeter(config)), new RunScore(config, 0));
                 HeatHud.DrawWay(config, new Fork { Side = 1, Distance = 320f }, null, false);
-                HeatHud.DrawGps(config, new GpsView { Aim = GpsAim.Waypoint, Left = 2300f, Turns = new[] { Row(TurnKind.KeepRight, 320f, "Vinewood Park Dr"), Row(TurnKind.UTurn, 1700f, "Mirror Park Blvd") } });
+                HeatHud.DrawGps(config, Way(GpsAim.Waypoint, 2300f, Row(TurnKind.KeepRight, 320f, "Vinewood Park Dr"), Row(TurnKind.UTurn, 1700f, "Mirror Park Blvd")));
                 DrawMap(config, false);
                 HeatHud.DrawCar(config, new RunRules(RunMode.Endless, 0), 0.9f, 1f, true);
                 HeatHud.DrawPursuit(config, pursuit, 3, new HeliShift(), 0f);
@@ -236,6 +240,19 @@ namespace RivalCars.Tests
             Show(draw, () => HeatHud.DrawGps(HeatSettings.From(""), new GpsView { Aim = (GpsAim)aim, Left = 700f, Lost = lost }));
             Assert.Equal(text == null, draw.Items.Count == 0);
             Assert.True(text == null || draw.Items.Any(i => i.Text == text));
+        }
+
+        /// <summary>Only the next turn's distance goes down on the way to it.</summary>
+        [Theory]
+        [InlineData(0f, "450 m")]
+        [InlineData(200f, "250 m")]
+        [InlineData(440f, "NOW")]
+        public void LaterDistancesInTheGpsAreFromTheRowBefore(float driven, string first)
+        {
+            HeatConfig config = HeatSettings.From("");
+            var draw = new RecordingDraw(config, Usual, false);
+            Show(draw, () => HeatHud.DrawGps(config, Way(GpsAim.Race, 3400f - driven, Row(TurnKind.Left, 450f - driven, ""), Row(TurnKind.Right, 1200f - driven, ""), Row(TurnKind.Left, 2900f - driven, ""))));
+            Assert.Equal(new[] { first, "750 m", "1.7 km", "500 m" }, draw.Items.Where(i => i.Name == "text" && (i.Text == "NOW" || i.Text.EndsWith("m", StringComparison.Ordinal))).Select(i => i.Text));
         }
 
         [Fact]

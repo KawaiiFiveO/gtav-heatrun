@@ -170,7 +170,7 @@ namespace RivalCars.Heat
         /// <summary>The next forks before the goal, for the GPS; null off the route, or against it.</summary>
         public List<GpsTurn> Turns(Vector3 position, Vector3 way, int most) => !(Along(position, way) is float along) ? null
             : forks.Where(f => f.Distance > along).Take(most)
-                .Select(f => new GpsTurn { Distance = f.Distance - along, Kind = f.Side < 0 ? TurnKind.KeepLeft : f.Side > 0 ? TurnKind.KeepRight : TurnKind.Straight, Street = f.Street }).ToList();
+                .Select(f => new GpsTurn { Distance = f.Distance - along, Left = goalAlong - f.Distance, Kind = f.Side < 0 ? TurnKind.KeepLeft : f.Side > 0 ? TurnKind.KeepRight : TurnKind.Straight, Street = f.Street }).ToList();
 
         /// <summary>Gives the node a distance ahead on the route, m; null near the goal or past it. Null off the route.</summary>
         public Func<float, RoadNode?> Ahead(Vector3 position, Vector3 way)

@@ -240,6 +240,9 @@ namespace RivalCars.Tests
                 List<GpsTurn> turns = route.Turns(route.Start, 200);
                 Assert.Equal(turns.OrderBy(t => t.Distance).Select(t => t.Distance), turns.Select(t => t.Distance));
                 Assert.All(turns, t => Assert.InRange(t.Distance, 0f, route.Left(route.Start)));
+                // What's left from a turn stays the same on the way to it.
+                Assert.All(turns.Skip(1), t => Assert.Equal(route.Left(route.Start), t.Distance + t.Left, 0));
+                Assert.Equal(turns.Skip(1).Select(t => t.Left), route.Turns(route.Start + 5f, 200).Where(t => turns.Skip(1).Any(u => u.Left == t.Left)).Select(t => t.Left));
                 perKm.Add(turns.Count / Math.Max(1f, route.Left(route.Start) / 1000f));
             }
             Assert.InRange(perKm.Average(), 0.3f, 3f);

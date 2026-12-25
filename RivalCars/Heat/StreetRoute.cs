@@ -12,6 +12,8 @@ namespace RivalCars.Heat
     {
         /// <summary>To it, m.</summary>
         public float Distance;
+        /// <summary>From it to the goal, m.</summary>
+        public float Left;
         public TurnKind Kind;
         /// <summary>Hash of the name of the road to take; 0 for none.</summary>
         public uint Street;
@@ -110,7 +112,7 @@ namespace RivalCars.Heat
         /// <summary>The next turns from a place on it.</summary>
         public List<GpsTurn> Turns(float at, int most) =>
             turns.Where(t => t.Distance >= at).Take(most)
-                .Select(t => new GpsTurn { Distance = t.Distance <= Start ? 0f : t.Distance - at, Kind = t.Kind, Street = t.Street }).ToList();
+                .Select(t => new GpsTurn { Distance = t.Distance <= Start ? 0f : t.Distance - at, Left = goalAlong - t.Distance, Kind = t.Kind, Street = t.Street }).ToList();
 
         /// <summary>From a place on it, over reach, m, or up to the goal.</summary>
         public List<Vector3> Line(float at, float reach)

@@ -235,6 +235,7 @@ namespace RivalCars.Tests
                 Fork? next = route.NextFork(at.Position, at.Direction);
                 Assert.Equal(next?.Distance, turns.Count > 0 ? turns[0].Distance : (float?)null);
                 Assert.All(turns, t => Assert.True(t.IsFork));
+                Assert.All(turns, t => Assert.Equal(route.Left(at.Position, at.Direction).Value, t.Distance + t.Left, 0));
                 all += turns.Count;
                 named += turns.Count(t => t.Street != 0);
                 Assert.Null(route.Turns(new Vector3(9000f, 9000f, 0f), at.Direction, 4));

@@ -351,6 +351,7 @@ namespace RivalCars.Heat
 
         /// <summary>
         /// The GPS's list, from its right end: the next turn, large, with the road to take, the ones after it, and the destination.
+        /// The first distance is from the player, and each of the others from the place in the row before.
         /// </summary>
         public static void DrawGps(HeatConfig config, GpsView gps)
         {
@@ -405,17 +406,19 @@ namespace RivalCars.Heat
             Draw.Text(Until(gps.Turns[0].Distance), Inside + Distances, y - 13f, Large, Plain);
             Street(Of(gps.Turns[0]), Distances, y + 16f, Name, Soft);
             y += High / 2f + Gap + RowHigh / 2f;
+            float before = gps.Turns[0].Left;
             foreach (GpsRow turn in gps.Turns.Skip(1))
             {
                 Draw.Strip(0f, y, Wide, RowHigh, Color.FromArgb(140, Dark), true);
                 TurnArrow(turn.Kind, y, SmallArrow, Color.FromArgb(215, Plain));
-                Draw.Text(Until(turn.Distance), Inside + Distances, y, Small, Plain);
+                Draw.Text(Compass.Distance(before - turn.Left), Inside + Distances, y, Small, Plain);
+                before = turn.Left;
                 Street(Of(turn), Streets, y, SmallName, Soft);
                 y += Apart;
             }
             Draw.Strip(0f, y, Wide, RowHigh, Color.FromArgb(190, Dark), true);
             Destination(y, GoalIcon);
-            Draw.Text(Until(gps.Left), Inside + Distances, y, Small, accent);
+            Draw.Text(Compass.Distance(before), Inside + Distances, y, Small, accent);
             Street(goal, Streets, y, SmallName, accent);
         }
 

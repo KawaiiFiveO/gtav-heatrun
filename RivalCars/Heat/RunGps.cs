@@ -11,8 +11,8 @@ namespace RivalCars.Heat
     struct GpsRow
     {
         public TurnKind Kind;
-        /// <summary>m.</summary>
-        public float Distance;
+        /// <summary>To it, and from it to the destination, m.</summary>
+        public float Distance, Left;
         /// <summary>Name of the road to take; empty for none.</summary>
         public string Street;
     }
@@ -131,7 +131,7 @@ namespace RivalCars.Heat
             }
         }
 
-        List<GpsRow> Rows(List<GpsTurn> turns) => turns.Select(t => new GpsRow { Kind = t.Kind, Distance = t.Distance, Street = NameOf(t.Street) }).ToList();
+        List<GpsRow> Rows(List<GpsTurn> turns) => turns.Select(t => new GpsRow { Kind = t.Kind, Distance = t.Distance, Left = t.Left, Street = NameOf(t.Street) }).ToList();
 
         string NameOf(uint street)
         {
