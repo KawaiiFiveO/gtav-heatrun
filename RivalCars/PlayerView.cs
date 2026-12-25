@@ -1,3 +1,4 @@
+using System;
 using System.Drawing;
 using GTA;
 using GTA.Math;
@@ -31,6 +32,35 @@ namespace RivalCars
             x = across.GetResult<float>();
             y = down.GetResult<float>();
             return on;
+        }
+
+        /// <summary>Debug: DrawAt uses the script's place on the screen, which can be a frame late.</summary>
+        public static bool ScriptPlaces { get; set; }
+
+        /// <summary>
+        /// Draws over a point of the world, this frame, when it's on screen. draw gets where to draw: 0, 0, with the game
+        /// putting the point's place there as it renders.
+        /// </summary>
+        public static void DrawAt(Vector3 point, Action<float, float> draw)
+        {
+            if (!OnScreen(point, out float x, out float y))
+            {
+                return;
+            }
+            if (ScriptPlaces)
+            {
+                draw(x, y);
+                return;
+            }
+            Function.Call(Hash.SET_DRAW_ORIGIN, point.X, point.Y, point.Z, false);
+            try
+            {
+                draw(0f, 0f);
+            }
+            finally
+            {
+                Function.Call(Hash.CLEAR_DRAW_ORIGIN);
+            }
         }
 
         /// <summary>White text with an outline, centered on x and ending over y, this frame; alpha is 0 to 255.</summary>

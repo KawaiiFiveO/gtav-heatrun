@@ -367,7 +367,7 @@ namespace RivalCars.Heat
                 HeatHud.DrawRace(config, race.Place, race.Field, race.Left, race.ForfeitIn, race.LastIn);
             }
             DrawWay(target);
-            HeatHud.DrawHealth(config, police.Active, target.Position);
+            HeatHud.DrawHealth(config, police.Active, now, dt, target.Position);
             heatBar.Update(dt, heat, config.HeatBarSpeed);
             HeatHud.DrawScore(config, heatBar, score);
             bool round = config.ShowMap && HeatHud.Draw.HasMap;

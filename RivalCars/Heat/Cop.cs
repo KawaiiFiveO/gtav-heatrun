@@ -120,8 +120,8 @@ namespace RivalCars.Heat
 
         public bool Exists => Car.Exists() && Officer.Exists();
 
-        /// <summary>With nothing between it and the player, wherever it looks; at the last look.</summary>
-        public bool InTheOpen { get; set; }
+        /// <summary>For its health.</summary>
+        public CarTag Tag { get; } = new CarTag();
 
         /// <summary>It sees the player, or did this short a time ago, s.</summary>
         public bool Saw(int now, float memory) => Sees || (seenAt >= 0 && now - seenAt < memory * 1000f);

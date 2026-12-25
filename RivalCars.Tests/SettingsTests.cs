@@ -153,6 +153,7 @@ namespace RivalCars.Tests
                 foreach (Config c in new[] { empty, read })
                 {
                     Assert.False(c.TestKeys || c.Overlay || c.Lines || c.Log);
+                    Assert.Equal(Keys.None, c.TagKey);
                 }
             }
         }
@@ -173,8 +174,9 @@ namespace RivalCars.Tests
                     Assert.Equal(1.6f, c.Speed, 4);
                     Assert.Equal(0f, c.RainSlowdown);
                     c = Config.Load(dir.File("c.ini", "[Rivals]\nPower = Ctrl+F7\nMaxRivals = 40\nInterval = 0\nGroupChance = 120\nChallengeMaxSpeed = 20\nAheadSpeed = 120\nDetectorChance = 150\nSlowSpeed = 5\nNameTags = -20\nRange = 20\n"
-                        + "[Advantage]\nShow = false\nX = 120\nSize = 0\n[Cars]\nModels = por959, f4090 ,\nExclude = adder\n"));
+                        + "[Advantage]\nShow = false\nX = 120\nSize = 0\n[Cars]\nModels = por959, f4090 ,\nExclude = adder\n[Debug]\nTagKey = Ctrl+Shift+F12\n"));
                     Assert.Equal(Keys.Control | Keys.F7, c.Power);
+                    Assert.Equal(Keys.Control | Keys.Shift | Keys.F12, c.TagKey);
                     Assert.Equal(6, c.MaxRivals);
                     Assert.Equal(10f, c.Interval);
                     Assert.Equal(1f, c.GroupChance);

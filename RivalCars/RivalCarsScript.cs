@@ -111,6 +111,12 @@ namespace RivalCars
             {
                 return;
             }
+            if (started && fleet.Config.TagKey != Keys.None && e.KeyData == fleet.Config.TagKey)
+            {
+                PlayerView.ScriptPlaces = !PlayerView.ScriptPlaces;
+                Notify(PlayerView.ScriptPlaces ? "tags placed by the script." : "tags placed by the game.");
+                return;
+            }
             if (!started || !fleet.Config.TestKeys)
             {
                 return;

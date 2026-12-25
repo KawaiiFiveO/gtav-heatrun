@@ -685,10 +685,9 @@ namespace RivalCars.Heat
             cop.NextLook = now + LookMs;
             bool chasing = state == Pursuit.Chase && cop.Knows(now, config.LostAfter);
             bool reaches = CopSight.Reaches(cop.Body.Position, cop.Body.ForwardVector, target.Position, config.View[heat], chasing);
-            cop.InTheOpen = (reaches || cop.Body.Position.DistanceTo(target.Position) < config.CopHealth)
+            cop.Look(now, reaches
                 && (Function.Call<bool>(Hash.HAS_ENTITY_CLEAR_LOS_TO_ENTITY, cop.Body.Handle, target.Handle, MapAndObjects)
-                    || GameApi.MapClear(cop.Body.Position + Vector3.WorldUp * Eyes, target.Position + Vector3.WorldUp * Eyes));
-            cop.Look(now, reaches && cop.InTheOpen);
+                    || GameApi.MapClear(cop.Body.Position + Vector3.WorldUp * Eyes, target.Position + Vector3.WorldUp * Eyes)));
         }
 
         /// <summary>Orders for those not after a car: on patrol, by radio, in a search, and for a player on foot. knows is whether it sees the player in a chase.</summary>

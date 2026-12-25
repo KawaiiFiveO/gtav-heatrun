@@ -236,6 +236,67 @@ namespace RivalCars.Tests
         public void FadesWithDistance(float distance, float range, float opacity) => Assert.Equal(opacity, NameTag.Opacity(distance, range), 3);
     }
 
+    public class TagFadeTests
+    {
+        const float Dt = 0.05f;
+
+        /// <summary>50 ms a frame from start, ms.</summary>
+        static void Run(TagFade fade, int start, int frames, bool seen)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                fade.Update(start + i * 50, Dt, seen);
+            }
+        }
+
+        [Fact]
+        public void FadesInAndOut()
+        {
+            var fade = new TagFade();
+            fade.Update(100, Dt, false);
+            Assert.Equal(0f, fade.Shown);
+            Run(fade, 150, 2, true);
+            Assert.Equal(0.4f, fade.Shown, 3);
+            Run(fade, 250, 8, true);
+            Assert.Equal(1f, fade.Shown, 3);
+            Run(fade, 650, 30, false);
+            Assert.Equal(0f, fade.Shown);
+        }
+
+        [Fact]
+        public void HoldsWhileTheCarIsHiddenBriefly()
+        {
+            var fade = new TagFade();
+            Run(fade, 0, 10, true);
+            Run(fade, 500, 7, false);
+            Assert.Equal(1f, fade.Shown, 3);
+            Run(fade, 850, 4, false);
+            Assert.InRange(fade.Shown, 0.1f, 0.9f);
+        }
+
+        [Fact]
+        public void HideEndsTheHold()
+        {
+            var fade = new TagFade();
+            Run(fade, 0, 10, true);
+            fade.Hide();
+            fade.Update(500, Dt, false);
+            Assert.Equal(0f, fade.Shown);
+        }
+
+        [Fact]
+        public void SizeChangesInSteps()
+        {
+            var fade = new TagFade();
+            Assert.Equal(0.5f, fade.Size(0.5f));
+            Run(fade, 0, 10, true);
+            Assert.Equal(0.5f, fade.Size(0.49f));
+            Assert.Equal(0.5f, fade.Size(0.51f));
+            Assert.Equal(0.48f, fade.Size(0.48f));
+            Assert.Equal(0.48f, fade.Size(0.49f));
+        }
+    }
+
     public class FinerProfileTests
     {
         const float Dt = 1f / 60f, NodeGap = 20f, Straight = 400f, Radius = 260f, Curve = 280f;

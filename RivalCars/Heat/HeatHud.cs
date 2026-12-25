@@ -345,18 +345,19 @@ namespace RivalCars.Heat
         }
 
         /// <summary>Police marks over the police cars in view and close, with their health; empty when they're disabled.</summary>
-        public static void DrawHealth(HeatConfig config, IEnumerable<Cop> police, Vector3 player)
+        public static void DrawHealth(HeatConfig config, IEnumerable<Cop> police, int now, float dt, Vector3 player)
         {
-            const float Over = 1.5f, SmallAt = 60f, Smallest = 0.4f;
+            const float SmallAt = 60f, Smallest = 0.4f;
             foreach (Cop cop in police)
             {
-                Vector3 at = cop.Car.Position;
-                float distance = at.DistanceTo(player);
-                if (distance <= config.CopHealth && cop.InTheOpen && PlayerView.OnScreen(at + Vector3.WorldUp * Over, out float x, out float y))
+                float distance = cop.Car.Position.DistanceTo(player), health = (cop.Car.BodyHealth - config.WreckHealth) / (1000f - config.WreckHealth);
+                cop.Tag.Draw(cop.Car, now, dt, distance <= config.CopHealth, Math.Max(Smallest, 1f - distance / SmallAt * (1f - Smallest)), (x, y, size, shown) =>
                 {
-                    DrawMark(config, x, y, (cop.Car.BodyHealth - config.WreckHealth) / (1000f - config.WreckHealth), Math.Max(Smallest, 1f - distance / SmallAt * (1f - Smallest)));
-                }
+                    Draw.Opacity = shown;
+                    DrawMark(config, x, y, health, size);
+                });
             }
+            Draw.Opacity = 1f;
         }
 
         /// <summary>health is 0 to 1; x and y are 0 to 1 across and down the screen.</summary>
