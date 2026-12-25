@@ -187,6 +187,51 @@ namespace RivalCars.Tests
         }
     }
 
+    public class ScriptChangesTests
+    {
+        static Dictionary<int, string> Threads(params (int Id, string Name)[] threads) => threads.ToDictionary(t => t.Id, t => t.Name);
+
+        /// <summary>At 100 ms, shop 7 stops, and launcher 9 and another shop start.</summary>
+        static ScriptChanges Changed()
+        {
+            var changes = new ScriptChanges();
+            changes.Update(0, Threads((1, "selector"), (7, "shop")));
+            changes.Update(100, Threads((1, "selector"), (9, "launcher"), (8, "shop")));
+            return changes;
+        }
+
+        [Fact]
+        public void TellsScriptsThatStartedAndStopped() =>
+            Assert.Equal("shop 7 stopped 50 ms ago, shop 8 started 50 ms ago, launcher 9 started 50 ms ago", Changed().Describe(150));
+
+        [Fact]
+        public void LeavesOutScriptsAlreadyRunningAtTheStart()
+        {
+            var changes = new ScriptChanges();
+            changes.Update(0, Threads((1, "selector")));
+            Assert.Equal("none", changes.Describe(0));
+        }
+
+        [Fact]
+        public void ForgetsOldChanges()
+        {
+            ScriptChanges changes = Changed();
+            changes.Update(350, Threads((1, "selector"), (9, "launcher"), (8, "shop")));
+            Assert.Equal("shop 7 stopped 250 ms ago, shop 8 started 250 ms ago, launcher 9 started 250 ms ago", changes.Describe(350));
+            changes.Update(351, Threads((1, "selector"), (9, "launcher")));
+            Assert.Equal("shop 8 stopped 0 ms ago", changes.Describe(351));
+        }
+
+        [Fact]
+        public void StartsAgainForANewRun()
+        {
+            ScriptChanges changes = Changed();
+            changes.Reset();
+            changes.Update(200, Threads((3, "shop")));
+            Assert.Equal("none", changes.Describe(200));
+        }
+    }
+
     public class ScriptWatchTests
     {
         /// <summary>10 s of 100 ms frames, with the minimap back in frames 32 and 57, where launcher runs, and selector always.</summary>

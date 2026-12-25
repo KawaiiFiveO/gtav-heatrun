@@ -19,6 +19,7 @@ namespace RivalCars.Heat
         readonly MapZoom zoom = new MapZoom();
         readonly MapWatch mapWatch = new MapWatch();
         readonly ScriptWatch scriptWatch = new ScriptWatch();
+        readonly ScriptChanges scriptChanges = new ScriptChanges();
         readonly WaypointGuide guide = new WaypointGuide();
         int nextName;
         string street = "", areaName = "";
@@ -42,6 +43,7 @@ namespace RivalCars.Heat
             zoom.Reset();
             mapWatch.Reset();
             scriptWatch.Reset();
+            scriptChanges.Reset();
             nextName = 0;
         }
 
@@ -138,7 +140,7 @@ namespace RivalCars.Heat
         }
 
         /// <summary>Logs the round map's load, and what makes it blink. drawn is the HUD's textures and rectangles in the last frame.</summary>
-        public void Watch(int now, float dt, string hiddenBy, int drawn, HeatConfig config)
+        public void Watch(int now, float dt, Vector3 at, string hiddenBy, int drawn, HeatConfig config)
         {
             if (!log.On || !config.ShowMap)
             {
@@ -151,7 +153,13 @@ namespace RivalCars.Heat
             {
                 log.Event(seen);
             }
-            scriptWatch.Update(now, back, ScriptWatch.Running);
+            Dictionary<int, string> threads = ScriptWatch.Threads();
+            scriptChanges.Update(now, threads);
+            scriptWatch.Update(now, back, () => threads.Values);
+            if (back)
+            {
+                log.Event(FormattableString.Invariant($"game's minimap back at {at.X:0}, {at.Y:0}, {(minimapDrawn ? "drawn" : "not drawn")}, HUD {(GameHud.AllHidden ? "hidden" : "not hidden")}; scripts: {scriptChanges.Describe(now)}"));
+            }
         }
 
         /// <summary>At the end of a run.</summary>

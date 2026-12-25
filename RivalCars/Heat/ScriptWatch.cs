@@ -59,15 +59,15 @@ namespace RivalCars.Heat
             return I($"game's minimap back in {back} frames; scripts running then/otherwise, % of {back} and {others} samples: ") + string.Join(", ", scripts);
         }
 
-        /// <summary>Names of the game's running scripts; one with several threads comes several times.</summary>
-        public static List<string> Running()
+        /// <summary>Names of the game's running scripts, by thread ID.</summary>
+        public static Dictionary<int, string> Threads()
         {
-            var names = new List<string>();
+            var names = new Dictionary<int, string>();
             Function.Call(Hash.SCRIPT_THREAD_ITERATOR_RESET);
             int thread;
             while ((thread = Function.Call<int>(Hash.SCRIPT_THREAD_ITERATOR_GET_NEXT_THREAD_ID)) != 0)
             {
-                names.Add(Function.Call<string>(Hash.GET_NAME_OF_SCRIPT_WITH_THIS_ID, thread) ?? "");
+                names[thread] = Function.Call<string>(Hash.GET_NAME_OF_SCRIPT_WITH_THIS_ID, thread) ?? "";
             }
             return names;
         }

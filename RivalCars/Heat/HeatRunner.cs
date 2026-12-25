@@ -122,6 +122,10 @@ namespace RivalCars.Heat
         public void Update(int gameTime, float dt)
         {
             now = gameTime;
+            if (GameHud.Lingers())
+            {
+                log.Event("game's HUD not hidden whole in this run: it still counts as hidden a frame later");
+            }
             if (config.On)
             {
                 HeatHud.Draw.Load(now, On && config.ShowMap);
@@ -345,7 +349,7 @@ namespace RivalCars.Heat
                 {
                     DrawHud(dt, player, target);
                 }
-                map.Watch(now, dt, hiddenBy, lastDrawn, config);
+                map.Watch(now, dt, target.Position, hiddenBy, lastDrawn, config);
             }
         }
 
@@ -383,6 +387,9 @@ namespace RivalCars.Heat
                 HeatHud.DrawPolice(police.All, target.Position);
             }
         }
+
+        /// <summary>Call at the end of each frame.</summary>
+        public void EndFrame() => GameHud.HideAll(now);
 
         /// <summary>Rival Cars' list of rivals, in the HUD's style: those of the race first, by place.</summary>
         public void DrawRivals(AdvantageMeter meter)

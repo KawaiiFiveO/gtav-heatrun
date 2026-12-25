@@ -248,6 +248,7 @@ namespace RivalCars
             }
             frameWatch.Mark("logging");
             Draw(player);
+            heat.EndFrame();
             frameWatch.Mark("drawing");
         }
 
