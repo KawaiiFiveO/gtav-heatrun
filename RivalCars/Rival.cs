@@ -150,6 +150,9 @@ namespace RivalCars
             Function.Call(Hash.SET_VEHICLE_STRONG, car.Handle, true);
         }
 
+        /// <summary>Debug: logs measured rooms that cut into the lanes.</summary>
+        public void CheckRooms() => rooms.Check = new RoomCheck(Car, log);
+
         /// <summary>For the log and the screen.</summary>
         public string Label => string.Format(CultureInfo.InvariantCulture, Name.Length > 0 ? "rival {0} {1}" : "rival {0}", Id, Name);
         public float Kmh => Car.Speed * ToKmh;

@@ -59,8 +59,15 @@ namespace RivalCars
         public Style Fast => Styles.FirstOrDefault(s => s.Name.Equals("fast", StringComparison.OrdinalIgnoreCase)) ?? Styles[0];
 
         /// <summary>A driver for a car, not one of Rivals.</summary>
-        public Rival Drive(Vehicle car, Ped driver, Style style, RivalName name = null) =>
-            new Rival(++lastId, name?.Name ?? "", car, driver, style, Human, Map, Config.Speed, name?.Seed ?? Random.Next(), Rival.LimitsOf(car.Model), log);
+        public Rival Drive(Vehicle car, Ped driver, Style style, RivalName name = null)
+        {
+            var rival = new Rival(++lastId, name?.Name ?? "", car, driver, style, Human, Map, Config.Speed, name?.Seed ?? Random.Next(), Rival.LimitsOf(car.Model), log);
+            if (Config.Log)
+            {
+                rival.CheckRooms();
+            }
+            return rival;
+        }
 
         /// <summary>Adds a rival; name is null for none.</summary>
         public Rival Add(Vehicle car, Ped driver, Style style, RivalName name = null)

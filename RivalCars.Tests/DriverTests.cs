@@ -427,6 +427,59 @@ namespace RivalCars.Tests
         }
     }
 
+    public class RoomFinderTests
+    {
+        /// <summary>Two lanes, from -5.4 to 5.4 m, or on a two-way road, from 0 to 10.8 m.</summary>
+        [Theory]
+        [InlineData(false, -7.2f, 6.5f, false)]
+        [InlineData(false, -5f, 5f, false)]
+        [InlineData(false, -7.2f, -1.5f, true)]
+        [InlineData(false, -4f, 7.2f, true)]
+        [InlineData(true, -8f, 11f, false)]
+        [InlineData(true, 2f, 11f, true)]
+        public void FindsRoomsThatCutIntoTheLanes(bool twoWay, float left, float right, bool cuts)
+        {
+            Lanes lanes = twoWay ? Lanes.Two(2, 0f) : Lanes.OneWay(2);
+            Assert.Equal(cuts, RoomFinder.Cuts(new Room(left, right), RoomFinder.Paved(lanes)));
+        }
+
+        /// <summary>Ends from the log, on two lanes, from the middle of the left one at -2.7 m.</summary>
+        [Theory]
+        [InlineData(RoomEnd.Open, 4.5f, RoomEnd.Wall, 9.1f, false)]
+        [InlineData(RoomEnd.Wall, 3.8f, RoomEnd.Wall, 9.2f, false)]
+        [InlineData(RoomEnd.Step, 1.3f, RoomEnd.Wall, 9.2f, false)]
+        [InlineData(RoomEnd.Open, 4.5f, RoomEnd.Wall, 1.9f, false)]
+        [InlineData(RoomEnd.NoGround, 3.5f, RoomEnd.Open, 9.9f, false)]
+        [InlineData(RoomEnd.Open, 4.5f, RoomEnd.NoGround, 8.7f, false)]
+        [InlineData(RoomEnd.Open, 4.5f, RoomEnd.NoGround, 1.3f, true)]
+        [InlineData(RoomEnd.NoGround, 3.5f, RoomEnd.NoGround, 3.8f, true)]
+        [InlineData(RoomEnd.NoGround, 1.3f, RoomEnd.NoGround, 8.7f, true)]
+        public void FindsHolesInTheLanes(string left, float toLeft, string right, float toRight, bool hole)
+        {
+            Assert.Equal(hole, RoomFinder.HasHole(new RoomEnd { What = left, Distance = toLeft }, new RoomEnd { What = right, Distance = toRight }, Lanes.OneWay(2)));
+        }
+
+        /// <summary>A rival nearing a place first measured 236 m away, planning each 5 m.</summary>
+        [Theory]
+        [InlineData(true, 6, 30f)]
+        [InlineData(false, 1, 60f)]
+        public void MeasuresAgainWhenCloser(bool cuts, int times, float last)
+        {
+            float from = 236f;
+            int count = 0;
+            for (float distance = from; distance > -10f; distance -= 5f)
+            {
+                if (RoomFinder.IsDue(cuts, from, distance))
+                {
+                    from = distance;
+                    count++;
+                }
+            }
+            Assert.Equal(times, count);
+            Assert.InRange(from, last * 0.6f, last);
+        }
+    }
+
     public class CarLimitsTests
     {
         /// <summary>Handling's top speed, km/h; the game's estimate, km/h; and real top speed, from laps and published tests, km/h.</summary>
