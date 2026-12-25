@@ -58,8 +58,8 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { 10f, 1.5f, 200f }, new[] { c.ComboTime, c.HotRace, c.TrapSpeed });
                 Assert.Equal(new[] { 50f / 100f, 93.7f / 100f, 1.6f / 100f, 77.6f / 100f, 1f }, new[] { c.ChaseX, c.ChaseY, c.CarX, c.CarY, c.HudScale });
                 Assert.False(c.GameFont);
-                Assert.True(c.ShowMap && c.MapRotate && c.MapAlone);
-                Assert.Equal(new[] { 7.6f / 100f, 82.9f / 100f, 112f, 200f, 450f, 1f, 50f }, new[] { c.MapX, c.MapY, c.MapRadius, c.MapNear, c.MapFar, c.MapFadeIn, c.HeatBarSpeed });
+                Assert.True(c.ShowMap && c.MapRotate && c.MapAlone && c.MapSway);
+                Assert.Equal(new[] { 9.6f / 100f, 80.9f / 100f, 112f, 200f, 450f, 1f, 1f, 50f }, new[] { c.MapX, c.MapY, c.MapRadius, c.MapNear, c.MapFar, c.MapSwayAmount, c.MapFadeIn, c.HeatBarSpeed });
                 Assert.Equal(RunSounds.Defaults.OrderBy(s => s.Key), c.Sounds.OrderBy(s => s.Key));
                 Assert.Equal(5, c.Spots);
                 Assert.Equal(180f, c.SpotsMove);
@@ -98,7 +98,7 @@ namespace RivalCars.Tests
             Culture.Run("pt-BR", () =>
             {
                 HeatConfig c = HeatSettings.From("[HeatRun]\nOn = false\nStart = Ctrl+F7\n[Heat]\nHeatRace1 = 12.5\nHeatTakedown = 500\nHeatBonus = -5\n"
-                    + "[Score]\nRace1 = -10\nTakedown = 9999999\nComboTime = 2.5\nHotRace = 0\n[Police]\nTrapSpeed = 5\nPatrols2 = 50\nCops0 = 0\nCars1 = f4090 ,, police\nDamage5 = 1.75\nView3 = 9000\nRammedDamage = 150\nCopHealth = -5\n[Busted]\nBustTime = 0\nMostDent = 500\n[Hud]\nCarX = 120\nScale = 0\nFont = game\nHeatBarSpeed = -20\n[Map]\nFadeIn = 50\n[Voices]\nOn = false\nVolume = 150\nPause = -1\nRepeat = 7.5\nOrders = 9999\n");
+                    + "[Score]\nRace1 = -10\nTakedown = 9999999\nComboTime = 2.5\nHotRace = 0\n[Police]\nTrapSpeed = 5\nPatrols2 = 50\nCops0 = 0\nCars1 = f4090 ,, police\nDamage5 = 1.75\nView3 = 9000\nRammedDamage = 150\nCopHealth = -5\n[Busted]\nBustTime = 0\nMostDent = 500\n[Hud]\nCarX = 120\nScale = 0\nFont = game\nHeatBarSpeed = -20\n[Map]\nFadeIn = 50\nMapSwayAmount = -1\n[Voices]\nOn = false\nVolume = 150\nPause = -1\nRepeat = 7.5\nOrders = 9999\n");
                 Assert.False(c.On);
                 Assert.Equal(Keys.Control | Keys.F7, c.Start);
                 Assert.Equal(12.5f, c.HeatRaces[0]);
@@ -116,7 +116,7 @@ namespace RivalCars.Tests
                 Assert.Equal(1f, c.MostDent);
                 Assert.Equal(1f, c.CarX);
                 Assert.Equal(0.5f, c.HudScale);
-                Assert.Equal(new[] { 0f, 10f }, new[] { c.HeatBarSpeed, c.MapFadeIn });
+                Assert.Equal(new[] { 0f, 10f, 0f }, new[] { c.HeatBarSpeed, c.MapFadeIn, c.MapSwayAmount });
                 Assert.True(c.GameFont);
                 Assert.False(c.Voices);
                 Assert.Equal(new[] { 1f, 0f, 7.5f, 600f }, new[] { c.VoiceVolume, c.VoicePause, c.VoiceRepeat, c.VoiceOrders });

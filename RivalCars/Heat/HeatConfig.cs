@@ -157,6 +157,9 @@ namespace RivalCars.Heat
         public float MapX, MapY, MapRadius, MapNear, MapFar;
         /// <summary>It turns with the camera; otherwise, north is up. And the game's minimap and names are hidden meanwhile.</summary>
         public bool MapRotate, MapAlone;
+        /// <summary>It moves with the car's g-force, by MapSwayAmount times the usual distance.</summary>
+        public bool MapSway;
+        public float MapSwayAmount;
         /// <summary>Time it takes to appear once it's loaded, s.</summary>
         public float MapFadeIn;
 
@@ -294,12 +297,14 @@ namespace RivalCars.Heat
                 CarX = Percent(ini, "Hud", "CarX", 1.6f) / 100f,
                 CarY = Percent(ini, "Hud", "CarY", 77.6f) / 100f,
                 ShowMap = ini.GetValue("Map", "On", true),
-                MapX = Percent(ini, "Map", "MapX", 7.6f) / 100f,
-                MapY = Percent(ini, "Map", "MapY", 82.9f) / 100f,
+                MapX = Percent(ini, "Map", "MapX", 9.6f) / 100f,
+                MapY = Percent(ini, "Map", "MapY", 80.9f) / 100f,
                 MapRadius = Clamp(ini.GetValue("Map", "MapRadius", 112f), 50f, 400f),
                 MapNear = Clamp(ini.GetValue("Map", "MapNear", 200f), 50f, 2000f),
                 MapFar = Clamp(ini.GetValue("Map", "MapFar", 450f), 50f, 2000f),
                 MapRotate = ini.GetValue("Map", "MapRotate", true),
+                MapSway = ini.GetValue("Map", "MapSway", true),
+                MapSwayAmount = Clamp(ini.GetValue("Map", "MapSwayAmount", 1f), 0f, 4f),
                 MapAlone = ini.GetValue("Map", "HideGameHud", true),
                 MapFadeIn = Clamp(ini.GetValue("Map", "FadeIn", 1f), 0f, 10f),
                 HeatBarSpeed = Clamp(ini.GetValue("Hud", "HeatBarSpeed", 50f), 0f, 1000f),

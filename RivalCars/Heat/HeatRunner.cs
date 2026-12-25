@@ -378,7 +378,7 @@ namespace RivalCars.Heat
             // Its place depends on the map.
             if (!HeatHud.Draw.AwaitsMap)
             {
-                HeatHud.DrawCar(config, rules, car.Health, player.IsInVehicle() ? 1f : guard.Life.Left, round);
+                HeatHud.DrawCar(config, rules, car.Health, player.IsInVehicle() ? 1f : guard.Life.Left, round, map.Sway);
             }
             HeatHud.Draw.Opacity = 1f;
             HeatHud.DrawPursuit(config, pursuit, police.Active.Count(), police.Heli, bust.Level);

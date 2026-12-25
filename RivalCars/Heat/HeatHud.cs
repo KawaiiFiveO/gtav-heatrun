@@ -81,13 +81,13 @@ namespace RivalCars.Heat
             }
         }
 
-        /// <summary>The run car's health, with the repairs left where they're counted; and the player's, on foot.</summary>
-        public static void DrawCar(HeatConfig config, RunRules rules, float car, float life, bool overMap = false)
+        /// <summary>The run car's health, with the repairs left where they're counted; and the player's, on foot. sway is the map's, for over it.</summary>
+        public static void DrawCar(HeatConfig config, RunRules rules, float car, float life, bool overMap = false, PointF sway = default)
         {
             const float Icon = 30f, Inside = 32f, Wide = 218f, High = 13f, Row = 24f;
             if (overMap)
             {
-                Draw.At(MapHud.MiddleX(config), config.MapY, config.HudScale, -(Inside + Wide) / 2f, MapHud.HealthAt(config));
+                Draw.At(MapHud.MiddleX(config), config.MapY, config.HudScale, sway.X - (Inside + Wide) / 2f, sway.Y + MapHud.HealthAt(config));
             }
             else
             {

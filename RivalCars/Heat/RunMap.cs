@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.Linq;
 using GTA;
 using GTA.Math;
@@ -17,6 +18,7 @@ namespace RivalCars.Heat
         readonly HeatRace race;
         readonly HeatLog log;
         readonly MapZoom zoom = new MapZoom();
+        readonly MapSway sway = new MapSway();
         readonly MapWatch mapWatch = new MapWatch();
         readonly ScriptWatch scriptWatch = new ScriptWatch();
         readonly ScriptChanges scriptChanges = new ScriptChanges();
@@ -37,10 +39,14 @@ namespace RivalCars.Heat
         /// <summary>The player's own, outside a race; null for none.</summary>
         public Vector3? Waypoint { get; private set; }
 
+        /// <summary>The map's distance from its place, as of the last Draw.</summary>
+        public PointF Sway => sway.Offset;
+
         /// <summary>For a new run.</summary>
         public void Reset()
         {
             zoom.Reset();
+            sway.Reset();
             mapWatch.Reset();
             scriptWatch.Reset();
             scriptChanges.Reset();
@@ -78,6 +84,14 @@ namespace RivalCars.Heat
                 street = GameApi.StreetName(at);
                 areaName = GameApi.AreaName(at);
             }
+            if (target is Vehicle car)
+            {
+                sway.Update(now, dt, car.Handle, car.Velocity, car.RightVector, car.ForwardVector, car.IsInAir, config.MapSway ? config.MapSwayAmount : 0f);
+            }
+            else
+            {
+                sway.Reset();
+            }
             var scene = new MapScene
             {
                 Player = at,
@@ -90,6 +104,7 @@ namespace RivalCars.Heat
                 Flash = now / FlashMs % 2 == 0,
                 Street = street,
                 Area = areaName,
+                Sway = sway.Offset,
             };
             if (state == Pursuit.Escaping || state == Pursuit.Searching)
             {

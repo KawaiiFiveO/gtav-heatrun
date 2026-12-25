@@ -440,6 +440,33 @@ namespace RivalCars.Tests
         }
 
         [Fact]
+        public void TheMapItsTextAndTheCarsHealthSwayTogether()
+        {
+            HeatConfig config = HeatSettings.From("");
+            RecordingDraw At(PointF sway)
+            {
+                var draw = new RecordingDraw(config, Usual, true);
+                var scene = new MapScene { Range = 300f, Street = "Del Perro Fwy", Area = "Little Seoul", Sway = sway };
+                scene.Marks.Add(new MapMark { Kind = MapMarkKind.Police, Place = new Vector3(50f, 50f, 0f) });
+                Show(draw, () =>
+                {
+                    MapHud.Show(config, scene);
+                    HeatHud.DrawCar(config, new RunRules(RunMode.Yolo, 3), 0.64f, 0.8f, true, sway);
+                });
+                return draw;
+            }
+            // Pixels of a screen 1080 high; bars are on whole pixels of the screen.
+            const float Right = 9f, Down = -4.5f, Pixel = 1080f / 1440f;
+            List<RecordingDraw.Item> still = At(PointF.Empty).Items, moved = At(new PointF(Right, Down)).Items;
+            Assert.Equal(still.Count, moved.Count);
+            Assert.All(still.Zip(moved, (a, b) => (A: a, B: b)), i =>
+            {
+                Assert.InRange((i.B.X - i.A.X) * 1920f, Right - Pixel, Right + Pixel);
+                Assert.InRange((i.B.Y - i.A.Y) * 1080f, Down - Pixel, Down + Pixel);
+            });
+        }
+
+        [Fact]
         public void WithNoTexturesIconsHaveWords()
         {
             RecordingDraw plain = Busy(Usual, false);
@@ -460,6 +487,86 @@ namespace RivalCars.Tests
                 File.WriteAllLines(Path.Combine(folder, name + ".tsv"), rows);
                 Assert.NotEmpty(rows);
             }
+        }
+    }
+
+    public class MapSwayTests
+    {
+        const int Car = 7;
+        static readonly Vector3 Right = new Vector3(1f, 0f, 0f), Forward = new Vector3(0f, 1f, 0f);
+        readonly MapSway sway = new MapSway();
+        Vector3 velocity;
+        float time;
+
+        /// <summary>Drives with an acceleration, g, for a time, s; gives each frame's offset.</summary>
+        List<PointF> Drive(float right, float forward, float seconds, float fps = 60f, float amount = 1f, bool inAir = false)
+        {
+            var offsets = new List<PointF>();
+            for (float end = time + seconds; time < end;)
+            {
+                time += 1f / fps;
+                velocity += (Right * right + Forward * forward) * (9.81f / fps);
+                sway.Update((int)(time * 1000f), 1f / fps, Car, velocity, Right, Forward, inAir, amount);
+                offsets.Add(sway.Offset);
+            }
+            return offsets;
+        }
+
+        /// <summary>1.5 times DriftPhysicsV's pixels, which are of a screen 720 high.</summary>
+        [Theory]
+        [InlineData(1f, 0f, 1f, 60f, -6f, 0f)]
+        [InlineData(-1f, 0f, 1f, 30f, 6f, 0f)]
+        [InlineData(0f, 1f, 1f, 60f, 0f, 3f)]
+        [InlineData(0f, -1f, 1f, 144f, 0f, -3f)]
+        [InlineData(1f, 0f, 2f, 60f, -12f, 0f)]
+        [InlineData(5f, 5f, 1f, 60f, -9f, 4.5f)]
+        [InlineData(1f, 1f, 0f, 60f, 0f, 0f)]
+        public void SettlesOppositeTheAcceleration(float right, float forward, float amount, float fps, float x, float y)
+        {
+            Drive(right, forward, 3f, fps, amount);
+            Assert.InRange(sway.Offset.X, x - 0.05f, x + 0.05f);
+            Assert.InRange(sway.Offset.Y, y - 0.05f, y + 0.05f);
+        }
+
+        [Fact]
+        public void SwingsPastItsPlaceAndComesBack()
+        {
+            Drive(1f, 0f, 3f);
+            List<PointF> after = Drive(0f, 0f, 2f);
+            Assert.InRange(after.Max(o => o.X), 0.5f, 3f);
+            Assert.InRange(sway.Offset.X, -0.05f, 0.05f);
+        }
+
+        [Fact]
+        public void NeverGoesPastTheMost()
+        {
+            var offsets = new List<PointF>();
+            for (int i = 0; i < 12; i++)
+            {
+                offsets.AddRange(Drive(i % 2 == 0 ? 9f : -9f, i % 3 == 0 ? 9f : -9f, 0.17f));
+            }
+            Assert.InRange(offsets.Max(o => Math.Sqrt(o.X * o.X + o.Y * o.Y)), 11.9, 12.01);
+        }
+
+        [Fact]
+        public void StaysInPlaceInTheAir()
+        {
+            Assert.All(Drive(2f, 2f, 1f, inAir: true), o => Assert.Equal(PointF.Empty, o));
+        }
+
+        /// <summary>After another car, or a time without the map, the change of velocity isn't an acceleration.</summary>
+        [Theory]
+        [InlineData(Car + 1, 0)]
+        [InlineData(Car, 1000)]
+        public void StartsOver(int car, int later)
+        {
+            Drive(1f, 0f, 1f);
+            Assert.True(sway.Offset.X < -5f);
+            int now = (int)(time * 1000f) + 16 + later;
+            sway.Update(now, 0.016f, car, Vector3.Zero, Right, Forward, false, 1f);
+            Assert.Equal(PointF.Empty, sway.Offset);
+            sway.Update(now + 16, 0.016f, car, Vector3.Zero, Right, Forward, false, 1f);
+            Assert.Equal(PointF.Empty, sway.Offset);
         }
     }
 }

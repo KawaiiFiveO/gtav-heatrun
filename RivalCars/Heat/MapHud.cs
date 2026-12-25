@@ -36,6 +36,8 @@ namespace RivalCars.Heat
         /// <summary>Changes twice a second.</summary>
         public bool Flash;
         public string Street = "", Area = "";
+        /// <summary>To the right and down, in pixels of a screen 1080 high.</summary>
+        public PointF Sway;
     }
 
     /// <summary>A round map in place of the game's, with the street and the area under it. Sizes are in pixels of a screen 1080 high.</summary>
@@ -63,7 +65,7 @@ namespace RivalCars.Heat
             HudDraw draw = HeatHud.Draw;
             float radius = config.MapRadius, size = radius * 2f;
             var view = new MapView(scene.Player, config.MapRotate ? scene.View : 0f, radius, scene.Range);
-            draw.At(MiddleX(config), config.MapY, config.HudScale);
+            draw.At(MiddleX(config), config.MapY, config.HudScale, scene.Sway.X, scene.Sway.Y);
             draw.MapPart("map_disc", 0f, 0f, size * 256f / 252f, size * 256f / 252f, 0f, Ground, false);
             Pieces(view.Tiles(), Roads);
             if (scene.SearchRadius > 0f)
