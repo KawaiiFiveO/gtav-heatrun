@@ -8,16 +8,10 @@ namespace RivalCars
     {
         /// <summary>Full strength up to this share of the range.</summary>
         const float Near = 0.5f;
-        /// <summary>Over the car's middle, m.</summary>
-        const float Height = 1.5f;
-        const float FadeTime = 0.25f;
-        const int SightMs = 200;
         /// <summary>Text size next to the player, and at the end of the range.</summary>
         const float Largest = 0.5f, Smallest = 0.32f;
 
-        bool seen;
-        int nextSight;
-        float shown;
+        readonly CarTag tag = new CarTag();
 
         /// <summary>0 to 1.</summary>
         public static float Opacity(float distance, float range) =>
@@ -30,24 +24,14 @@ namespace RivalCars
             {
                 return;
             }
-            Vector3 at = rival.Car.Position + Vector3.WorldUp * Height;
-            float distance = at.DistanceTo(player), opacity = Opacity(distance, range);
+            float distance = rival.Car.Position.DistanceTo(player), opacity = Opacity(distance, range);
             if (opacity <= 0f)
             {
-                shown = 0f;
+                tag.Hide();
                 return;
             }
-            if (now >= nextSight)
-            {
-                nextSight = now + SightMs;
-                seen = PlayerView.Sees(rival.Car.Position);
-            }
-            shown = Math.Max(0f, Math.Min(1f, shown + (seen ? dt : -dt) / FadeTime));
-            int alpha = (int)(255f * shown * opacity);
-            if (alpha > 0 && PlayerView.OnScreen(at, out float x, out float y))
-            {
-                PlayerView.DrawTextOver(rival.Name, x, y, Largest + (Smallest - Largest) * distance / range, alpha);
-            }
+            tag.Draw(rival.Car, now, dt, true, Largest + (Smallest - Largest) * distance / range,
+                (x, y, size, shown) => PlayerView.DrawTextOver(rival.Name, x, y, size, (int)(255f * shown * opacity)));
         }
     }
 }
