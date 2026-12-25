@@ -70,7 +70,7 @@ namespace RivalCars.Heat
         }
 
         /// <summary>The key was pressed. Gives the new mode's name.</summary>
-        public string Switch() => GpsChoice.NameOf(choice.Next(Waypoint.HasValue));
+        public string Switch(HeatConfig config) => GpsChoice.NameOf(choice.Next(Waypoint.HasValue), config.Gps);
 
         /// <summary>Call each frame. needs has what the run knows; the rest is added here.</summary>
         public void Update(int now, float dt, Entity target, GpsNeeds needs, HeatConfig config)
@@ -87,7 +87,7 @@ namespace RivalCars.Heat
                 Line = Array.Empty<Vector3>();
                 return;
             }
-            if (!config.Gps)
+            if (config.Gps == GpsUse.Off)
             {
                 View = new GpsView();
                 Line = race.On ? race.WayLine : Array.Empty<Vector3>();

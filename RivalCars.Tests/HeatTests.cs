@@ -65,7 +65,7 @@ namespace RivalCars.Tests
                 Assert.Equal(RunSounds.Defaults.OrderBy(s => s.Key), c.Sounds.OrderBy(s => s.Key));
                 Assert.Equal(5, c.Spots);
                 Assert.Equal(180f, c.SpotsMove);
-                Assert.True(c.Gps);
+                Assert.Equal(GpsUse.Auto, c.Gps);
                 Assert.Equal(Keys.Shift | Keys.F8, c.GpsKey);
                 Assert.Equal((4, 20000), (c.GpsTurns, c.GasStake));
                 Assert.Equal(new[] { 98.4f / 100f, 1.8f / 100f, 0.4f }, new[] { c.GpsX, c.GpsY, c.GasHealth });
@@ -147,6 +147,14 @@ namespace RivalCars.Tests
         [InlineData("7", RaceGuide.Route)]
         [InlineData("other", RaceGuide.Route)]
         public void ReadsTheGuide(string text, object guide) => Assert.Equal((RaceGuide)guide, HeatSettings.From("[Race]\nGuide = " + text + "\n").Guide);
+
+        [Theory]
+        [InlineData("Races", GpsUse.Races)]
+        [InlineData(" inrace ", GpsUse.InRace)]
+        [InlineData("off", GpsUse.Off)]
+        [InlineData("7", GpsUse.Auto)]
+        [InlineData("other", GpsUse.Auto)]
+        public void ReadsTheGpsMode(string text, object use) => Assert.Equal((GpsUse)use, HeatSettings.From("[Gps]\nMode = " + text + "\n").Gps);
 
         [Fact]
         public void LimitsRaceAndPatrolSettings()

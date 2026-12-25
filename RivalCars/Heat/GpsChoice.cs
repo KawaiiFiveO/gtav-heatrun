@@ -1,6 +1,9 @@
 namespace RivalCars.Heat
 {
-    /// <summary>What the player set the GPS to.</summary>
+    /// <summary>Where the GPS leads by itself, from HeatRun.ini: anywhere; anywhere but stations; to a race's goal only; or nowhere.</summary>
+    enum GpsUse { Auto, Races, InRace, Off }
+
+    /// <summary>What the player set the GPS to with its key; Auto goes by GpsUse.</summary>
     enum GpsMode { Auto, Race, Gas, Waypoint, Off }
 
     /// <summary>Where the GPS leads. Repair and CashOut are both a station.</summary>
@@ -54,7 +57,7 @@ namespace RivalCars.Heat
         GpsAim Pick(GpsNeeds needs, HeatConfig config)
         {
             GpsAim race = needs.HasSpot ? GpsAim.Race : GpsAim.None;
-            if (Mode == GpsMode.Off)
+            if (Mode == GpsMode.Off || config.Gps == GpsUse.Off)
             {
                 return GpsAim.None;
             }
@@ -73,12 +76,25 @@ namespace RivalCars.Heat
                 case GpsMode.Waypoint:
                     return GpsAim.Waypoint;
                 default:
-                    return needs.HasWaypoint ? GpsAim.Waypoint : station != GpsAim.None ? station : race;
+                    return config.Gps == GpsUse.InRace ? GpsAim.None : needs.HasWaypoint ? GpsAim.Waypoint : station != GpsAim.None && config.Gps == GpsUse.Auto ? station : race;
             }
         }
 
         /// <summary>For the player to read.</summary>
-        public static string NameOf(GpsMode mode) => mode == GpsMode.Gas ? "Gas station" : mode == GpsMode.Race ? "Nearest race" : mode.ToString();
+        public static string NameOf(GpsMode mode, GpsUse use)
+        {
+            switch (mode)
+            {
+                case GpsMode.Auto:
+                    return use == GpsUse.Races ? "Races only" : use == GpsUse.InRace ? "In races only" : "Auto";
+                case GpsMode.Race:
+                    return "Nearest race";
+                case GpsMode.Gas:
+                    return "Gas station";
+                default:
+                    return mode.ToString();
+            }
+        }
 
         /// <summary>For the player to read.</summary>
         public static string NameOf(GpsAim aim)

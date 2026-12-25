@@ -38,7 +38,8 @@ They also take increased damage, so slam them into the walls, and keep driving n
 
 The GPS at the top right lists your next turns, by shortest time: to the goal in a race, to your
 waypoint if you set one, to a Gas Station when your car is damaged or your stake is high, or to the
-nearest race. Shift+F8 to switch destinations, or turn it off.
+nearest race. Shift+F8 to switch destinations, or turn it off. To leave out Gas Stations, or to use it
+in races only, set Mode under [Gps] in HeatRun.ini.
 
 Ctrl+F8 to switch between the two modes:
 

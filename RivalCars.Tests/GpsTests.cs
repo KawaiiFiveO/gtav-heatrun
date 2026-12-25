@@ -508,6 +508,32 @@ namespace RivalCars.Tests
         }
 
         [Fact]
+        public void LeadsOnlyWhereTheSettingAllows()
+        {
+            GpsAim Pick(string use, GpsNeeds needs) => new GpsChoice().Update(needs, HeatSettings.From("[Gps]\nMode = " + use + "\n"));
+            GpsNeeds free = Needs(health: 0.3f, stake: 50000), waypoint = Needs(waypoint: true), racing = Needs(health: 0.3f, racing: true);
+            Assert.Equal(new[] { GpsAim.Repair, GpsAim.Waypoint, GpsAim.Goal }, new[] { Pick("Auto", free), Pick("Auto", waypoint), Pick("Auto", racing) });
+            Assert.Equal(new[] { GpsAim.Race, GpsAim.Waypoint, GpsAim.Goal }, new[] { Pick("Races", free), Pick("Races", waypoint), Pick("Races", racing) });
+            Assert.Equal(new[] { GpsAim.None, GpsAim.None, GpsAim.Goal }, new[] { Pick("InRace", free), Pick("InRace", waypoint), Pick("InRace", racing) });
+            Assert.Equal(new[] { GpsAim.None, GpsAim.None, GpsAim.None }, new[] { Pick("Off", free), Pick("Off", waypoint), Pick("Off", racing) });
+        }
+
+        [Theory]
+        [InlineData("Races")]
+        [InlineData("InRace")]
+        public void TheKeyLeadsPastTheSetting(string use)
+        {
+            HeatConfig config = HeatSettings.From("[Gps]\nMode = " + use + "\n");
+            var choice = new GpsChoice();
+            choice.Next(true);
+            Assert.Equal(GpsAim.Race, choice.Update(Needs(), config));
+            choice.Next(true);
+            Assert.Equal(GpsAim.Station, choice.Update(Needs(), config));
+            choice.Next(true);
+            Assert.Equal(GpsAim.Waypoint, choice.Update(Needs(waypoint: true), config));
+        }
+
+        [Fact]
         public void StaysWithARepairNearTheLimit()
         {
             var choice = new GpsChoice();

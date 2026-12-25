@@ -109,9 +109,9 @@ namespace RivalCars.Heat
                 Guard("race key", CallRace);
                 return true;
             }
-            if (On && config.Gps && config.GpsKey != Keys.None && key == config.GpsKey)
+            if (On && config.Gps != GpsUse.Off && config.GpsKey != Keys.None && key == config.GpsKey)
             {
-                Guard("GPS key", () => Say("GPS", MessageKind.Info, RunSound.None, gps.Switch()));
+                Guard("GPS key", () => Say("GPS", MessageKind.Info, RunSound.None, gps.Switch(config)));
                 return true;
             }
             if (config.On && config.SwitchMode != Keys.None && key == config.SwitchMode)

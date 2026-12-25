@@ -131,8 +131,8 @@ namespace RivalCars.Heat
         public float RaceShortest, RaceLongest, GoalRadius, RaceLeave, RaceTimeout;
         /// <summary>A sign or an arrow shows the next fork or turn this long before it, s; 0 for never.</summary>
         public float ForkArrow;
+        public GpsUse Gps;
         /// <summary>A list of the next turns, up to GpsTurns, with its right end and top here, 0 to 1 across and down the screen.</summary>
-        public bool Gps;
         public int GpsTurns;
         public float GpsX, GpsY;
         /// <summary>Switches the GPS's destination.</summary>
@@ -301,7 +301,7 @@ namespace RivalCars.Heat
                 RaceLeave = Clamp(ini.GetValue("Race", "RaceLeave", 1000f), 100f, 10000f),
                 RaceTimeout = Clamp(ini.GetValue("Race", "RaceTimeout", 400f), 30f, 3600f),
                 ForkArrow = Clamp(ini.GetValue("Race", "ForkArrow", 8f), 0f, 60f),
-                Gps = ini.GetValue("Gps", "On", true),
+                Gps = Enum.TryParse(ini.GetValue("Gps", "Mode", "Auto").Trim(), true, out GpsUse use) && Enum.IsDefined(typeof(GpsUse), use) ? use : GpsUse.Auto,
                 GpsKey = KeyName.TryParse(ini.GetValue("Gps", "Key", "Shift+F8"), out Keys gpsKey) ? gpsKey : Keys.None,
                 GpsTurns = (int)Clamp(ini.GetValue("Gps", "Turns", 4f), 1f, 8f),
                 GpsX = Percent(ini, "Gps", "X", 98.4f) / 100f,
