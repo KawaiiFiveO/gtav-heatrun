@@ -6,7 +6,7 @@ namespace RadarDetector.Tests
 {
     public class DisplayDrawTests
     {
-        const float Wide = 1280f, UltraWide = 1680f;
+        const float Wide = 1280f, UltraWide = 1680f, Height = 720f;
         static readonly PointF Origin = new PointF(20f, 12f);
 
         static void AssertPanels(float[] expected, float[] actual)
@@ -21,7 +21,7 @@ namespace RadarDetector.Tests
         [Fact]
         public void PanelIsTheDisplaysCase()
         {
-            AssertPanels(new[] { 0.0156f, 0.0167f, 0.15625f, 0.1112f }, DisplayDraw.Panels(Origin, 1f, Wide, false));
+            AssertPanels(new[] { 0.0165f, 0.0183f, 0.1544f, 0.1080f }, DisplayDraw.Panels(Origin, 1f, Wide, false));
         }
 
         [Fact]
@@ -36,9 +36,9 @@ namespace RadarDetector.Tests
         public void PanelsGrowWithScaleFromTheOrigin()
         {
             float[] one = DisplayDraw.Panels(Origin, 1f, Wide, true), two = DisplayDraw.Panels(Origin, 2f, Wide, true);
-            AssertPanels(new[] { one[0], one[1], 2f * one[2], 2f * one[3] }, two.Take(4).ToArray());
-            // The readout's distance from the origin doubles too.
-            AssertPanels(new[] { 2f * one[4] - one[0], 2f * one[5] - one[1], 2f * one[6], 2f * one[7] }, two.Skip(4).ToArray());
+            // Distances from the origin double too.
+            float[] origin = { Origin.X / Wide, Origin.Y / Height, 0f, 0f };
+            AssertPanels(one.Select((v, i) => 2f * v - origin[i % 4]).ToArray(), two);
         }
 
         [Fact]

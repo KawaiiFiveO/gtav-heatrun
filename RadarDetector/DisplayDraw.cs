@@ -138,12 +138,12 @@ namespace RadarDetector
         public static float[] Panels(PointF origin, float k, float screenWidth, bool readout)
         {
             float x = origin.X / screenWidth, y = origin.Y / ScreenHeight, w = k / screenWidth, h = k / ScreenHeight;
-            if (!readout)
-            {
-                return new[] { x, y, T.Width * w, T.Height * h };
-            }
             float[] r = T.Readout;
-            return new[] { x, y, T.Width * w, T.Height * h, x + r[0] * w, y + r[1] * h, r[2] * w, r[3] * h };
+            // Display's see-through border, the same on every side, is as wide as the space left of the readout.
+            float b = r[0], left = x + b * w, top = y + b * h, caseWidth = (T.Width - 2f * b) * w, caseHeight = (T.Height - 2f * b) * h;
+            return readout
+                ? new[] { left, top, caseWidth, caseHeight, left, y + r[1] * h, r[2] * w, r[3] * h }
+                : new[] { left, top, caseWidth, caseHeight };
         }
 
         /// <summary>
