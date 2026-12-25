@@ -31,6 +31,10 @@ namespace RivalCars.Heat
             Style style = CopStyle.From(profile, heat, config);
             string name = string.Format(CultureInfo.InvariantCulture, "police {0}", id);
             driver = new Rival(id, name, car, officer, style, fleet.Human, fleet.Map, 1f, fleet.Random.Next(), limits, log) { FollowChance = 1f, Police = true };
+            if (config.Log)
+            {
+                driver.CheckRooms();
+            }
             this.tactics = tactics;
             this.log = log;
             this.spins = spins;
