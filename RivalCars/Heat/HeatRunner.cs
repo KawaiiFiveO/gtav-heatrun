@@ -403,7 +403,7 @@ namespace RivalCars.Heat
             }
             IReadOnlyList<Rival> racing = race.Rivals;
             IEnumerable<RivalRow> near = meter.Leads.Where(l => !racing.Contains(l.Rival)).Select(l => new RivalRow { Name = l.Rival.Name, Car = l.Rival.CarName, Lead = l.Lead });
-            HeatHud.DrawRivals(config, fleet.Config.AdvantageX, fleet.Config.AdvantageY, RivalRow.Shown(race.Standings, near, Most));
+            HeatHud.DrawRivals(config, fleet.Config.AdvantageX, fleet.Config.AdvantageY, RivalRow.Shown(race.Standings, near, Most), race.On);
         }
 
         /// <summary>For the compass; null for none.</summary>

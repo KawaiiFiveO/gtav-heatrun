@@ -51,22 +51,22 @@ namespace RivalCars.Heat
         }
 
         /// <summary>
-        /// Rivals from a place down, 0 to 1 across and down the screen: those of a race with their place, and others fainter. The
-        /// distance is teal with the player ahead, and pink behind.
+        /// Rivals from a place down, 0 to 1 across and down the screen: those of a race with their place, and others faint in a
+        /// race, and outside one with SolidRivals off. The distance is teal with the player ahead, and pink behind.
         /// </summary>
-        public static void DrawRivals(HeatConfig config, float x, float y, IReadOnlyList<RivalRow> rows)
+        public static void DrawRivals(HeatConfig config, float x, float y, IReadOnlyList<RivalRow> rows, bool inRace)
         {
             const float Wide = 330f, High = 28f, Apart = 32f, Edge = 5f, Number = 20f, Names = 36f, Letters = 14.5f, Small = 10f, Space = 9f, End = 268f, Gap = 12f;
             Draw.At(x, y, config.HudScale);
             float middle = High / 2f;
             foreach (RivalRow row in rows)
             {
-                bool racing = row.Place > 0, ahead = row.Lead > -0.5f;
-                int alpha = racing ? 255 : 150;
+                bool racing = row.Place > 0, solid = racing || (config.SolidRivals && !inRace), ahead = row.Lead > -0.5f;
+                int alpha = solid ? 255 : 150;
                 Color Of(Color color) => Color.FromArgb(alpha, color);
                 Color side = row.Done ? Money : ahead ? Safe : Pink;
                 string lead = row.Done ? "GOAL" : I($"{(ahead ? "+" : "-")}{Math.Abs(row.Lead):0} m"), name = (row.Name.Length > 0 ? row.Name : "Rival").ToUpperInvariant();
-                Draw.Strip(0f, middle, Wide, High, Color.FromArgb(racing ? 185 : 110, Dark));
+                Draw.Strip(0f, middle, Wide, High, Color.FromArgb(solid ? 185 : 110, Dark));
                 Draw.Fill(0f, middle - High / 2f, Edge, High, Of(side));
                 if (racing)
                 {

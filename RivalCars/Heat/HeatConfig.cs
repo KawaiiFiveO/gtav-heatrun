@@ -152,6 +152,9 @@ namespace RivalCars.Heat
         /// <summary>Middle of the line with the chase, and left end of the car's health, 0 to 1 across and down the screen; and size of the HUD.</summary>
         public float ChaseX, ChaseY, CarX, CarY, HudScale;
 
+        /// <summary>Outside a race, rivals in the list are at full strength; otherwise, faint, as those not in the race are in one.</summary>
+        public bool SolidRivals;
+
         public CarHealthShown CarHealth;
         /// <summary>How long it shows after damage, s.</summary>
         public float CarHealthTime;
@@ -301,6 +304,7 @@ namespace RivalCars.Heat
                 CompassY = Percent(ini, "Hud", "CompassY", 3f) / 100f,
                 ChaseX = Percent(ini, "Hud", "ChaseX", 50f) / 100f,
                 ChaseY = Percent(ini, "Hud", "ChaseY", 93.7f) / 100f,
+                SolidRivals = ini.GetValue("Hud", "SolidRivals", true),
                 CarHealth = Enum.TryParse(ini.GetValue("Hud", "CarHealth", "Always").Trim(), true, out CarHealthShown health) && Enum.IsDefined(typeof(CarHealthShown), health) ? health : CarHealthShown.Always,
                 CarHealthTime = Clamp(ini.GetValue("Hud", "CarHealthTime", 4f), 0f, 60f),
                 CarX = Percent(ini, "Hud", "CarX", 1.6f) / 100f,

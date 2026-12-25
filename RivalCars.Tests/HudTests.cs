@@ -74,7 +74,7 @@ namespace RivalCars.Tests
             IReadOnlyList<RivalRow> racing = RivalRow.Order(3400f, new[] { ("Sonoshee", "Trans Am 20000", 3486f, false), ("Mercer", "NSX", 3275f, false) });
             Show(draw, () =>
             {
-                HeatHud.DrawRivals(config, 0.02f, 0.16f, RivalRow.Shown(racing, new[] { near }, 4));
+                HeatHud.DrawRivals(config, 0.02f, 0.16f, RivalRow.Shown(racing, new[] { near }, 4), true);
                 HeatHud.DrawCompass(config, Stations(), 0, Vector3.Zero, 20f, new Vector3(-800f, 3300f, 0f));
                 HeatHud.DrawRace(config, 2, 3, 3400f, 4.2f);
                 HeatHud.DrawWay(config, new Fork { Side = -1, Distance = 450f }, "ROADBLOCK, GAP ", true);
@@ -312,7 +312,7 @@ namespace RivalCars.Tests
             float Right(string car)
             {
                 var draw = new RecordingDraw(config, Usual, true);
-                Show(draw, () => HeatHud.DrawRivals(config, 0.02f, 0.16f, new[] { new RivalRow { Name = name, Car = car, Place = place, Lead = -1234f } }));
+                Show(draw, () => HeatHud.DrawRivals(config, 0.02f, 0.16f, new[] { new RivalRow { Name = name, Car = car, Place = place, Lead = -1234f } }, place > 0));
                 // The distance is on the right, and has 7 pieces.
                 List<RecordingDraw.Item> texts = draw.Items.Where(i => i.Name == HudFont.Texture).OrderBy(i => i.X).ToList();
                 return texts.Take(texts.Count - 7).Max(i => i.X);
@@ -505,6 +505,25 @@ namespace RivalCars.Tests
                 Assert.InRange((i.B.X - i.A.X) * 1920f, Right - Pixel, Right + Pixel);
                 Assert.InRange((i.B.Y - i.A.Y) * 1080f, Down - Pixel, Down + Pixel);
             });
+        }
+
+        /// <summary>A rival's row, with place 0 for one that's not in the race.</summary>
+        [Theory]
+        [InlineData(true, false, 0, true)]
+        [InlineData(true, true, 0, false)]
+        [InlineData(true, true, 1, true)]
+        [InlineData(false, false, 0, false)]
+        [InlineData(false, true, 0, false)]
+        [InlineData(false, true, 1, true)]
+        public void RivalsAreFaintInARaceTheyreNotIn(bool setting, bool inRace, int place, bool solid)
+        {
+            HeatConfig config = HeatSettings.From("[Hud]\nSolidRivals = " + (setting ? "true" : "false") + "\n");
+            var draw = new RecordingDraw(config, Usual, true);
+            Show(draw, () => HeatHud.DrawRivals(config, 0.02f, 0.16f, new[] { new RivalRow { Name = "Tommy", Car = "GTR96", Place = place, Lead = 67f } }, inRace));
+            Assert.Equal(solid ? 185 : 110, draw.Items.Single(i => i.Name == "band").Color.A);
+            Assert.Equal(solid ? 255 : 150, draw.Items.Single(i => i.Name == "rect").Color.A);
+            // The car's name is at 3/4 of the rest.
+            Assert.Equal(solid ? new[] { 191, 255 } : new[] { 112, 150 }, draw.Items.Where(i => i.Name == HudFont.Texture).Select(i => (int)i.Color.A).Distinct().OrderBy(a => a));
         }
 
         [Fact]

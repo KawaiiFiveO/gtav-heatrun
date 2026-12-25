@@ -58,6 +58,7 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { 10f, 1.5f, 200f }, new[] { c.ComboTime, c.HotRace, c.TrapSpeed });
                 Assert.Equal(new[] { 50f / 100f, 93.7f / 100f, 1.6f / 100f, 77.6f / 100f, 1f }, new[] { c.ChaseX, c.ChaseY, c.CarX, c.CarY, c.HudScale });
                 Assert.False(c.GameFont);
+                Assert.True(c.SolidRivals);
                 Assert.Equal((CarHealthShown.Always, 4f), (c.CarHealth, c.CarHealthTime));
                 Assert.True(c.ShowMap && c.MapRotate && c.MapAlone && c.MapSway);
                 Assert.Equal(new[] { 9.6f / 100f, 80.9f / 100f, 112f, 200f, 450f, 1f, 1f, 50f }, new[] { c.MapX, c.MapY, c.MapRadius, c.MapNear, c.MapFar, c.MapSwayAmount, c.MapFadeIn, c.HeatBarSpeed });
