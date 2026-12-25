@@ -34,22 +34,14 @@ namespace RivalCars
             return on;
         }
 
-        /// <summary>Debug: DrawAt uses the script's place on the screen, which can be a frame late.</summary>
-        public static bool ScriptPlaces { get; set; }
-
         /// <summary>
         /// Draws over a point of the world, this frame, when it's on screen. draw gets where to draw: 0, 0, with the game
         /// putting the point's place there as it renders.
         /// </summary>
         public static void DrawAt(Vector3 point, Action<float, float> draw)
         {
-            if (!OnScreen(point, out float x, out float y))
+            if (!OnScreen(point, out _, out _))
             {
-                return;
-            }
-            if (ScriptPlaces)
-            {
-                draw(x, y);
                 return;
             }
             Function.Call(Hash.SET_DRAW_ORIGIN, point.X, point.Y, point.Z, false);

@@ -63,8 +63,6 @@ namespace RivalCars
 
         /// <summary>Debug features.</summary>
         public bool TestKeys, Overlay, Lines, Log;
-        /// <summary>Switches how tags over cars are placed; None for no key.</summary>
-        public Keys TagKey;
 
         /// <summary>given are values used in place of the INI's, by name; null for none.</summary>
         public static Config Load(string path, IReadOnlyDictionary<string, string> given = null)
@@ -110,7 +108,6 @@ namespace RivalCars
                 Overlay = ini.GetValue("Debug", "Overlay", false),
                 Lines = ini.GetValue("Debug", "Lines", false),
                 Log = ini.GetValue("Debug", "Log", false),
-                TagKey = KeyName.TryParse(ini.GetValue("Debug", "TagKey", ""), out Keys tagKey) ? tagKey : Keys.None,
             };
         }
 
