@@ -15,8 +15,38 @@ namespace RadarDetector
         public static void Save(string path, string section, string name, string value)
         {
             byte[] old = File.Exists(path) ? File.ReadAllBytes(path) : Array.Empty<byte>();
-            string text = TextFile.Decode(old, out Encoding encoding, out int bom);
-            TextFile.Write(path, old.Take(bom).Concat(encoding.GetBytes(SetValue(text, section, name, value))).ToArray());
+            string text = Decode(old, out Encoding encoding, out int bom);
+            SafeFile.Write(path, old.Take(bom).Concat(encoding.GetBytes(SetValue(text, section, name, value))).ToArray());
+        }
+
+        /// <summary>
+        /// The file's text after its byte order mark, which is bom bytes long, and the encoding that gives the same bytes
+        /// again. Same as in MergeIni.targets.
+        /// </summary>
+        static string Decode(byte[] bytes, out Encoding encoding, out int bom)
+        {
+            bom = 0;
+            if (bytes.Length >= 2 && ((bytes[0] == 0xFF && bytes[1] == 0xFE) || (bytes[0] == 0xFE && bytes[1] == 0xFF)))
+            {
+                bom = 2;
+                encoding = bytes[0] == 0xFF ? Encoding.Unicode : Encoding.BigEndianUnicode;
+                return encoding.GetString(bytes, bom, bytes.Length - bom);
+            }
+            if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+            {
+                bom = 3;
+            }
+            try
+            {
+                encoding = new UTF8Encoding(false, true);
+                return encoding.GetString(bytes, bom, bytes.Length - bom);
+            }
+            catch (DecoderFallbackException)
+            {
+                // Saved in a Windows code page: Latin-1 reads each byte as one character, and writes it back.
+                encoding = Encoding.GetEncoding(28591);
+                return encoding.GetString(bytes, bom, bytes.Length - bom);
+            }
         }
 
         public static string SetValue(string text, string section, string name, string value)
@@ -34,9 +64,10 @@ namespace RadarDetector
             for (int i = 0; i < lines.Count; i++)
             {
                 string trimmed = lines[i].Trim();
-                if (trimmed.StartsWith("[", StringComparison.Ordinal) && trimmed.EndsWith("]", StringComparison.Ordinal))
+                // As ScriptSettings reads it: a header can have a comment after it.
+                if (trimmed.StartsWith("[", StringComparison.Ordinal) && trimmed.Contains("]"))
                 {
-                    inSection = trimmed.Substring(1, trimmed.Length - 2).Trim().Equals(section, StringComparison.OrdinalIgnoreCase);
+                    inSection = trimmed.Substring(1, trimmed.IndexOf(']') - 1).Trim().Equals(section, StringComparison.OrdinalIgnoreCase);
                     if (inSection)
                     {
                         lastInSection = i;

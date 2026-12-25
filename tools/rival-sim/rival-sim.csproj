@@ -35,7 +35,7 @@
     <Compile Include="../../RadarDetector/GameApi.cs" Link="GameApi.cs" />
     <Compile Include="../../RadarDetector/IniFile.cs" Link="IniFile.cs" />
     <Compile Include="../../RadarDetector/KeyName.cs" Link="KeyName.cs" />
-    <Compile Include="../../RadarDetector/TextFile.cs" Link="TextFile.cs" />
+    <Compile Include="../../RadarDetector/SafeFile.cs" Link="SafeFile.cs" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="ScriptHookVDotNet3">
       <HintPath>$(GameDir)\ScriptHookVDotNet3.dll</HintPath>

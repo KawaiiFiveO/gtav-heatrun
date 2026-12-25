@@ -188,7 +188,10 @@ namespace RadarDetector
             return Function.Call<string>(Hash.GET_STREET_NAME_FROM_HASH_KEY, street.GetResult<int>()) ?? "";
         }
 
-        /// <summary>The nearest road node's flags; -1 with none. Bit 64 marks a highway.</summary>
+        /// <summary>In a road node's flags.</summary>
+        public const int HighwayFlag = 64;
+
+        /// <summary>The nearest road node's flags; -1 with none.</summary>
         public static int NodeFlags(Vector3 pos)
         {
             var density = new OutputArgument();

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using RadarDetector;
 
 namespace RivalCars.Heat
@@ -74,7 +75,8 @@ namespace RivalCars.Heat
             }
             try
             {
-                TextFile.Write(path, string.Concat(best.Select(b => RunRules.NameOf(b.Key) + " = " + b.Value.ToString(CultureInfo.InvariantCulture) + "\n")));
+                string text = string.Concat(best.Select(b => RunRules.NameOf(b.Key) + " = " + b.Value.ToString(CultureInfo.InvariantCulture) + "\n"));
+                SafeFile.Write(path, new UTF8Encoding(false).GetBytes(text));
                 unsaved = false;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)

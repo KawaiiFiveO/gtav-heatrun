@@ -19,7 +19,7 @@ namespace RadarDetector
     {
         /// <summary>Realistic mode mutes beeps this long into a wanted level, s.</summary>
         const float WantedMuteDelay = 2f;
-        const int PruneMs = 30000, LogMs = 200, RoadMs = 1000, HighwayFlag = 64;
+        const int PruneMs = 30000, LogMs = 200, RoadMs = 1000;
         /// <summary>Continuous driving: hitting someone on foot within this, ms, is another crime.</summary>
         const int HitPedMs = 1000;
         /// <summary>Debug: a highest wanted level raised again and again is logged once, with this long between, ms.</summary>
@@ -63,12 +63,13 @@ namespace RadarDetector
         StreamWriter soundLog;
         int vehicle, nextPrune, nextLog, audioMessages, priority = -1;
         StreamWriter debugLog;
-        readonly string logPath;
+        readonly string logDir;
+        /// <summary>Debug: logs that couldn't be written; each is told once.</summary>
+        readonly HashSet<string> unwritten = new HashSet<string>();
         DisplayMode shownMode;
         /// <summary>HeatRun's police chase the player; and a run is on, as of the last settings.</summary>
         bool chased, inRun;
-        bool detectorOn, missingReported, hidden, searching, starReported;
-        int spotsReported;
+        bool detectorOn, missingReported, hidden, searching, starReported, spotsReported;
         /// <summary>Null until the mod sets it.</summary>
         bool? policeShown;
         float time, wantedTime, modeTime, laserTime, sweepTime = -1f;
@@ -80,7 +81,7 @@ namespace RadarDetector
         public RadarDetectorScript()
         {
             string dataDir = Path.Combine(BaseDirectory, "RadarDetector");
-            logPath = Path.Combine(dataDir, "debug.csv");
+            logDir = dataDir;
             iniPath = Path.Combine(BaseDirectory, "RadarDetector.ini");
             config = Config.Load(iniPath);
             power = new PowerSwitch(config.On);
@@ -218,12 +219,12 @@ namespace RadarDetector
             sources.Update(now, dt, car, mode, transmitting, heatCops, config);
             rivalAlerts.SharePlayer(RivalAlerts.PlayerAlert(mode != DisplayMode.Radar ? Array.Empty<Bogey>() : (IReadOnlyList<Bogey>)sources.Bogeys, config.ClockSpeed));
             frames.Mark("detector");
-            if (config.DebugLog && traps.SpotReport.Count > spotsReported)
+            if (config.DebugLog && traps.SpotReport.Count > 0)
             {
-                spotsReported = traps.SpotReport.Count;
-                File.WriteAllText(Path.Combine(Path.GetDirectoryName(logPath), "spots_debug.csv"),
-                    "spot,x,y,heading,node_found,traffic_heading,node_distance,lanes_forward,lanes_back,median,node_flags,two_way,on_median,two_antennas,beam,beam_turn,mode,instant_on,wait_ms,band\n"
-                    + string.Join("\n", traps.SpotReport) + "\n");
+                // Starts over with each load of the script.
+                spotsReported |= AppendLog("spots_debug.csv", "spot,x,y,heading,node_found,traffic_heading,node_distance,lanes_forward,lanes_back,median,node_flags,two_way,on_median,two_antennas,beam,beam_turn,mode,instant_on,wait_ms,band",
+                    traps.SpotReport, !spotsReported);
+                traps.SpotReport.Clear();
             }
 
             DisplayFrame frame;
@@ -354,12 +355,11 @@ namespace RadarDetector
             {
                 nextRoad = now + RoadMs;
                 int flags = car != null ? GameApi.NodeFlags(car.Position) : -1;
-                onHighway = flags >= 0 && (flags & HighwayFlag) != 0;
+                onHighway = flags >= 0 && (flags & GameApi.HighwayFlag) != 0;
             }
             Vector3 travel = car != null && car.Speed > 2f ? car.Velocity : ped.ForwardVector;
             bool encounter = sources.InRange.Any(s => (s.Kind == SourceKind.Trap || s.Kind == SourceKind.Moving)
                 && Signal.SegmentsFor(Math.Max(s.FrontDb, s.RearDb)) >= 3);
-            traps.Logging = config.DebugLog;
             traps.Update(now, dt, ped.Position, travel, onHighway, encounter, config);
             if (wanted > 0)
             {
@@ -369,14 +369,9 @@ namespace RadarDetector
             {
                 traps.DrawDebug(ped.Position);
             }
-            if (traps.Events.Count > 0)
+            if (config.DebugLog && traps.Events.Count > 0)
             {
-                string path = Path.Combine(Path.GetDirectoryName(logPath), "traps_debug.csv");
-                if (!File.Exists(path))
-                {
-                    File.WriteAllText(path, "time,spot,event,distance,active,desired,adversarial,clocked,car\n");
-                }
-                File.AppendAllText(path, string.Join("\n", traps.Events) + "\n");
+                AppendLog("traps_debug.csv", "time,spot,event,distance,active,desired,adversarial,clocked,car", traps.Events);
                 traps.Events.Clear();
             }
             if (!heat)
@@ -507,12 +502,55 @@ namespace RadarDetector
             {
                 return;
             }
-            string path = Path.Combine(Path.GetDirectoryName(logPath), "events_debug.csv");
-            if (!File.Exists(path))
+            AppendLog("events_debug.csv", "time,event", new[] { string.Format(CultureInfo.InvariantCulture, "{0:0.00},\"{1}\"", Game.GameTime / 1000.0, what) });
+        }
+
+        /// <summary>Debug: adds lines to a CSV; fresh starts it over. False when they weren't written.</summary>
+        bool AppendLog(string name, string header, IEnumerable<string> lines, bool fresh = false)
+        {
+            string path = Path.Combine(logDir, name), text = string.Join("\n", lines) + "\n";
+            return TryLog(name, () =>
             {
-                File.WriteAllText(path, "time,event\n");
+                if (fresh || !File.Exists(path))
+                {
+                    File.WriteAllText(path, header + "\n" + text);
+                }
+                else
+                {
+                    File.AppendAllText(path, text);
+                }
+            });
+        }
+
+        /// <summary>Debug: a CSV that stays open, with the header if it's new.</summary>
+        StreamWriter OpenLog(string name, string header)
+        {
+            string path = Path.Combine(logDir, name);
+            bool fresh = !File.Exists(path);
+            var log = new StreamWriter(path, true) { AutoFlush = true, NewLine = "\n" };
+            if (fresh)
+            {
+                log.WriteLine(header);
             }
-            File.AppendAllText(path, string.Format(CultureInfo.InvariantCulture, "{0:0.00},\"{1}\"\n", Game.GameTime / 1000.0, what));
+            return log;
+        }
+
+        /// <summary>Debug: false when the file can't be written, such as while another program has it locked; those lines are lost.</summary>
+        bool TryLog(string name, Action write)
+        {
+            try
+            {
+                write();
+                return true;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                if (unwritten.Add(name))
+                {
+                    GameApi.Notify("~b~Radar Detector~w~: " + name + " not written.");
+                }
+                return false;
+            }
         }
 
         /// <summary>Debug: adds a spot where the car is, as the police car would park, to the spot file, with a blip.</summary>
@@ -672,17 +710,12 @@ namespace RadarDetector
             {
                 return;
             }
-            if (soundLog == null)
+            string line = string.Format(CultureInfo.InvariantCulture, "{0:0.000},{1},{2},{3},{4:0.00}", Game.GameTime / 1000.0, clip, source, priority, volume);
+            TryLog("sounds_debug.csv", () =>
             {
-                string path = Path.Combine(Path.GetDirectoryName(logPath), "sounds_debug.csv");
-                bool header = !File.Exists(path);
-                soundLog = new StreamWriter(path, true) { AutoFlush = true, NewLine = "\n" };
-                if (header)
-                {
-                    soundLog.WriteLine("time,sound,source,priority,volume");
-                }
-            }
-            soundLog.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0:0.000},{1},{2},{3},{4:0.00}", Game.GameTime / 1000.0, clip, source, priority, volume));
+                soundLog = soundLog ?? OpenLog("sounds_debug.csv", "time,sound,source,priority,volume");
+                soundLog.WriteLine(line);
+            });
         }
 
         /// <summary>Every car in a run of HeatRun. Otherwise, own cars always; a rival's if the rival had one; others by their class's chance.</summary>
@@ -741,20 +774,15 @@ namespace RadarDetector
         /// <summary>Debug: each source in range, as the overlay shows it, with game time, s.</summary>
         void WriteLog()
         {
-            if (debugLog == null)
+            TryLog("debug.csv", () =>
             {
-                bool header = !File.Exists(logPath);
-                debugLog = new StreamWriter(logPath, true) { AutoFlush = true, NewLine = "\n" };
-                if (header)
+                debugLog = debugLog ?? OpenLog("debug.csv", "time,id,kind,band,distance,angle,arrow,front_db,rear_db,block,hits,priority");
+                foreach (Source s in sources.InRange)
                 {
-                    debugLog.WriteLine("time,id,kind,band,distance,angle,arrow,front_db,rear_db,block,hits,priority");
+                    debugLog.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0:0.00},{1},{2},{3},{4:0.0},{5:0.0},{6},{7:0.0},{8:0.0},{9:0.00},{10},{11}",
+                        Game.GameTime / 1000.0, s.Id, s.Kind, s.Band, s.Distance, s.Angle, s.Arrow, s.FrontDb, s.RearDb, s.Sight.Block, Hits(s.Sight), s.Id == priority ? 1 : 0));
                 }
-            }
-            foreach (Source s in sources.InRange)
-            {
-                debugLog.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0:0.00},{1},{2},{3},{4:0.0},{5:0.0},{6},{7:0.0},{8:0.0},{9:0.00},{10},{11}",
-                    Game.GameTime / 1000.0, s.Id, s.Kind, s.Band, s.Distance, s.Angle, s.Arrow, s.FrontDb, s.RearDb, s.Sight.Block, Hits(s.Sight), s.Id == priority ? 1 : 0));
-            }
+            });
         }
 
         /// <summary>Debug: each source in range; * marks the priority.</summary>

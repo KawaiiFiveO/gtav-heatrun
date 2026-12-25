@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text;
 using GTA;
 using GTA.Math;
 using GTA.Native;
@@ -18,6 +17,7 @@ namespace RivalCars
     sealed class CarMeter
     {
         const float ToKmh = 3.6f;
+        const string Header = "model,name,top_estimate,accel_estimate,brake_estimate,traction_estimate,top,brake,corner,accel_at_speeds";
         /// <summary>Time at each speed, s; acceleration is measured over the last part of it.</summary>
         const float RunTime = 2.2f, SkipTime = 1.2f, SettleTime = 0.4f;
         const int LoadMs = 15000;
@@ -75,10 +75,6 @@ namespace RivalCars
             own.IsVisible = false;
             own.IsCollisionEnabled = false;
             player.IsInvincible = true;
-            if (!File.Exists(path))
-            {
-                File.WriteAllText(path, "model,name,top_estimate,accel_estimate,brake_estimate,traction_estimate,top,brake,corner,accel_at_speeds\n", new UTF8Encoding(false));
-            }
             On = true;
             log(I($"meter: {total} cars at {GameApi.StreetName(place)}"));
             Next(Game.GameTime);
@@ -253,8 +249,16 @@ namespace RivalCars
             string line = I($"0x{m:X8},{car.DisplayName},{Native(Hash.GET_VEHICLE_MODEL_ESTIMATED_MAX_SPEED) * ToKmh:0.0},{Native(Hash.GET_VEHICLE_MODEL_ACCELERATION):0.000},")
                 + I($"{Native(Hash.GET_VEHICLE_MODEL_MAX_BRAKING):0.000},{Native(Hash.GET_VEHICLE_MODEL_MAX_TRACTION):0.000},{topSpeed * ToKmh:0},{brakeAccel:0.0},{peakSide:0.0},")
                 + string.Join(" ", accels);
-            File.AppendAllText(path, line + "\n");
             log("meter: " + line);
+            try
+            {
+                File.AppendAllText(path, (File.Exists(path) ? "" : Header + "\n") + line + "\n");
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                // Locked by another program.
+                GameApi.Notify("~b~Rival Cars~w~: meter.csv not written.");
+            }
         }
 
         void Finish(int now)

@@ -31,11 +31,11 @@ namespace RadarDetector
     sealed class Sight
     {
         public const float RayRange = 200f;
-        const float HighRay = 3f;
+        public const float HighRay = 3f;
         const int CheckMs = 200;
         const float FadeTime = 0.3f;
         /// <summary>Sample spacing, m. The heightmap floor reads at or below the ground, so flat ground never blocks.</summary>
-        const float HeightStep = 25f, HeightSkip = 50f;
+        public const float HeightStep = 25f, HeightSkip = 50f;
 
         readonly int[] rays = new int[3];
         readonly bool[] pending = new bool[3], hits = new bool[3];

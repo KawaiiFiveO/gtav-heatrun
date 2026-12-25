@@ -60,25 +60,65 @@ namespace RadarDetector.Tests
             }
         }
 
-        [Fact]
-        public void SaveKeepsTheEncoding()
+        [Theory]
+        [InlineData("[Detector] ; power", "[Detector]")]
+        [InlineData("[ Detector ] // power", "[Keys] ; keys")]
+        public void ReadsHeadersWithACommentAsScriptSettingsDoes(string header, string next)
         {
-            const string Before = "[Driver]\nName = Jos\u00e9\nOn = true\n", After = "[Driver]\nName = Jos\u00e9\nOn = false\n";
-            Encoding ansi = Encoding.GetEncoding(1252);
+            string text = header + "\nOn = true\nMode = Arcade\n\n" + next + "\nOn = F1\n";
+            string saved = IniEdit.SetValue(text, "Detector", "On", "false");
+            Assert.Equal(text.Replace("On = true", "On = false"), saved);
+            IniFileTests.WithIni(saved, ini => Assert.False(ini.GetValue("Detector", "On", true)));
+        }
+
+        [Theory]
+        [InlineData("utf-16")]
+        [InlineData("utf-16BE")]
+        [InlineData("utf-8")]
+        public void SaveKeepsTheEncoding(string name)
+        {
+            // Written with its byte order mark.
+            Encoding encoding = Encoding.GetEncoding(name);
             using (var dir = new TempDir())
             {
-                foreach (Encoding encoding in new[] { Encoding.Unicode, Encoding.BigEndianUnicode, new UTF8Encoding(true), new UTF8Encoding(false), ansi })
-                {
-                    string path = dir.File(encoding.WebName + ".ini");
-                    File.WriteAllText(path, Before, encoding);
-                    IniEdit.Save(path, "Driver", "On", "false");
-                    Assert.Equal(encoding.GetPreamble().Concat(encoding.GetBytes(After)), File.ReadAllBytes(path));
-                }
+                string path = dir.File("a.ini");
+                File.WriteAllText(path, "; \u00e9\u8eca\r\n[Rivals]\r\nOn = true\r\nPlayerName = Jos\u00e9\r\n", encoding);
+                IniEdit.Save(path, "Rivals", "On", "false");
+                Assert.Equal(encoding.GetPreamble().Concat(encoding.GetBytes("; \u00e9\u8eca\r\n[Rivals]\r\nOn = false\r\nPlayerName = Jos\u00e9\r\n")), File.ReadAllBytes(path));
+                IniFile ini = IniFile.Load(path);
+                Assert.False(ini.GetValue("Rivals", "On", true));
+                Assert.Equal("Jos\u00e9", ini.GetValue("Rivals", "PlayerName", ""));
             }
         }
 
         [Fact]
-        public void AFailedSaveLeavesTheFile()
+        public void SaveKeepsUtf8WithNoByteOrderMark()
+        {
+            using (var dir = new TempDir())
+            {
+                string path = dir.File("a.ini");
+                File.WriteAllText(path, "[Driver]\nName = Jos\u00e9\nOn = true\n");
+                IniEdit.Save(path, "Driver", "On", "false");
+                Assert.Equal(new UTF8Encoding(false).GetBytes("[Driver]\nName = Jos\u00e9\nOn = false\n"), File.ReadAllBytes(path));
+            }
+        }
+
+        [Fact]
+        public void SaveKeepsTheBytesOfAWindowsCodePage()
+        {
+            using (var dir = new TempDir())
+            {
+                string path = dir.File("a.ini");
+                // 0xE9 alone isn't UTF-8.
+                byte[] Bytes(string on) => Encoding.ASCII.GetBytes("; caf?\n[D]\nOn = " + on + "\n").Select(b => b == '?' ? (byte)0xE9 : b).ToArray();
+                File.WriteAllBytes(path, Bytes("true"));
+                IniEdit.Save(path, "D", "On", "false");
+                Assert.Equal(Bytes("false"), File.ReadAllBytes(path));
+            }
+        }
+
+        [Fact]
+        public void SaveLeavesAFileItCantReplaceAsItWas()
         {
             using (var dir = new TempDir())
             {
@@ -88,8 +128,16 @@ namespace RadarDetector.Tests
                 {
                     Assert.ThrowsAny<IOException>(() => IniEdit.Save(path, "D", "On", "false"));
                 }
+                File.SetAttributes(path, FileAttributes.ReadOnly);
+                Assert.Throws<System.UnauthorizedAccessException>(() => IniEdit.Save(path, "D", "On", "false"));
+                File.SetAttributes(path, FileAttributes.Normal);
                 Assert.Equal("[D]\nOn = true\n", File.ReadAllText(path));
                 Assert.Equal(new[] { path }, Directory.GetFiles(dir.Path));
+                IniEdit.Save(path, "D", "On", "false");
+                IniEdit.Save(dir.File("new.ini"), "D", "On", "false");
+                Assert.Equal("[D]\nOn = false\n", File.ReadAllText(path));
+                Assert.Equal("[D]\nOn = false\n", File.ReadAllText(dir.File("new.ini")));
+                Assert.Equal(2, Directory.GetFiles(dir.Path).Length);
             }
         }
     }

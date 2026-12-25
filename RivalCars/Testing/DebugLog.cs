@@ -14,7 +14,7 @@ namespace RivalCars
     /// <summary>
     /// With Log: events.log; drive.csv, each rival 5 times a second; runs.csv, a line per rival; and cars.csv, installed
     /// cars; and player.csv, the player's driving while it's learned, for rival-sim learndrive. Files are opened at the
-    /// first line written.
+    /// first line written; lines are lost while another program has the file locked.
     /// </summary>
     sealed class DebugLog : IDisposable
     {
@@ -29,6 +29,9 @@ namespace RivalCars
         /// <summary>Range of vehicles in player.csv, m.</summary>
         const float PlayerTraffic = 130f;
         StreamWriter events, drive, runs, player;
+        string versions;
+        /// <summary>Files that couldn't be written; each is told once.</summary>
+        readonly HashSet<string> unwritten = new HashSet<string>();
 
         public DebugLog(string dir)
         {
@@ -43,12 +46,13 @@ namespace RivalCars
             {
                 return;
             }
+            string time = I($"{DateTime.Now:HH:mm:ss} {Game.GameTime / 1000.0:0.00} "), line = time + message;
             if (events == null)
             {
-                events = Open("events.log", null);
-                Event(Versions());
+                versions = versions ?? Versions();
+                line = time + versions + "\n" + line;
             }
-            events.WriteLine(I($"{DateTime.Now:HH:mm:ss} {Game.GameTime / 1000.0:0.00} {message}"));
+            Write(ref events, "events.log", null, line);
         }
 
         static string Versions()
@@ -69,10 +73,9 @@ namespace RivalCars
             {
                 return;
             }
-            drive = drive ?? Open("drive.csv", DriveHeader);
             Vehicle car = rival.Car;
             GTA.Math.Vector3 at = car.Position, gap = at - player.Position;
-            drive.WriteLine(I($"{Game.GameTime / 1000.0:0.00},{rival.Id},{test},{rival.Setup},{car.DisplayName},{rival.Kmh:0.0},{rival.Target:0},{rival.Weather:0.00},{rival.LimitKmh:0},")
+            Write(ref drive, "drive.csv", DriveHeader, I($"{Game.GameTime / 1000.0:0.00},{rival.Id},{test},{rival.Setup},{car.DisplayName},{rival.Kmh:0.0},{rival.Target:0},{rival.Weather:0.00},{rival.LimitKmh:0},")
                 + I($"{car.BrakePower:0.00},{car.ThrottlePower:0.00},{gap.Length():0},{GTA.Math.Vector3.Dot(gap, player.ForwardVector):0},")
                 + I($"0x{rival.Flags:X},{GameApi.StreetName(at)},{(rival.OnMap ? 0f : rival.Route.SideOffset(at)):0.0},{RoadState(rival)},{rival.RouteLength:0},{rival.OnMap},{rival.NodesLoaded},")
                 + I($"{Fleet.CollisionLoaded(car)},{rival.WaitingForCollision},{rival.Held},{rival.HitNow},{car.BodyHealth:0},{police},{at.X:0.0},{at.Y:0.0},{at.Z:0.0}"));
@@ -99,10 +102,9 @@ namespace RivalCars
             {
                 return;
             }
-            runs = runs ?? Open("runs.csv", RunsHeader);
             float time = Math.Max(0.01f, rival.Time), average = rival.Distance / time * Rival.ToKmh, highway = rival.HighwayTime / time, score = rival.Score(planned);
             string name = rival.Car.Exists() ? rival.Car.DisplayName : "";
-            runs.WriteLine(I($"{rival.Id},{test},{rival.Setup},{name},{planned:0},{rival.Time:0.0},{average:0},{rival.MaxSpeed:0},{rival.AtSpeedTime / time:0.00},{highway:0.00},")
+            Write(ref runs, "runs.csv", RunsHeader, I($"{rival.Id},{test},{rival.Setup},{name},{planned:0},{rival.Time:0.0},{average:0},{rival.MaxSpeed:0},{rival.AtSpeedTime / time:0.00},{highway:0.00},")
                 + I($"{rival.Hits},{rival.Crashes},{rival.Holds},{rival.Resets},{rival.OffHighway},{rival.RouteEnds},{ended},{brake},{score:0.0}"));
             Event(I($"{rival.Label} gone: {rival.Setup}, {(ended.Length > 0 ? ended : "full time")}, {rival.Time:0} s, average {average:0} km/h, ")
                 + I($"{rival.Hits} hits, {rival.Crashes} crashes, {rival.Holds} holds, {rival.Resets} resets, highway {highway * 100f:0}%, score {score:0.0}"));
@@ -112,9 +114,8 @@ namespace RivalCars
         {
             if (On)
             {
-                player = player ?? Open("player.csv", null);
                 Vector3 p = car.Position, v = car.Velocity, f = car.ForwardVector;
-                player.WriteLine(I($"p,{Game.GameTime / 1000.0:0.000},{car.DisplayName},{p.X:0.00},{p.Y:0.00},{p.Z:0.00},{v.X:0.00},{v.Y:0.00},{v.Z:0.00},{f.X:0.000},{f.Y:0.000},{throttle:0.00},{(pressed ? 1 : 0)}"));
+                Write(ref player, "player.csv", null, I($"p,{Game.GameTime / 1000.0:0.000},{car.DisplayName},{p.X:0.00},{p.Y:0.00},{p.Z:0.00},{v.X:0.00},{v.Y:0.00},{v.Z:0.00},{f.X:0.000},{f.Y:0.000},{throttle:0.00},{(pressed ? 1 : 0)}"));
             }
         }
 
@@ -127,12 +128,45 @@ namespace RivalCars
             foreach (Obstacle o in traffic.Where(o => o.Position.DistanceTo(from) < PlayerTraffic))
             {
                 Vector3 p = o.Position, v = o.Velocity;
-                player.WriteLine(I($"v,{o.Id},{p.X:0.0},{p.Y:0.0},{p.Z:0.0},{v.X:0.0},{v.Y:0.0},{v.Z:0.0},{o.HalfWidth:0.0},{o.HalfLength:0.0}"));
+                Write(ref player, "player.csv", null, I($"v,{o.Id},{p.X:0.0},{p.Y:0.0},{p.Z:0.0},{v.X:0.0},{v.Y:0.0},{v.Z:0.0},{o.HalfWidth:0.0},{o.HalfLength:0.0}"));
             }
         }
 
         /// <summary>A new cars.csv, or a writer to nowhere.</summary>
-        public TextWriter Cars() => On ? new StreamWriter(Path.Combine(dir, "cars.csv"), false, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" } : TextWriter.Null;
+        public TextWriter Cars()
+        {
+            const string Name = "cars.csv";
+            try
+            {
+                return On ? new StreamWriter(Path.Combine(dir, Name), false, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" } : TextWriter.Null;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                TellUnwritten(Name);
+                return TextWriter.Null;
+            }
+        }
+
+        void Write(ref StreamWriter file, string name, string header, string line)
+        {
+            try
+            {
+                file = file ?? Open(name, header);
+                file.WriteLine(line);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                TellUnwritten(name);
+            }
+        }
+
+        void TellUnwritten(string name)
+        {
+            if (unwritten.Add(name))
+            {
+                GameApi.Notify("~b~Rival Cars~w~: " + name + " not written.");
+            }
+        }
 
         StreamWriter Open(string name, string header)
         {

@@ -19,8 +19,6 @@ namespace RadarDetector
         /// <summary>The vehicle ray stops this far short of the car, m, so it can't hit it.</summary>
         const float RayShort = 3f;
         const float MsToKmh = 3.6f;
-        /// <summary>Line of sight: the high ray's height, m, and heightmap samples' spacing and skip at the ends, m.</summary>
-        const float HighRay = 3f, HeightStep = 25f, HeightSkip = 50f;
         const int EmergencyClass = 18;
 
         /// <summary>A vehicle as units see it.</summary>
@@ -35,7 +33,7 @@ namespace RadarDetector
             {
                 Car = car;
                 Target = TargetOf(car);
-                Roof = car.Position + car.UpVector * 1.2f;
+                Roof = car.Position + car.UpVector * Sources.RoofHeight;
             }
 
             /// <summary>Other vehicles near it, which can have the stronger return.</summary>
@@ -164,17 +162,17 @@ namespace RadarDetector
             config.Readout == ReadoutMode.Always || (config.Readout == ReadoutMode.Arcade && arcade);
 
         /// <summary>
-        /// The radar sees a car, by the detector's rule with no detector needed: a direct ray or one HighRay above
+        /// The radar sees a car, by the detector's rule with no detector needed: a direct ray or one Sight.HighRay above
         /// both ends is clear of map collision, and beyond Sight.RayRange, the heightmap doesn't rise above the line.
         /// </summary>
         public static bool LineOfSight(Vector3 radar, Vector3 roof)
         {
             if (radar.DistanceTo(roof) > Sight.RayRange
-                && Terrain.Blocks(radar, roof, GameApi.HeightmapFloor, HeightStep, 0f, HeightSkip))
+                && Terrain.Blocks(radar, roof, GameApi.HeightmapFloor, Sight.HeightStep, 0f, Sight.HeightSkip))
             {
                 return false;
             }
-            Vector3 high = Vector3.WorldUp * HighRay;
+            Vector3 high = Vector3.WorldUp * Sight.HighRay;
             return GameApi.MapClear(radar, roof) || GameApi.MapClear(radar + high, roof + high);
         }
 

@@ -40,11 +40,11 @@
     <Compile Include="../RadarDetector/GameApi.cs" Link="GameApi.cs" />
     <Compile Include="../RadarDetector/IniFile.cs" Link="IniFile.cs" />
     <Compile Include="../RadarDetector/IniEdit.cs" Link="IniEdit.cs" />
+    <Compile Include="../RadarDetector/SafeFile.cs" Link="SafeFile.cs" />
+    <Compile Include="../RadarDetector/SharedData.cs" Link="SharedData.cs" />
     <Compile Include="../RadarDetector/KeyName.cs" Link="KeyName.cs" />
     <Compile Include="../RadarDetector/FrameWatch.cs" Link="FrameWatch.cs" />
     <Compile Include="../RadarDetector/HeatLink.cs" Link="HeatLink.cs" />
-    <Compile Include="../RadarDetector/RivalLink.cs" Link="RivalLink.cs" />
-    <Compile Include="../RadarDetector/TextFile.cs" Link="TextFile.cs" />
     <Compile Include="../RadarDetector/ScriptAudio.cs" Link="ScriptAudio.cs" />
   </ItemGroup>
 

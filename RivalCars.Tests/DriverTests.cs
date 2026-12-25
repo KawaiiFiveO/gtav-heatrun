@@ -15,6 +15,7 @@ namespace RivalCars.Tests
         {
             public int Id;
             public float Along, Side, Speed;
+            public bool Stuck;
         }
 
         sealed class Drive
@@ -41,7 +42,7 @@ namespace RivalCars.Tests
                 {
                     int ahead = (int)(position.Y / 30f) + 1, from = Math.Max(0, ahead - 3);
                     driver.Plan(now, nodes.GetRange(from, 20), position, velocity,
-                        traffic.Select(v => new Obstacle(v.Id, new Vector3(v.Side, v.Along, 0f), new Vector3(0f, v.Speed, 0f), 1f, 2.4f, true)).ToList(),
+                        traffic.Select(v => new Obstacle(v.Id, new Vector3(v.Side, v.Along, 0f), new Vector3(0f, v.Speed, 0f), 1f, 2.4f, !v.Stuck)).ToList(),
                         (p, d, l, s) => new Room(left, right));
                     foreach (Nudge n in driver.Nudges)
                     {
@@ -138,6 +139,24 @@ namespace RivalCars.Tests
             Drive d = Run(Fast, new CarLimits(), 1, -3.4f, 3.4f, traffic, 10f);
             Assert.True(d.Nudged);
             Assert.True(d.Distance > 350f, $"only {d.Distance} m");
+        }
+
+        [Fact]
+        public void SlowsBehindAStuckVehicleWhereThereIsNoGap()
+        {
+            var traffic = new List<Vehicle> { new Vehicle { Id = 1, Along = 320f, Speed = 22f, Stuck = true } };
+            Drive d = Run(Fast, new CarLimits(), 1, -3.4f, 3.4f, traffic, 20f);
+            Assert.False(d.Nudged || d.Touched);
+            Assert.InRange(d.Slowest, 20f, 24f);
+        }
+
+        [Fact]
+        public void PassesAStuckVehicleWhereThereIsAGap()
+        {
+            var traffic = new List<Vehicle> { new Vehicle { Id = 1, Along = 320f, Speed = 22f, Stuck = true } };
+            Drive d = Run(Fast, new CarLimits(), 3, -10f, 10f, traffic, 10f);
+            Assert.False(d.Nudged || d.Touched);
+            Assert.True(d.Slowest > 45f, $"slowed to {d.Slowest}");
         }
 
         [Fact]

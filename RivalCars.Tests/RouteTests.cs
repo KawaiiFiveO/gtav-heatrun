@@ -56,6 +56,28 @@ namespace RivalCars.Tests
         }
 
         [Fact]
+        public void ReadsWhatItCanOfTheFiles()
+        {
+            RoadData shipped = RoadData.Read(AppDomain.CurrentDomain.BaseDirectory);
+            Assert.Equal(Map.Roads.Count, shipped.Map.Roads.Count);
+            Assert.Equal(Human.Courses.Count, shipped.Human.Courses.Count);
+            Assert.Equal(2, shipped.Events.Count);
+            Assert.Empty(shipped.Unread);
+            using (var dir = new TempDir())
+            {
+                RoadData none = RoadData.Read(dir.Path);
+                Assert.Empty(none.Map.Roads);
+                Assert.Empty(none.Unread);
+                File.WriteAllText(dir.File("roads.csv"), "course,1,8\n");
+                File.Copy(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "roadmap.csv"), dir.File("roadmap.csv"));
+                RoadData cut = RoadData.Read(dir.Path);
+                Assert.Equal(new[] { "roads.csv or shortcuts.csv" }, cut.Unread);
+                Assert.Empty(cut.Human.Courses);
+                Assert.Equal(Map.Roads.Count, cut.Map.Roads.Count);
+            }
+        }
+
+        [Fact]
         public void RecordedRoadsAreOnTheMap()
         {
             foreach (Course c in Human.Courses)

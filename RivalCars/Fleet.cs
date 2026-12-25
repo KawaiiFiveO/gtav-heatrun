@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using GTA;
 using GTA.Math;
 using GTA.Native;
@@ -29,6 +30,7 @@ namespace RivalCars
         readonly string dir, iniPath;
         readonly NameRound round;
         readonly Action<string> log;
+        readonly Task<RoadData> reading;
         int lastId;
 
         public Fleet(string dir, string iniPath, Action<string> log)
@@ -38,6 +40,7 @@ namespace RivalCars
             this.log = log;
             Config = Config.Load(iniPath);
             round = new NameRound(Random, ReadUsed());
+            reading = Task.Run(() => RoadData.Read(dir));
         }
 
         public List<Rival> Rivals { get; } = new List<Rival>();
@@ -115,35 +118,16 @@ namespace RivalCars
             }
         }
 
-        /// <summary>What a file that's missing, locked, cut off, or not in its format can give.</summary>
-        static bool Unreadable(Exception e) =>
-            e is IOException || e is UnauthorizedAccessException || e is InvalidDataException || e is FormatException || e is OverflowException
-            || e is IndexOutOfRangeException || e is ArgumentOutOfRangeException || e is NullReferenceException;
+        /// <summary>The roads have been read, in the background since the script started.</summary>
+        public bool RoadsRead => reading.IsCompleted;
 
-        public void LoadRoads()
+        public void UseRoads()
         {
-            try
-            {
-                Human = HumanRoads.Load(Path.Combine(dir, "roads.csv"), Path.Combine(dir, "shortcuts.csv"));
-                log(I($"roads: {Human.Courses.Count} recorded, {Human.Streets.Count} shortcuts") + string.Concat(Human.Courses.Select(c => I($", {c.Count * c.Step / 1000f:0.0} km with {c.Lines} lines"))));
-            }
-            catch (Exception e) when (Unreadable(e))
-            {
-                Human = new HumanRoads();
-                log("roads: not read, " + e.Message);
-                GameApi.Notify("~b~Rival Cars~w~: roads.csv or shortcuts.csv not read.");
-            }
-            try
-            {
-                Map = RoadMap.Load(Path.Combine(dir, "roadmap.csv"), Human);
-                log(I($"road map: {Map.Roads.Count} roads, {Map.Roads.Sum(r => r.Length) / 1000f:0.0} km"));
-            }
-            catch (Exception e) when (Unreadable(e))
-            {
-                Map = new RoadMap();
-                log("road map: not read, " + e.Message);
-                GameApi.Notify("~b~Rival Cars~w~: roadmap.csv not read.");
-            }
+            RoadData roads = reading.GetAwaiter().GetResult();
+            Human = roads.Human;
+            Map = roads.Map;
+            roads.Events.ForEach(log);
+            roads.Unread.ForEach(files => GameApi.Notify("~b~Rival Cars~w~: " + files + " not read."));
         }
 
         /// <summary>Read again before each rival, so changes don't need a reload.</summary>

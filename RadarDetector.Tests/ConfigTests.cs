@@ -11,6 +11,9 @@ namespace RadarDetector.Tests
         [InlineData("F6", Keys.F6)]
         [InlineData("Ctrl+F6", Keys.Control | Keys.F6)]
         [InlineData("alt+shift+k", Keys.Alt | Keys.Shift | Keys.K)]
+        [InlineData("5", Keys.D5)]
+        [InlineData("Ctrl+0", Keys.Control | Keys.D0)]
+        [InlineData("NumPad5", Keys.NumPad5)]
         public void ParsesKeysWithModifiers(string text, Keys expected)
         {
             Assert.True(KeyName.TryParse(text, out Keys key));
@@ -21,6 +24,11 @@ namespace RadarDetector.Tests
         [InlineData("")]
         [InlineData("Ctrl")]
         [InlineData("NotAKey")]
+        [InlineData("05")]
+        [InlineData("116")]
+        [InlineData("-5")]
+        [InlineData("XButton1")]
+        [InlineData("Ctrl+LButton")]
         public void RejectsOtherKeys(string text)
         {
             Assert.False(KeyName.TryParse(text, out _));

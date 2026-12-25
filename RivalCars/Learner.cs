@@ -428,7 +428,7 @@ namespace RivalCars
             {
                 text.Append(sum.Key).Append(" = ").Append(sum.Value.ToString("R", CultureInfo.InvariantCulture)).Append('\n');
             }
-            TextFile.Write(path, text.ToString());
+            SafeFile.Write(path, new UTF8Encoding(false).GetBytes(text.ToString()));
         }
 
         public static Learner Load(string path)

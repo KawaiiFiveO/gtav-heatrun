@@ -6,7 +6,7 @@ using RadarDetector;
 namespace RivalCars
 {
     /// <summary>
-    /// Shares which rivals have a detector with Radar Detector, and reads what they pick up, by RivalLink's keys. Without Radar
+    /// Shares which rivals have a detector with Radar Detector, and reads what they pick up, as SharedData. Without Radar
     /// Detector, there are no alerts.
     /// </summary>
     sealed class RadarLink
@@ -49,11 +49,11 @@ namespace RivalCars
 
         /// <summary>The car's strongest alert, band and segments; null for none.</summary>
         public static int[] AlertFor(int car) =>
-            AppDomain.CurrentDomain.GetData(RivalLink.AlertsKey) is Dictionary<int, int[]> alerts && alerts.TryGetValue(car, out int[] alert) ? alert : null;
+            AppDomain.CurrentDomain.GetData(SharedData.RivalAlerts) is Dictionary<int, int[]> alerts && alerts.TryGetValue(car, out int[] alert) ? alert : null;
 
         /// <summary>Null without a detector.</summary>
-        public static int[] PlayerAlert => AppDomain.CurrentDomain.GetData(RivalLink.PlayerKey) is int[] alert && alert.Length == 3 ? alert : null;
+        public static int[] PlayerAlert => AppDomain.CurrentDomain.GetData(SharedData.PlayerAlert) is int[] alert && alert.Length == 3 ? alert : null;
 
-        void Share() => AppDomain.CurrentDomain.SetData(RivalLink.DetectorsKey, cars.Count == 0 ? null : new Dictionary<int, bool>(cars));
+        void Share() => AppDomain.CurrentDomain.SetData(SharedData.RivalDetectors, cars.Count == 0 ? null : new Dictionary<int, bool>(cars));
     }
 }

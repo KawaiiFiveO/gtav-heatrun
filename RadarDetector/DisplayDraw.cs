@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Drawing;
+using GTA;
 using GTA.Native;
 using GTA.UI;
 using T = RadarDetector.DisplayTextures;
@@ -71,6 +72,8 @@ namespace RadarDetector
             width = ScreenHeight * Screen.AspectRatio;
             float k = config.Scale;
             PointF origin = Origin(config, T.Width * k, T.Height * k);
+            AppDomain.CurrentDomain.SetData(SharedData.HudPanels, Panels(origin, k, width, readout.Value >= 0));
+            AppDomain.CurrentDomain.SetData(SharedData.HudPanelsFrame, Game.FrameCount);
 
             lit.Clear();
             lit.Add("power");
@@ -129,6 +132,18 @@ namespace RadarDetector
                 DrawReadout(readout.Value, readout.DigitsLit, origin, k);
             }
             Function.Call(Hash.SET_SCRIPT_GFX_DRAW_ORDER, DrawOrderDefault);
+        }
+
+        /// <summary>SharedData.HudPanels: the display's case, then the readout's while it shows.</summary>
+        public static float[] Panels(PointF origin, float k, float screenWidth, bool readout)
+        {
+            float x = origin.X / screenWidth, y = origin.Y / ScreenHeight, w = k / screenWidth, h = k / ScreenHeight;
+            float[] r = T.Readout;
+            // Display's see-through border, the same on every side, is as wide as the space left of the readout.
+            float b = r[0], left = x + b * w, top = y + b * h, caseWidth = (T.Width - 2f * b) * w, caseHeight = (T.Height - 2f * b) * h;
+            return readout
+                ? new[] { left, top, caseWidth, caseHeight, left, y + r[1] * h, r[2] * w, r[3] * h }
+                : new[] { left, top, caseWidth, caseHeight };
         }
 
         /// <summary>
