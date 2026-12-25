@@ -25,6 +25,8 @@ namespace RivalCars.Heat
         public float Left;
         /// <summary>The player left the way, and another is being looked for.</summary>
         public bool Lost;
+        /// <summary>Where a player off all roads gets to the route; null on a road.</summary>
+        public Vector3? Join;
         public IReadOnlyList<GpsRow> Turns = Array.Empty<GpsRow>();
     }
 
@@ -77,6 +79,14 @@ namespace RivalCars.Heat
             Vector3 at = target.Position, way = Flatland.Flat(target is Vehicle car ? CopDriver.WayOf(car) : target.ForwardVector);
             List<GpsTurn> onRace = race.On ? race.Turns(at, way, config.GpsTurns) : null;
             offRace = race.On && onRace == null ? offRace + dt : 0f;
+            if (!(target is Vehicle))
+            {
+                // On foot.
+                guide.Clear();
+                View = new GpsView();
+                Line = Array.Empty<Vector3>();
+                return;
+            }
             if (!config.Gps)
             {
                 View = new GpsView();
@@ -103,8 +113,8 @@ namespace RivalCars.Heat
             {
                 log(FormattableString.Invariant($"GPS: way to {aim} at {guide.Route.Goal.Place.X:0}, {guide.Route.Goal.Place.Y:0}, {guide.Left:0} m, {guide.Route.TimeLeft(guide.Route.Start):0} s, from {at.X:0}, {at.Y:0}"));
             }
-            Line = race.On && guide.Route == null ? race.WayLine : guide.Line(LineReach(config));
-            View = new GpsView { Aim = guide.Route != null || race.On ? aim : GpsAim.None, Left = guide.Route != null ? guide.Left : race.Left, Lost = guide.Lost, Turns = Rows(guide.Turns(config.GpsTurns)) };
+            Line = race.On && guide.Route == null ? race.WayLine : guide.Join.HasValue ? new[] { at }.Concat(guide.Line(LineReach(config))).ToList() : guide.Line(LineReach(config));
+            View = new GpsView { Aim = guide.Route != null || race.On ? aim : GpsAim.None, Left = guide.Route != null ? guide.Left : race.Left, Lost = guide.Lost, Join = guide.Join, Turns = Rows(guide.Turns(config.GpsTurns)) };
         }
 
         /// <summary>Past the edge of the round map at any speed, m.</summary>

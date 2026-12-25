@@ -351,9 +351,10 @@ namespace RivalCars.Heat
 
         /// <summary>
         /// The GPS's list, from its right end: the next turn, large, with the road to take, the ones after it, and the destination.
-        /// The first distance is from the player, and each of the others from the place in the row before.
+        /// The first distance is from the player, and each of the others from the place in the row before. Off all roads, only the
+        /// way to the nearest one, seen from the camera's heading, view.
         /// </summary>
-        public static void DrawGps(HeatConfig config, GpsView gps)
+        public static void DrawGps(HeatConfig config, GpsView gps, Vector3 player = default, float view = 0f)
         {
             const float Wide = 376f, High = 68f, RowHigh = 26f, Apart = 29f, Edge = 5f, Inside = -306f, Icons = 28f, Distances = 70f, Streets = 136f, End = -14f,
                 Arrow = 62f, SmallArrow = 25f, GoalIcon = 21f, Large = 21f, Name = 12.5f, Small = 12.5f, SmallName = 10.5f, Gap = 4f;
@@ -389,6 +390,13 @@ namespace RivalCars.Heat
             float y = High / 2f;
             Draw.Strip(0f, y, Wide, High, Color.FromArgb(204, Dark), true);
             Draw.Fill(-Edge, y - High / 2f, Edge, High, accent);
+            if (gps.Join is Vector3 join)
+            {
+                Draw.Texture(ArrowOf(TurnKind.Straight), Inside + Icons, y, Arrow, Arrow, Plain, Compass.Bearing(player, view, join));
+                Draw.Text(Compass.Distance(Vector3.Distance2D(player, join)), Inside + Distances, y - 13f, Large, Plain);
+                Street("Proceed to route", Distances, y + 16f, Name, accent);
+                return;
+            }
             if (gps.Lost)
             {
                 Destination(y, Arrow * 0.6f);

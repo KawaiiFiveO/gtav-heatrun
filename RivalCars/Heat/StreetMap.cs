@@ -63,6 +63,8 @@ namespace RivalCars.Heat
         public StreetArc Arc;
         /// <summary>From the road's start, and from the place that was asked for, m.</summary>
         public float Along, Off;
+        /// <summary>Height between them, m.</summary>
+        public float Rise;
         /// <summary>The road's, there.</summary>
         public Vector3 Way;
     }
@@ -179,13 +181,13 @@ namespace RivalCars.Heat
                         float off = Away(at, from, link, out float part, out float rise);
                         if (off <= reach && (flat || rise < MaxRise) && !(best.TryGetValue(a, out StreetPlace known) && known.Off <= off))
                         {
-                            best[a] = new StreetPlace { Arc = arc, Along = arc.Along[i - 1] + part * (arc.Along[i] - arc.Along[i - 1]), Off = off, Way = Flatland.Flat(link) };
+                            best[a] = new StreetPlace { Arc = arc, Along = arc.Along[i - 1] + part * (arc.Along[i] - arc.Along[i - 1]), Off = off, Rise = rise, Way = Flatland.Flat(link) };
                         }
                     }
                 }
             }
             var found = best.Values.ToList();
-            found.AddRange(best.Values.Where(p => p.Arc.Back >= 0).Select(p => new StreetPlace { Arc = arcs[p.Arc.Back], Along = p.Arc.Length - p.Along, Off = p.Off, Way = -p.Way }).ToList());
+            found.AddRange(best.Values.Where(p => p.Arc.Back >= 0).Select(p => new StreetPlace { Arc = arcs[p.Arc.Back], Along = p.Arc.Length - p.Along, Off = p.Off, Rise = p.Rise, Way = -p.Way }).ToList());
             return found;
         }
 

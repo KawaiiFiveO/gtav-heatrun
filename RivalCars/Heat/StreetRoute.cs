@@ -34,14 +34,15 @@ namespace RivalCars.Heat
         readonly List<GpsTurn> turns = new List<GpsTurn>();
         readonly float goalAlong, goalTime;
 
-        /// <summary>startAlong and endAlong are on the first and the last road, m. around is for a player who has to turn around first; off is how far they are from the road.</summary>
-        public StreetRoute(StreetMap map, IReadOnlyList<StreetArc> roads, float startAlong, float endAlong, GpsGoal goal, bool around, float off)
+        /// <summary>startAlong and endAlong are on the first and the last road, m. around is for a player who has to turn around first; off is how far they are from the road; joins is for one off all roads.</summary>
+        public StreetRoute(StreetMap map, IReadOnlyList<StreetArc> roads, float startAlong, float endAlong, GpsGoal goal, bool around, float off, bool joins = false)
         {
             this.map = map;
             this.roads = roads;
             Start = startAlong;
             Goal = goal;
             StartOff = off;
+            Joins = joins;
             starts = new float[roads.Count];
             times = new float[roads.Count];
             for (int r = 0; r < roads.Count; r++)
@@ -71,6 +72,9 @@ namespace RivalCars.Heat
         /// <summary>Where the player was on it, from the first road's start, m, and how far from it.</summary>
         public float Start { get; }
         public float StartOff { get; }
+
+        /// <summary>The player was off all roads, and has to get to its start first.</summary>
+        public bool Joins { get; }
 
         public IReadOnlyList<StreetArc> Roads => roads;
 

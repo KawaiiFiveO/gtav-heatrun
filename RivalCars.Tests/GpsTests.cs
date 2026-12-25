@@ -156,7 +156,7 @@ namespace RivalCars.Tests
         public void NoWayWithNoRoadsOrGoals()
         {
             Assert.Null(StreetSearch.Find(new StreetMap(), Vector3.Zero, GpsMap.North, new[] { GpsMap.At(Vector3.Zero) }));
-            Assert.Null(StreetSearch.Find(GpsMap.Game, new Vector3(9000f, 9000f, 0f), GpsMap.North, GpsMap.AllStations()));
+            Assert.Null(StreetSearch.Find(GpsMap.Game, new Vector3(20000f, 20000f, 0f), GpsMap.North, GpsMap.AllStations()));
             Assert.Null(StreetSearch.Find(GpsMap.Game, GpsMap.Starts(1).First().Position, GpsMap.North, Array.Empty<GpsGoal>()));
         }
 
@@ -332,6 +332,63 @@ namespace RivalCars.Tests
             guide.Update(9000, 0.05f, map, new Vector3(0f, 500f, 0f), -GpsMap.North, 0f, goals);
             guide.Update(13000, 0.05f, map, new Vector3(0f, 500f, 0f), -GpsMap.North, 0f, goals);
             Assert.Equal(1, guide.Route.Goal.Id);
+        }
+
+        /// <summary>A road to the north with the goal at its end, and a player 400 m beside it who drives there and on along it.</summary>
+        [Fact]
+        public void OffTheRoadsItLeadsToTheNearestOne()
+        {
+            StreetMap map = GpsMap.Of(new[] { Vector3.Zero, new Vector3(0f, 3000f, 0f) }, (0, 1, StreetKind.Street, 30f));
+            GpsGoal[] goal = { GpsMap.At(new Vector3(0f, 3000f, 0f)) };
+            var guide = new GpsGuide(false);
+            int now = 1000;
+            Vector3 west = new Vector3(-1f, 0f, 0f);
+            void Go(Vector3 at, Vector3 way) => guide.Update(now += 100, 0.1f, map, at, way, 20f, goal);
+            for (float x = 400f; x > 50f; x -= 2f)
+            {
+                Go(new Vector3(x, 1000f, 30f), west);
+                Assert.Equal(new Vector3(0f, 1000f, 0f), guide.Join);
+                Assert.False(guide.Lost);
+                Assert.Empty(guide.Turns(5));
+            }
+            for (float x = 44f; x > 0f; x -= 2f)
+            {
+                Go(new Vector3(x, 1000f, 0f), west);
+            }
+            Assert.Null(guide.Join);
+            for (float y = 1000f; y < 1300f; y += 2f)
+            {
+                Go(new Vector3(0f, y, 0f), GpsMap.North);
+            }
+            Assert.Null(guide.Join);
+            Assert.InRange(guide.Left, 1700f, 1710f);
+            // Off it for a moment, then for good.
+            Go(new Vector3(80f, 1300f, 0f), GpsMap.North);
+            Assert.Null(guide.Join);
+            for (int i = 0; i < 30; i++)
+            {
+                Go(new Vector3(80f, 1300f, 0f), GpsMap.North);
+            }
+            Assert.Equal(new Vector3(0f, 1300f, 0f), guide.Join);
+        }
+
+        [Fact]
+        public void EveryPlaceOnTheMapHasARoadToGetTo()
+        {
+            int off = 0;
+            for (float x = -2500f; x <= 3000f; x += 500f)
+            {
+                for (float y = -2500f; y <= 6500f; y += 500f)
+                {
+                    var at = new Vector3(x, y, 60f);
+                    StreetRoute route = StreetSearch.Find(GpsMap.Game, at, GpsMap.North, GpsMap.AllStations());
+                    Assert.NotNull(route);
+                    Assert.Equal(!StreetSearch.IsOnRoad(GpsMap.Game, at), route.Joins);
+                    Assert.DoesNotContain(route.Turns(route.Start, 1), t => route.Joins && t.Kind == TurnKind.UTurn && t.Distance <= 0f);
+                    off += route.Joins ? 1 : 0;
+                }
+            }
+            Assert.True(off > 50, $"{off}");
         }
 
         [Fact]

@@ -243,6 +243,28 @@ namespace RivalCars.Tests
             Assert.True(text == null || draw.Items.Any(i => i.Text == text));
         }
 
+        [Fact]
+        public void OffTheRoadsTheGpsOnlyPointsToTheRoute()
+        {
+            HeatConfig config = HeatSettings.From("");
+            GpsView view = Way(GpsAim.Race, 3400f, Row(TurnKind.Left, 450f, "Elgin Ave"));
+            view.Join = new Vector3(180f, 0f, 0f);
+            var plain = new RecordingDraw(config, Usual, false);
+            Show(plain, () => HeatHud.DrawGps(config, view, Vector3.Zero, 0f));
+            Assert.Equal(new[] { "180 m", "PROCEED TO ROUTE" }, plain.Items.Where(i => i.Name == "text").Select(i => i.Text));
+            var draw = new RecordingDraw(config, Usual, true);
+            Show(draw, () => HeatHud.DrawGps(config, view, Vector3.Zero, 0f));
+            Assert.Equal(90f, Assert.Single(draw.Items, i => i.Name == "turn_straight").Turn, 2);
+        }
+
+        static RecordingDraw OffRoad()
+        {
+            HeatConfig config = HeatSettings.From("");
+            var draw = new RecordingDraw(config, Usual, true);
+            Show(draw, () => HeatHud.DrawGps(config, new GpsView { Aim = GpsAim.Race, Left = 3400f, Join = new Vector3(120f, 134f, 0f) }));
+            return draw;
+        }
+
         /// <summary>Only the next turn's distance goes down on the way to it.</summary>
         [Theory]
         [InlineData(0f, "450 m")]
@@ -604,7 +626,7 @@ namespace RivalCars.Tests
         {
             string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "hud");
             Directory.CreateDirectory(folder);
-            foreach ((string name, RecordingDraw draw) in new[] { ("chase", Busy(Usual, true)), ("busted", Caught(Usual, true)), ("search", Search()), ("ramp", Ramp()), ("plain", Busy(Usual, false)), ("game-font", Busy(Usual, true, "[Hud]\nFont = Game\n")), ("no-health", Busy(Usual, true, "[Hud]\nCarHealth = Never\n")) })
+            foreach ((string name, RecordingDraw draw) in new[] { ("chase", Busy(Usual, true)), ("busted", Caught(Usual, true)), ("search", Search()), ("ramp", Ramp()), ("off-road", OffRoad()), ("plain", Busy(Usual, false)), ("game-font", Busy(Usual, true, "[Hud]\nFont = Game\n")), ("no-health", Busy(Usual, true, "[Hud]\nCarHealth = Never\n")) })
             {
                 string[] rows = draw.Items.Select(i => string.Join("\t", new object[] { i.Name, i.X, i.Y, i.Width, i.Height, i.U1, i.V1, i.U2, i.V2, i.Color.R, i.Color.G, i.Color.B, i.Color.A, i.Layer, i.Text, i.Turn }
                     .Select(v => Convert.ToString(v, CultureInfo.InvariantCulture)))).ToArray();

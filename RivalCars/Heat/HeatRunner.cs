@@ -404,7 +404,7 @@ namespace RivalCars.Heat
             HeatHud.Draw.Opacity = 1f;
             HeatHud.DrawPursuit(config, pursuit, police.Active.Count(), police.Heli, bust.Level);
             // Past the game's limit, what's drawn last is left out.
-            HeatHud.DrawGps(config, gps.View);
+            HeatHud.DrawGps(config, gps.View, target.Position, GameplayCamera.Rotation.Z);
             if (config.Overlay)
             {
                 HeatHud.DrawPolice(police.All, target.Position);
@@ -467,7 +467,7 @@ namespace RivalCars.Heat
         /// <summary>Close enough to show in the middle; null for none.</summary>
         GpsRow? NextTurn(Entity target)
         {
-            if (config.ForkArrow <= 0f)
+            if (config.ForkArrow <= 0f || !(target is Vehicle) || gps.View.Join.HasValue)
             {
                 return null;
             }

@@ -24,6 +24,8 @@ namespace RivalCars.Heat
     {
         /// <summary>Time lost, s: in a turn of 90 deg, what's added up to one of 180, and turning around.</summary>
         const float RightAngle = 4.5f, Sharper = 3.5f, Around = 12f;
+        /// <summary>Farther from every road than this, m, the player is off them.</summary>
+        const float OffRoad = 45f;
         /// <summary>Bends up to this lose no time, deg.</summary>
         const float Bend = 20f;
 
@@ -33,7 +35,7 @@ namespace RivalCars.Heat
         /// </summary>
         public static StreetRoute Find(StreetMap map, Vector3 position, Vector3 way, IReadOnlyList<GpsGoal> goals, int keep = -1, float extra = 0f)
         {
-            if (!Start(map, position, way, out StreetPlace start))
+            if (!Start(map, position, way, out StreetPlace start, out bool joins))
             {
                 return null;
             }
@@ -90,7 +92,7 @@ namespace RivalCars.Heat
             Reach(ahead, -start.Arc.Time * start.Along / start.Arc.Length, -1, start.Along);
             if (back != null)
             {
-                Reach(behind, Around - back.Time * (back.Length - start.Along) / back.Length, -1, back.Length - start.Along);
+                Reach(behind, (joins ? 0f : Around) - back.Time * (back.Length - start.Along) / back.Length, -1, back.Length - start.Along);
             }
             while (open.Count > 0 && open.Min.Time < best)
             {
@@ -115,7 +117,7 @@ namespace RivalCars.Heat
             }
             roads.Reverse();
             bool against = Vector3.Dot(start.Way, way) < 0f, turned = first == behind;
-            return new StreetRoute(map, roads, turned ? back.Length - start.Along : start.Along, bestAlong, found, turned != against, start.Off);
+            return new StreetRoute(map, roads, turned ? back.Length - start.Along : start.Along, bestAlong, found, !joins && turned != against, start.Off, joins);
         }
 
         /// <summary>s, from a road into the next.</summary>
@@ -129,16 +131,34 @@ namespace RivalCars.Heat
             return angle < Bend ? 0f : angle <= 90f ? RightAngle * angle / 90f : RightAngle + Sharper * (angle - 90f) / 90f;
         }
 
-        /// <summary>The road the player is on, or the nearest one; one in their direction where there is one.</summary>
-        static bool Start(StreetMap map, Vector3 position, Vector3 way, out StreetPlace start)
+        /// <summary>A road of the map is close enough to follow from there.</summary>
+        public static bool IsOnRoad(StreetMap map, Vector3 position) => map.Near(position, OffRoad).Count > 0;
+
+        /// <summary>
+        /// The road the player is on, in their direction where there is one; or, with joins, the nearest place on a road for a player
+        /// off them all. False for none.
+        /// </summary>
+        static bool Start(StreetMap map, Vector3 position, Vector3 way, out StreetPlace start, out bool joins)
         {
-            const float Turned = 25f;
-            foreach (float reach in new[] { 30f, 100f, 300f })
+            // Turned around counts as twice Turned to the side, m; and a m up or down as Steep to the side.
+            const float Turned = 25f, Steep = 3f;
+            joins = false;
+            foreach (float reach in new[] { 30f, OffRoad })
             {
                 List<StreetPlace> near = map.Near(position, reach);
                 if (near.Count > 0)
                 {
                     start = near.OrderBy(p => p.Off + Turned * (1f - Vector3.Dot(p.Way, way))).First();
+                    return true;
+                }
+            }
+            joins = true;
+            foreach (float reach in new[] { 150f, 500f, 1500f, 5000f })
+            {
+                List<StreetPlace> near = map.Near(position, reach, true);
+                if (near.Count > 0)
+                {
+                    start = near.OrderBy(p => p.Off + Steep * p.Rise).First();
                     return true;
                 }
             }

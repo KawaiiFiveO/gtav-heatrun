@@ -164,12 +164,12 @@ namespace RivalCars.Heat
             scale = size;
         }
 
-        /// <summary>A texture around its middle.</summary>
-        public void Texture(string name, float x, float y, float width, float height, Color color)
+        /// <summary>A texture around its middle, turned to the right by turn, deg.</summary>
+        public void Texture(string name, float x, float y, float width, float height, Color color, float turn = 0f)
         {
             if (Textured)
             {
-                Put(name, originX + x * scale, originY + y * scale, width * scale, height * scale, 0f, 0f, 1f, 1f, color, Front);
+                Put(name, originX + x * scale, originY + y * scale, width * scale, height * scale, 0f, 0f, 1f, 1f, color, Front, Parts, turn);
             }
         }
 
