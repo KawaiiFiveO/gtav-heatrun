@@ -393,13 +393,15 @@ namespace RadarDetector.Tests
 
     public class RivalAlertsTests
     {
-        /// <summary>An installed Rival Cars can be older or newer than Radar Detector.</summary>
+        /// <summary>An installed Rival Cars or DriftPhysicsV can be older or newer than Radar Detector.</summary>
         [Fact]
         public void SharedDataStaysTheSame()
         {
             Assert.Equal("RivalCars.Detectors", SharedData.RivalDetectors);
             Assert.Equal("RadarDetector.RivalAlerts", SharedData.RivalAlerts);
             Assert.Equal("RadarDetector.PlayerAlert", SharedData.PlayerAlert);
+            Assert.Equal("RadarDetector.HudPanels", SharedData.HudPanels);
+            Assert.Equal("RadarDetector.HudPanelsFrame", SharedData.HudPanelsFrame);
             Assert.Equal(new[] { 0, 1, 2 }, new[] { (int)Band.K, (int)Band.Ka, (int)Band.Laser });
         }
 
