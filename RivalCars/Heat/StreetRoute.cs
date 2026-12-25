@@ -33,6 +33,8 @@ namespace RivalCars.Heat
         readonly List<float> along = new List<float>();
         readonly List<GpsTurn> turns = new List<GpsTurn>();
         readonly float goalAlong, goalTime;
+        /// <summary>The player has to turn around at its start.</summary>
+        readonly bool around;
 
         /// <summary>startAlong and endAlong are on the first and the last road, m. around is for a player who has to turn around first; off is how far they are from the road; joins is for one off all roads.</summary>
         public StreetRoute(StreetMap map, IReadOnlyList<StreetArc> roads, float startAlong, float endAlong, GpsGoal goal, bool around, float off, bool joins = false)
@@ -43,6 +45,7 @@ namespace RivalCars.Heat
             Goal = goal;
             StartOff = off;
             Joins = joins;
+            this.around = around;
             starts = new float[roads.Count];
             times = new float[roads.Count];
             for (int r = 0; r < roads.Count; r++)
@@ -81,7 +84,9 @@ namespace RivalCars.Heat
         /// <summary>From a place on it to the goal, m, and s.</summary>
         public float Left(float at) => Math.Max(0f, goalAlong - at);
 
-        public float TimeLeft(float at) => Math.Max(0f, goalTime - TimeAt(at));
+        public float TimeLeft(float at) => Math.Max(0f, goalTime - TimeAt(at)) + (around && at <= Start ? StreetSearch.Around : 0f);
+
+        public bool HasTurnAround => turns.Any(t => t.Kind == TurnKind.UTurn);
 
         float TimeAt(float at)
         {

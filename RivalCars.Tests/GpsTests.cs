@@ -317,6 +317,51 @@ namespace RivalCars.Tests
         static bool Fits(StreetArc other, StreetRoute route, int r) =>
             other.Length > 260f && !other.LaneChange && other.Index != route.Roads[r - 1].Back && Math.Abs(StreetRoute.Angle(other.WayIn, route.Roads[r].WayIn)) > 50f && !route.Roads.Contains(other) && route.Roads.Take(r).Sum(a => a.Length) > route.Start;
 
+        static GpsGoal Race(int spot) => new GpsGoal { Id = spot, Place = GpsMap.Spots.Place(spot), Freeway = true, Ahead = true };
+
+        /// <summary>A finish going north by the coast: a race 23 s behind was picked over one 45 s ahead.</summary>
+        [Fact]
+        public void TurnsBackForARaceOnlyWithNoneAhead()
+        {
+            Vector3 at = new Vector3(-2995f, 1605f, 30f), way = Flatland.Flat(new Vector3(-15f, 41f, 0f));
+            GpsGoal behind = Race(11), ahead = Race(9);
+            GpsGoal[] all = { ahead, behind, Race(3), Race(8), Race(13) };
+            GpsGoal Pick(params GpsGoal[] goals)
+            {
+                var guide = new GpsGuide(false);
+                guide.Update(1000, 0.05f, GpsMap.Game, at, way, 40f, goals);
+                Assert.Equal(guide.Route.Goal.Id == behind.Id, guide.Route.HasTurnAround);
+                return guide.Route.Goal;
+            }
+            Assert.Equal(ahead.Id, Pick(all).Id);
+            Assert.Equal(behind.Id, Pick(behind).Id);
+            // Stations are still the soonest ones.
+            Assert.Equal(behind.Id, Pick(all.Select(g => new GpsGoal { Id = g.Id, Place = g.Place, Freeway = true }).ToArray()).Id);
+        }
+
+        /// <summary>On all freeways, with 5 races on.</summary>
+        [Fact]
+        public void RacesAheadComeFirst()
+        {
+            var random = new Random(2);
+            int turned = 0, needed = 0, all = 0;
+            foreach ((Vector3 at, Vector3 way) in GpsMap.Starts(9, a => a.Highway && !a.LaneChange))
+            {
+                GpsGoal[] goals = Enumerable.Range(0, GpsMap.Spots.Count).OrderBy(i => random.Next()).Take(5).Select(Race).ToArray();
+                StreetRoute best = StreetSearch.Best(GpsMap.Game, at, way, goals, -1, 0f);
+                all++;
+                if (best.HasTurnAround)
+                {
+                    turned++;
+                    // Without that, each of the others is over 2 minutes longer, turns around, too, or is behind.
+                    needed += goals.Where(g => g.Id != best.Goal.Id).Select(g => StreetSearch.Find(GpsMap.Game, at, way, new[] { g }, around: 132f))
+                        .All(r => r.HasTurnAround || r.TimeLeft(r.Start) > best.TimeLeft(best.Start) + 119f || Vector3.Dot(way, Flatland.Flat(r.Goal.Place - at)) < -0.49f) ? 1 : 0;
+                }
+            }
+            Assert.Equal(turned, needed);
+            Assert.True(turned < all / 6, $"{turned} of {all}");
+        }
+
         /// <summary>Halfway between two goals, the first one stays until the other is much closer.</summary>
         [Fact]
         public void DoesntSwitchBetweenGoalsAboutAsFar()

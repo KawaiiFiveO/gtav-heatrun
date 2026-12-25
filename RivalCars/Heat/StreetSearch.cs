@@ -15,25 +15,60 @@ namespace RivalCars.Heat
         public bool Flat;
         /// <summary>On a freeway, on either side of it.</summary>
         public bool Freeway;
+        /// <summary>Turning back for it is a last resort.</summary>
+        public bool Ahead;
 
-        public bool IsSame(GpsGoal other) => Id == other.Id && Flat == other.Flat && Freeway == other.Freeway && (Flat ? Vector3.Distance2D(Place, other.Place) < 1f : Place == other.Place);
+        public bool IsSame(GpsGoal other) => Id == other.Id && Flat == other.Flat && Freeway == other.Freeway && Ahead == other.Ahead && (Flat ? Vector3.Distance2D(Place, other.Place) < 1f : Place == other.Place);
     }
 
     /// <summary>The way that takes the least time over the street map. No game calls.</summary>
     static class StreetSearch
     {
         /// <summary>Time lost, s: in a turn of 90 deg, what's added up to one of 180, and turning around.</summary>
-        const float RightAngle = 4.5f, Sharper = 3.5f, Around = 12f;
+        const float RightAngle = 4.5f, Sharper = 3.5f;
+        public const float Around = 12f;
+        /// <summary>What a goal ahead can take longer than one to turn back for, s.</summary>
+        const float TurnBack = 120f;
         /// <summary>Farther from every road than this, m, the player is off them.</summary>
         const float OffRoad = 45f;
         /// <summary>Bends up to this lose no time, deg.</summary>
         const float Bend = 20f;
 
+        /// <summary>As Find, but to goals with Ahead that need no turning back, unless that takes much longer.</summary>
+        public static StreetRoute Best(StreetMap map, Vector3 position, Vector3 way, IReadOnlyList<GpsGoal> goals, int keep, float extra)
+        {
+            const int Most = 8;
+            if (!goals.Any(g => g.Ahead))
+            {
+                return Find(map, position, way, goals, keep, extra);
+            }
+            StreetRoute best = null;
+            float least = float.MaxValue;
+            foreach (GpsGoal goal in goals.OrderBy(g => Vector3.DistanceSquared2D(g.Place, position)).Take(Most))
+            {
+                StreetRoute route = Find(map, position, way, new[] { goal }, around: Around + TurnBack);
+                float cost = route == null ? float.MaxValue : route.TimeLeft(route.Start) + (TurnsBack(route, position, way) ? TurnBack : 0f) + (goal.Id == keep ? 0f : extra);
+                if (cost < least)
+                {
+                    least = cost;
+                    best = route;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>It has the player turn around somewhere, or leads to a place behind them.</summary>
+        static bool TurnsBack(StreetRoute route, Vector3 position, Vector3 way)
+        {
+            const float Behind = -0.5f;
+            return !route.Joins && (route.HasTurnAround || Vector3.Dot(way, Flatland.Flat(route.Goal.Place - position)) < Behind);
+        }
+
         /// <summary>
         /// To the goal reached soonest; null with no road near the player or a goal, or no way. way is the player's direction. For
-        /// goals other than keep, extra is added, s.
+        /// goals other than keep, extra is added, s. around is the time that turning around counts as, s.
         /// </summary>
-        public static StreetRoute Find(StreetMap map, Vector3 position, Vector3 way, IReadOnlyList<GpsGoal> goals, int keep = -1, float extra = 0f)
+        public static StreetRoute Find(StreetMap map, Vector3 position, Vector3 way, IReadOnlyList<GpsGoal> goals, int keep = -1, float extra = 0f, float around = Around)
         {
             if (!Start(map, position, way, out StreetPlace start, out bool joins))
             {
@@ -92,7 +127,7 @@ namespace RivalCars.Heat
             Reach(ahead, -start.Arc.Time * start.Along / start.Arc.Length, -1, start.Along);
             if (back != null)
             {
-                Reach(behind, (joins ? 0f : Around) - back.Time * (back.Length - start.Along) / back.Length, -1, back.Length - start.Along);
+                Reach(behind, (joins ? 0f : around) - back.Time * (back.Length - start.Along) / back.Length, -1, back.Length - start.Along);
             }
             while (open.Count > 0 && open.Min.Time < best)
             {
@@ -101,7 +136,7 @@ namespace RivalCars.Heat
                 StreetArc arc = ArcOf(state);
                 foreach (StreetArc next in map.Leaving(arc.To))
                 {
-                    Reach(next.Index, time + arc.Time + TurnTime(arc, next), state, 0f);
+                    Reach(next.Index, time + arc.Time + (next.Index == arc.Back ? around : TurnTime(arc, next)), state, 0f);
                 }
             }
             if (last < 0)

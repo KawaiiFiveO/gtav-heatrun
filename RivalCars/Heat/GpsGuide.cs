@@ -94,7 +94,7 @@ namespace RivalCars.Heat
                 int keep = Route?.Goal.Id ?? -1;
                 float extra = Route == null || Left < Closer ? 0f : Route.TimeLeft(at) * OtherShare + OtherTime;
                 stale = false;
-                search = background ? Task.Run(() => StreetSearch.Find(map, position, way, to, keep, extra)) : Task.FromResult(StreetSearch.Find(map, position, way, to, keep, extra));
+                search = background ? Task.Run(() => StreetSearch.Best(map, position, way, to, keep, extra)) : Task.FromResult(StreetSearch.Best(map, position, way, to, keep, extra));
                 changed |= !background && Take(position);
             }
             else if (lost > LostAfter)

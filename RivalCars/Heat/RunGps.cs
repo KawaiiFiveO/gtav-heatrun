@@ -129,7 +129,7 @@ namespace RivalCars.Heat
                 case GpsAim.Waypoint:
                     return new List<GpsGoal> { new GpsGoal { Place = Waypoint.Value, Flat = true } };
                 case GpsAim.Race:
-                    return spots.Active.OrderBy(s => s).Select(s => new GpsGoal { Id = s, Place = spots.Place(s), Freeway = true }).ToList();
+                    return spots.Active.OrderBy(s => s).Select(s => new GpsGoal { Id = s, Place = spots.Place(s), Freeway = true, Ahead = true }).ToList();
                 case GpsAim.Repair:
                 case GpsAim.CashOut:
                 case GpsAim.Station:
