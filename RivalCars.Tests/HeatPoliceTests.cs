@@ -956,6 +956,22 @@ namespace RivalCars.Tests
     {
         static float Factor(float playerKmh, float playerClosing, float copClosing) => HitDamage.Factor(3f, 0.25f, playerKmh, playerClosing, copClosing);
 
+        /// <summary>Top speeds of a fast add-on car, the slowest one with full health, a supercar, a sports car, and slow cars.</summary>
+        [Theory]
+        [InlineData(331f, 1f)]
+        [InlineData(285f, 1f)]
+        [InlineData(205f, 0.822f)]
+        [InlineData(195f, 0.8f)]
+        [InlineData(150f, 0.7f)]
+        [InlineData(105f, 0.6f)]
+        [InlineData(40f, 0.6f)]
+        public void PoliceHaveLessHealthAgainstSlowerCars(float topKmh, float health)
+        {
+            Assert.Equal(health, HitDamage.Health(topKmh / 3.6f, 0.8f), 3);
+            Assert.Equal(1f, HitDamage.Health(topKmh / 3.6f, 1f), 3);
+            Assert.InRange(HitDamage.Health(topKmh / 3.6f, 0.5f), 0.25f, 1f);
+        }
+
         [Fact]
         public void PoliceRammingAStoppedPlayerTakeLittle() => Assert.Equal(0.75f, Factor(0f, 0f, 30f), 3);
 

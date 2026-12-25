@@ -11,6 +11,18 @@ namespace RivalCars.Heat
         /// <summary>Least closing speed of the player that knocks a police car off its line, m/s.</summary>
         const float KnockSpeed = 4f;
 
+        /// <summary>
+        /// Share of their health that police cars have against a player's car, by its top speed, m/s, as slower cars hit less hard.
+        /// sports is the share for a usual sports car of the game.
+        /// </summary>
+        public static float Health(float top, float sports)
+        {
+            // Top speeds of a usual sports car of the game, and of cars that the police are made for, km/h.
+            const float Sports = 195f, Full = 285f, MostSlower = 2f, Least = 0.25f;
+            float slower = Math.Max(0f, Math.Min(MostSlower, (Full - top * 3.6f) / (Full - Sports)));
+            return Math.Max(Least, 1f - slower * (1f - sports));
+        }
+
         /// <summary>Time a police car driven by RoadDriver is left to the game's physics after a hit, s; 0 for one of its own.</summary>
         public static float Knock(float playerClosing, float copClosing) =>
             playerClosing < KnockSpeed || playerClosing < copClosing ? 0f : 0.4f + Math.Min(1.1f, playerClosing / 20f);

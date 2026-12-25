@@ -621,7 +621,7 @@ namespace RivalCars.Heat
         {
             var cop = new Cop(nextId++, car, officer, config, heat, rideTop);
             CarLimits own = Rival.LimitsOf(car.Model), limits = cop.LimitsNow(config, heat, rideTop);
-            log(I($"cop {cop.Id}, {car.DisplayName}: {Rival.MassOf(car.Model):0} kg, {own.Top * ToKmh:0} km/h, grip {own.Grip:0.0}; up to {limits.Top * ToKmh:0} km/h, {limits.Accel:0.0} m/s2, grip {limits.Grip:0.0} after the player's {rideTop * ToKmh:0} km/h"));
+            log(I($"cop {cop.Id}, {car.DisplayName}: {Rival.MassOf(car.Model):0} kg, {own.Top * ToKmh:0} km/h, grip {own.Grip:0.0}; up to {limits.Top * ToKmh:0} km/h, {limits.Accel:0.0} m/s2, grip {limits.Grip:0.0} after the player's {rideTop * ToKmh:0} km/h; health {HitDamage.Health(rideTop, config.SportsCarHealth) * 100f:0}%"));
             return cop;
         }
 

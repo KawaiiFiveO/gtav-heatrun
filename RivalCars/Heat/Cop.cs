@@ -76,7 +76,7 @@ namespace RivalCars.Heat
             Condition = new CopCondition(car.BodyHealth);
             power = config.CopPower[heat];
             const int CanLeaveVehicle = 3, AlwaysFight = 5;
-            fullDamage = config.Damage[heat] * (1f - Armor * heavy);
+            fullDamage = config.Damage[heat] * (1f - Armor * heavy) / HitDamage.Health(playerTop, config.SportsCarHealth);
             rammedDamage = config.RammedDamage;
             Function.Call(Hash.SET_VEHICLE_DAMAGE_SCALE, car.Handle, OwnDamage);
             Function.Call(Hash.MODIFY_VEHICLE_TOP_SPEED, car.Handle, topGain * 100f);

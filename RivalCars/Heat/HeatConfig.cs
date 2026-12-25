@@ -110,6 +110,8 @@ namespace RivalCars.Heat
         public float CopHealth;
         /// <summary>A police car with body health under this is disabled, of 1000.</summary>
         public float WreckHealth;
+        /// <summary>Share of their health that police cars have against a usual sports car of the game; see HitDamage.Health.</summary>
+        public float SportsCarHealth;
         /// <summary>A takedown counts this long after the player's hit, s.</summary>
         public float TakedownWindow;
         /// <summary>Police cars taken down explode.</summary>
@@ -263,6 +265,7 @@ namespace RivalCars.Heat
                 CopSpins = Clamp(ini.GetValue("Police", "CopSpins", 0.6f), 0f, 20f),
                 RammedDamage = Percent(ini, "Police", "RammedDamage", 25f) / 100f,
                 CopHealth = Clamp(ini.GetValue("Police", "CopHealth", 80f), 0f, 300f),
+                SportsCarHealth = Clamp(ini.GetValue("Police", "SportsCarHealth", 80f), 50f, 100f) / 100f,
                 WreckHealth = Clamp(ini.GetValue("Police", "WreckHealth", 400f), 0f, 990f),
                 TakedownWindow = Clamp(ini.GetValue("Police", "TakedownWindow", 10f), 0f, 30f),
                 Explode = ini.GetValue("Police", "Explode", true),
