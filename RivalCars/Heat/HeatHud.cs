@@ -18,7 +18,7 @@ namespace RivalCars.Heat
         /// <summary>Of bands.</summary>
         static readonly Color Shade = Color.FromArgb(165, Dark), HotBand = Color.FromArgb(190, 8, 78), SafeBand = Color.FromArgb(0, 112, 100), PlainBand = Color.FromArgb(62, 48, 255), BadBand = Color.FromArgb(176, 10, 22), MoneyBand = Color.FromArgb(104, 88, 0);
         /// <summary>Health shows in red under this.</summary>
-        const float LowHealth = 0.3f;
+        public const float LowHealth = 0.3f;
 
         /// <summary>Set by tests.</summary>
         public static HudDraw Draw { get; set; } = new HudDraw();
@@ -81,10 +81,13 @@ namespace RivalCars.Heat
             }
         }
 
-        /// <summary>The run car's health, with the repairs left where they're counted; and the player's, on foot. sway is the map's, for over it.</summary>
-        public static void DrawCar(HeatConfig config, RunRules rules, float car, float life, bool overMap = false, PointF sway = default)
+        /// <summary>
+        /// The run car's health, with the repairs left where they're counted; and the player's, on foot. sway is the map's, for over
+        /// it. hurt is HurtWatch's, for a car's health that isn't always there: repairs then have its place, and it's over them.
+        /// </summary>
+        public static void DrawCar(HeatConfig config, RunRules rules, float car, float life, bool overMap = false, PointF sway = default, float hurt = 0f)
         {
-            const float Icon = 30f, Inside = 32f, Wide = 218f, High = 13f, Row = 24f;
+            const float Inside = 32f, Wide = 218f, High = 13f, Row = 24f;
             if (overMap)
             {
                 Draw.At(MapHud.MiddleX(config), config.MapY, config.HudScale, sway.X - (Inside + Wide) / 2f, sway.Y + MapHud.HealthAt(config));
@@ -93,16 +96,47 @@ namespace RivalCars.Heat
             {
                 Draw.At(config.CarX, config.CarY, config.HudScale);
             }
-            Color color = car < LowHealth ? Bad : Plain;
-            Draw.Icon("wrench", Icon / 2f - 3f, 0f, Icon, color);
-            Draw.Bar(Inside, 0f, Wide, High, car, color);
-            float y = -Row;
-            if (rules.CountsRepairs)
+            bool always = config.CarHealth == CarHealthShown.Always;
+            float shown = always ? 1f : config.CarHealth == CarHealthShown.Hurt ? hurt : 0f, y = 0f;
+            void Health()
             {
-                Color left = rules.RepairsLeft > 0 ? Plain : Unlit;
-                Draw.Icon("wrench", Inside + 14f, y, 23f, left);
-                Draw.Text(Draw.Textured ? I($"x {rules.RepairsLeft}") : I($"{rules.RepairsLeft} REPAIRS"), Inside + (Draw.Textured ? 30f : 6f), y, 13f, left);
+                const float Icon = 30f;
+                if (shown <= 0f)
+                {
+                    return;
+                }
+                Color color = car < LowHealth ? Bad : Plain;
+                float before = Draw.Opacity;
+                Draw.Opacity *= shown;
+                Draw.Icon("wrench", Icon / 2f - 3f, y, Icon, color);
+                Draw.Bar(Inside, y, Wide, High, car, color);
+                Draw.Opacity = before;
                 y -= Row;
+            }
+            void Repairs()
+            {
+                const float Icon = 23f, Space = 4.5f, Indent = 2.5f, PlainIndent = 6f, Letters = 13f;
+                if (!rules.CountsRepairs)
+                {
+                    return;
+                }
+                Color color = rules.RepairsLeft > 0 ? Plain : Unlit;
+                string text = Draw.Textured ? I($"x {rules.RepairsLeft}") : I($"{rules.RepairsLeft} REPAIRS");
+                float icon = Draw.Textured ? Icon + Space : 0f;
+                float x = always ? Inside + (Draw.Textured ? Indent : PlainIndent) : overMap ? (Inside + Wide - icon - Draw.WidthOf(text, Letters)) / 2f : 0f;
+                Draw.Icon("wrench", x + Icon / 2f, y, Icon, color);
+                Draw.Text(text, x + icon, y, Letters, color);
+                y -= Row;
+            }
+            if (always)
+            {
+                Health();
+                Repairs();
+            }
+            else
+            {
+                Repairs();
+                Health();
             }
             if (life < 1f)
             {

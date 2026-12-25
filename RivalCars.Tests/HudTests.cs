@@ -439,6 +439,47 @@ namespace RivalCars.Tests
             Assert.Single(draw.Items, i => i.Name == "icon_wrench");
         }
 
+        [Theory]
+        [InlineData("hurt", 1, 1)]
+        [InlineData("Never", 2, 1)]
+        [InlineData("Sometimes", 0, 4)]
+        [InlineData("7", 0, 4)]
+        public void ReadsWhenTheCarsHealthShows(string text, int shown, float time)
+        {
+            HeatConfig config = HeatSettings.From("[Hud]\nCarHealth = " + text + "\n" + (time == 4f ? "" : "CarHealthTime = 1\n"));
+            Assert.Equal(((CarHealthShown)shown, time), (config.CarHealth, config.CarHealthTime));
+        }
+
+        /// <summary>With the round map: the repairs stay where they are, over its middle, and the car's health is over them.</summary>
+        [Theory]
+        [InlineData("Hurt", 0f, false)]
+        [InlineData("Hurt", 1f, true)]
+        [InlineData("Never", 1f, false)]
+        public void RepairsStayWithNoHealthOfTheCar(string setting, float hurt, bool bar)
+        {
+            HeatConfig config = HeatSettings.From("[Hud]\nCarHealth = " + setting + "\n");
+            var draw = new RecordingDraw(config, Usual, true);
+            Show(draw, () => HeatHud.DrawCar(config, new RunRules(RunMode.Yolo, 5), 0.5f, 1f, true, default, hurt));
+            RecordingDraw.Item[] repairs = draw.Items.Take(3).ToArray();
+            Assert.Equal(new[] { "icon_wrench", HudFont.Texture, HudFont.Texture }, repairs.Select(i => i.Name));
+            float left = repairs.Min(i => i.X - i.Width / 2f), right = repairs.Max(i => i.X + i.Width / 2f);
+            Assert.InRange((left + right) / 2f * 1920f, config.MapX * 1920f - 1.5f, config.MapX * 1920f + 1.5f);
+            Assert.Equal(config.MapY * 1080f + MapHud.HealthAt(config), repairs[0].Y * 1080f, 1);
+            Assert.Equal(bar, draw.Items.Any(i => i.Name == "bar"));
+            Assert.Equal(bar, draw.Items.Count > 3);
+            Assert.All(draw.Items.Skip(3), i => Assert.True(i.Y < repairs[0].Y));
+        }
+
+        [Fact]
+        public void TheCarsHealthFadesOut()
+        {
+            HeatConfig config = HeatSettings.From("[Hud]\nCarHealth = Hurt\n");
+            var draw = new RecordingDraw(config, Usual, true);
+            Show(draw, () => HeatHud.DrawCar(config, new RunRules(RunMode.Yolo, 5), 0.5f, 1f, true, default, 0.5f));
+            Assert.Equal(new[] { 255, 127 }, draw.Items.Where(i => i.Name == "icon_wrench").Select(i => (int)i.Color.A));
+            Assert.Equal(1f, draw.Opacity);
+        }
+
         [Fact]
         public void TheMapItsTextAndTheCarsHealthSwayTogether()
         {
@@ -480,13 +521,60 @@ namespace RivalCars.Tests
         {
             string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "hud");
             Directory.CreateDirectory(folder);
-            foreach ((string name, RecordingDraw draw) in new[] { ("chase", Busy(Usual, true)), ("busted", Caught(Usual, true)), ("search", Search()), ("plain", Busy(Usual, false)), ("game-font", Busy(Usual, true, "[Hud]\nFont = Game\n")) })
+            foreach ((string name, RecordingDraw draw) in new[] { ("chase", Busy(Usual, true)), ("busted", Caught(Usual, true)), ("search", Search()), ("plain", Busy(Usual, false)), ("game-font", Busy(Usual, true, "[Hud]\nFont = Game\n")), ("no-health", Busy(Usual, true, "[Hud]\nCarHealth = Never\n")) })
             {
                 string[] rows = draw.Items.Select(i => string.Join("\t", new object[] { i.Name, i.X, i.Y, i.Width, i.Height, i.U1, i.V1, i.U2, i.V2, i.Color.R, i.Color.G, i.Color.B, i.Color.A, i.Layer, i.Text, i.Turn }
                     .Select(v => Convert.ToString(v, CultureInfo.InvariantCulture)))).ToArray();
                 File.WriteAllLines(Path.Combine(folder, name + ".tsv"), rows);
                 Assert.NotEmpty(rows);
             }
+        }
+    }
+
+    public class HurtWatchTests
+    {
+        readonly HurtWatch watch = new HurtWatch();
+
+        float At(int now, float health)
+        {
+            watch.Update(now, health, 4f);
+            return watch.Shown;
+        }
+
+        [Fact]
+        public void ShowsForATimeAfterDamage()
+        {
+            Assert.Equal(new[] { 0f, 0f }, new[] { At(0, 0.8f), At(100, 0.8f) });
+            Assert.Equal(new[] { 1f, 1f, 1f }, new[] { At(200, 0.7f), At(300, 0.7f), At(4200, 0.7f) });
+            Assert.Equal(0.5f, At(4450, 0.7f), 2);
+            Assert.Equal(1f, At(4500, 0.6f));
+            Assert.Equal(new[] { 0f, 0f }, new[] { At(9100, 0.6f), At(9200, 0.6f) });
+        }
+
+        [Fact]
+        public void StaysWhileLowAndForATimeAfterARepair()
+        {
+            At(0, 0.25f);
+            Assert.Equal(new[] { 1f, 1f }, new[] { At(60000, 0.25f), At(60100, 1f) });
+            Assert.Equal(1f, At(63900, 1f));
+            Assert.Equal(0f, At(64600, 1f));
+        }
+
+        [Fact]
+        public void SmallDamageAddsUp()
+        {
+            At(0, 0.8f);
+            Assert.Equal(0f, At(100, 0.799f));
+            Assert.Equal(1f, At(200, 0.7975f));
+        }
+
+        [Fact]
+        public void ARepairAndANewRunDontShowIt()
+        {
+            At(0, 0.5f);
+            Assert.Equal(0f, At(100, 1f));
+            watch.Reset();
+            Assert.Equal(0f, At(200, 0.4f));
         }
     }
 

@@ -56,6 +56,7 @@ namespace RivalCars.Heat
         readonly Dictionary<int, int> rivalHits = new Dictionary<int, int>();
         readonly DriveByWatch driveBy;
         readonly HeatBar heatBar = new HeatBar();
+        readonly HurtWatch hurt = new HurtWatch();
         HeatConfig config;
         HeatMeter heat;
         RunScore score;
@@ -375,10 +376,11 @@ namespace RivalCars.Heat
                 HeatHud.Draw.Opacity = HeatHud.Draw.MapOpacity(now, config.MapFadeIn);
                 map.Draw(now, dt, target, pursuit.State, config);
             }
+            hurt.Update(now, car.Health, config.CarHealthTime);
             // Its place depends on the map.
             if (!HeatHud.Draw.AwaitsMap)
             {
-                HeatHud.DrawCar(config, rules, car.Health, player.IsInVehicle() ? 1f : guard.Life.Left, round, map.Sway);
+                HeatHud.DrawCar(config, rules, car.Health, player.IsInVehicle() ? 1f : guard.Life.Left, round, map.Sway, hurt.Shown);
             }
             HeatHud.Draw.Opacity = 1f;
             HeatHud.DrawPursuit(config, pursuit, police.Active.Count(), police.Heli, bust.Level);
@@ -497,6 +499,7 @@ namespace RivalCars.Heat
             message.Load();
             HeatHud.Draw.Retry();
             map.Reset();
+            hurt.Reset();
             fleet.Messages = text => Say(text, MessageKind.Info, RunSound.None);
             helicopter = blockShown = helicopterCalled = false;
             voices.Start(config);

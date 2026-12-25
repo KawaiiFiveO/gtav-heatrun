@@ -9,6 +9,9 @@ namespace RivalCars.Heat
     /// <summary>Whose police voice lines: of the files where there are any, and of the game elsewhere; of the files only; or of the game only.</summary>
     enum VoiceSource { Auto, Files, Game }
 
+    /// <summary>When the run car's health shows: after damage and while it's low, for Hurt.</summary>
+    enum CarHealthShown { Always, Hurt, Never }
+
     /// <summary>What leads to a race's goal on the map: a line over the race's roads, the game's waypoint, or nothing.</summary>
     enum RaceGuide { Route, Waypoint, None }
 
@@ -148,6 +151,10 @@ namespace RivalCars.Heat
 
         /// <summary>Middle of the line with the chase, and left end of the car's health, 0 to 1 across and down the screen; and size of the HUD.</summary>
         public float ChaseX, ChaseY, CarX, CarY, HudScale;
+
+        public CarHealthShown CarHealth;
+        /// <summary>How long it shows after damage, s.</summary>
+        public float CarHealthTime;
 
         /// <summary>How fast the Heat bar fills, %/s; 0 for at once.</summary>
         public float HeatBarSpeed;
@@ -294,6 +301,8 @@ namespace RivalCars.Heat
                 CompassY = Percent(ini, "Hud", "CompassY", 3f) / 100f,
                 ChaseX = Percent(ini, "Hud", "ChaseX", 50f) / 100f,
                 ChaseY = Percent(ini, "Hud", "ChaseY", 93.7f) / 100f,
+                CarHealth = Enum.TryParse(ini.GetValue("Hud", "CarHealth", "Always").Trim(), true, out CarHealthShown health) && Enum.IsDefined(typeof(CarHealthShown), health) ? health : CarHealthShown.Always,
+                CarHealthTime = Clamp(ini.GetValue("Hud", "CarHealthTime", 4f), 0f, 60f),
                 CarX = Percent(ini, "Hud", "CarX", 1.6f) / 100f,
                 CarY = Percent(ini, "Hud", "CarY", 77.6f) / 100f,
                 ShowMap = ini.GetValue("Map", "On", true),
