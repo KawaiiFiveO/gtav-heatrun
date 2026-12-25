@@ -87,7 +87,7 @@ def add_rivals(package, folder, version):
     package.add(folder + "scripts/RivalCars.dll", "RivalCars/bin/Release/RivalCars.dll")
     for name in ("RivalCars.ini", "HeatRun.ini"):
         package.add(folder + "scripts/" + name, "RivalCars/" + name)
-    for source in ("names.txt", "roads.csv", "shortcuts.csv", "roadmap.csv", "Heat/stations.csv", "Heat/race_spots.csv"):
+    for source in ("names.txt", "roads.csv", "shortcuts.csv", "roadmap.csv", "Heat/stations.csv", "Heat/race_spots.csv", "Heat/streets.csv"):
         package.add(folder + "scripts/RivalCars/" + os.path.basename(source), "RivalCars/" + source)
 
 

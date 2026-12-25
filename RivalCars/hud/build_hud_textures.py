@@ -31,7 +31,8 @@ LETTERS = [chr(c) for c in (*range(33, 127), *range(0xC0, 0xD7), *range(0xD8, 0x
 WORDS = """HEAT STAKES WINNINGS BEST YOU km km/h CHASED BY POLICE ESCAPING SEARCHING BUSTED KEEP LEFT RIGHT STRAIGHT ON ROADBLOCK ROADBLOCK, GAP
 IN THE MIDDLE TAKEDOWN CLEAN REINFORCEMENTS ARRIVING HELICOPTER REPAIRED REPAIRED, CASHED OUT OUT, RUN STARTED ENDED, NEW RACE LOST HOT PLACE
 ESCAPED GAVE UP SEARCH RIVALS ARE THEIR WAY SPEED TRAP, CHALLENGER RIVAL WRECKED CAR DESTROYED NO CASHING WITH AFTER REPAIRS YOLO MODE
-ENDLESS 1ST 2ND 3RD 4TH""".split()
+ENDLESS 1ST 2ND 3RD 4TH TURN SHARP AROUND NOW REROUTING GOAL NEAREST GAS, CASH OUT REPAIR WAYPOINT FWY AVE BLVD ST RD DR HWY LN PKWY WAY ROUTE
+LOS SANTOS FREEWAY""".split()
 
 
 def points(*path, steps=20):
@@ -126,6 +127,39 @@ def sign_face(degrees):
     m = ImageChops.lighter(border, mask(256, turned(arrow, degrees)))
     alpha = np.asarray(m.resize((256, 256), Image.LANCZOS))
     return np.dstack([np.full((256, 256, 3), 255, dtype=np.uint8), alpha])
+
+
+def stroke(path, width):
+    """A line of even width with sharp corners."""
+    sides = [], []
+    for i, (x, y) in enumerate(path):
+        before, after = path[max(0, i - 1)], path[min(len(path) - 1, i + 1)]
+        ways = [(b[0] - a[0], b[1] - a[1]) for a, b in ((before, (x, y)), ((x, y), after)) if a != b]
+        normals = [(-v / math.hypot(u, v), u / math.hypot(u, v)) for u, v in (ways[0], ways[-1])]
+        middle = [sum(n) for n in zip(*normals)]
+        far = width / 2 / max(.35, middle[0] * normals[0][0] + middle[1] * normals[0][1])
+        for side, way in zip(sides, (far, -far)):
+            side.append((x + middle[0] * way, y + middle[1] * way))
+    return sides[0] + sides[1][::-1]
+
+
+# Way of a turn to the right, direction of its head, deg, and the road of a fork that isn't taken
+TURNS = {"straight": ([(0, -.42), (0, .14)], 0, None), "keep": ([(-.1, -.42), (-.1, -.08), (.13, .15)], 45, [(-.1, -.16), (-.1, .38)]),
+         "side": ([(-.18, -.42), (-.18, .14), (.12, .14)], 90, None), "sharp": ([(-.2, -.42), (-.2, .36), (.08, .08)], 135, None),
+         "around": ([(.2, -.42), (.2, .32), (-.18, .32), (-.18, -.02)], 180, None)}
+
+
+def turn_arrow(name, left=False):
+    """An arrow for the GPS, with the other road of a fork in grey."""
+    way, degrees, other = TURNS[name]
+    side = mirrored if left else list
+    head = [(x + way[-1][0], y + way[-1][1]) for x, y in turned([(0, .28), (.25, -.04), (-.25, -.04)], degrees)]
+    made = texture(mask(256, side(stroke(way, .14)), side(head)), outline=.03, shadow=.06, shade=.95)
+    if other:
+        under = texture(mask(256, side(stroke(other, .11))), outline=.03, shadow=.06)
+        under[..., :3] //= 2
+        made = np.asarray(Image.alpha_composite(Image.fromarray(under), Image.fromarray(made)))
+    return made
 
 
 FLAME = points((.02, .46), ((.0, .28), (-.16, .12)), ((-.32, -.04), (-.28, -.22)), ((-.22, -.44), (.02, -.44)), ((.28, -.42), (.30, -.16)), ((.30, .0), (.19, .12)), ((.19, .02), (.12, -.02)), ((.18, .24), (.02, .46)))
@@ -313,6 +347,9 @@ def write_dds(path, pixels):
 def build():
     """Every texture by name."""
     made = {"sign": sign(), "sign_left": sign_face(-45), "sign_right": sign_face(45), "sign_up": sign_face(0), "diamond": diamond(), "band": band(), "bar": bar(True), "bar_track": bar(False)}
+    made.update({"turn_straight": turn_arrow("straight"), "turn_around": turn_arrow("around")})
+    for name, turn in (("turn_keep", "keep"), ("turn", "side"), ("turn_sharp", "sharp")):
+        made.update({name + "_right": turn_arrow(turn), name + "_left": turn_arrow(turn, True)})
     made.update({"icon_" + name: texture(draw(), outline=.03, shade=.95) for name, draw in ICONS.items()})
     return made
 

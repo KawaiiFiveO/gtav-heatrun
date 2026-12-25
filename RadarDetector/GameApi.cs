@@ -185,8 +185,11 @@ namespace RadarDetector
             var street = new OutputArgument();
             var crossing = new OutputArgument();
             Function.Call(Hash.GET_STREET_NAME_AT_COORD, pos.X, pos.Y, pos.Z, street, crossing);
-            return Function.Call<string>(Hash.GET_STREET_NAME_FROM_HASH_KEY, street.GetResult<int>()) ?? "";
+            return NameOfStreet(street.GetResult<int>());
         }
+
+        /// <summary>By the name's hash; empty for none.</summary>
+        public static string NameOfStreet(int hash) => Function.Call<string>(Hash.GET_STREET_NAME_FROM_HASH_KEY, hash) ?? "";
 
         /// <summary>In a road node's flags.</summary>
         public const int HighwayFlag = 64;

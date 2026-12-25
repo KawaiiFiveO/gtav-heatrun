@@ -61,12 +61,14 @@ namespace RivalCars.Tests
             RoadData shipped = RoadData.Read(AppDomain.CurrentDomain.BaseDirectory);
             Assert.Equal(Map.Roads.Count, shipped.Map.Roads.Count);
             Assert.Equal(Human.Courses.Count, shipped.Human.Courses.Count);
-            Assert.Equal(2, shipped.Events.Count);
+            Assert.Equal(3, shipped.Events.Count);
+            Assert.Equal(GpsMap.Game.Arcs.Count, shipped.Streets.Arcs.Count);
             Assert.Empty(shipped.Unread);
             using (var dir = new TempDir())
             {
                 RoadData none = RoadData.Read(dir.Path);
                 Assert.Empty(none.Map.Roads);
+                Assert.Empty(none.Streets.Arcs);
                 Assert.Empty(none.Unread);
                 File.WriteAllText(dir.File("roads.csv"), "course,1,8\n");
                 File.Copy(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "roadmap.csv"), dir.File("roadmap.csv"));

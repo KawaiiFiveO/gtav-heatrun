@@ -78,6 +78,7 @@ namespace RivalCars.Tests
                 HeatHud.DrawCompass(config, Stations(), 0, Vector3.Zero, 20f, new Vector3(-800f, 3300f, 0f));
                 HeatHud.DrawRace(config, 2, 3, 3400f, 4.2f);
                 HeatHud.DrawWay(config, new Fork { Side = -1, Distance = 450f }, "ROADBLOCK, GAP ", true);
+                HeatHud.DrawGps(config, new GpsView { Aim = GpsAim.Goal, Left = 3400f, Turns = new[] { Row(TurnKind.KeepLeft, 450f, "Los Santos Fwy"), Row(TurnKind.KeepRight, 1200f, "Olympic Fwy"), Row(TurnKind.Straight, 2900f, "Elysian Fields Fwy"), Row(TurnKind.KeepLeft, 3100f, "Del Perro Fwy") } });
                 HeatHud.DrawMark(config, 0.22f, 0.45f, 0.7f, 1f);
                 HeatHud.DrawMark(config, 0.78f, 0.5f, 0.25f, 0.8f);
                 HeatHud.DrawScore(config, BarOf(heat), score);
@@ -107,7 +108,8 @@ namespace RivalCars.Tests
             Show(draw, () =>
             {
                 HeatHud.DrawCompass(config, Stations(), 0, Vector3.Zero, 20f, null);
-                HeatHud.DrawWay(config, new Fork { Side = 1, Distance = 180f }, null, false);
+                HeatHud.DrawTurn(config, Row(TurnKind.Right, 180f, "Elgin Ave"), false);
+                HeatHud.DrawGps(config, new GpsView { Aim = GpsAim.Repair, Left = 960f, Turns = new[] { Row(TurnKind.Right, 180f, "Elgin Ave"), Row(TurnKind.SharpLeft, 420f, "Hawick Ave"), Row(TurnKind.Left, 760f, "") } });
                 HeatHud.DrawScore(config, BarOf(heat), score);
                 HeatHud.DrawCar(config, new RunRules(RunMode.Endless, 0), 0.22f, 1f);
                 HeatHud.DrawPursuit(config, new PursuitState(), 3, new HeliShift(), 0.55f);
@@ -115,6 +117,8 @@ namespace RivalCars.Tests
             });
             return draw;
         }
+
+        static GpsRow Row(TurnKind kind, float distance, string street) => new GpsRow { Kind = kind, Distance = distance, Street = street };
 
         /// <summary>After an escape, with a race spot on the compass.</summary>
         static RecordingDraw Search()
@@ -127,6 +131,8 @@ namespace RivalCars.Tests
             {
                 HeatHud.DrawCompass(config, Stations(), 0, Vector3.Zero, 20f, new Vector3(1200f, 900f, 0f), new Vector3(-300f, 1500f, 0f));
                 HeatHud.DrawScore(config, BarOf(new HeatMeter(config)), new RunScore(config, 0));
+                HeatHud.DrawWay(config, new Fork { Side = 1, Distance = 320f }, null, false);
+                HeatHud.DrawGps(config, new GpsView { Aim = GpsAim.Waypoint, Left = 2300f, Turns = new[] { Row(TurnKind.KeepRight, 320f, "Vinewood Park Dr"), Row(TurnKind.UTurn, 1700f, "Mirror Park Blvd") } });
                 DrawMap(config, false);
                 HeatHud.DrawCar(config, new RunRules(RunMode.Endless, 0), 0.9f, 1f, true);
                 HeatHud.DrawPursuit(config, pursuit, 3, new HeliShift(), 0f);
@@ -159,7 +165,7 @@ namespace RivalCars.Tests
                 scene.SearchRadius = 170f;
                 Vector3 station = Stations().Middle(4);
                 scene.Own = true;
-                scene.Way = RaceRoute.Toward(Roads, at.Position, at.Direction, station).Line(250);
+                scene.Way = StreetSearch.Find(GpsMap.Game, at.Position, at.Direction, new[] { GpsMap.At(station) }) is StreetRoute way ? way.Line(way.Start, 900f) : null;
                 scene.Marks.Add(new MapMark { Kind = MapMarkKind.Waypoint, Place = station, OnEdge = true });
                 scene.Marks.Add(new MapMark { Kind = MapMarkKind.Spot, Place = at.Position + new Vector3(900f, 1200f, 0f), OnEdge = true });
                 scene.Marks.AddRange(new[] { new Vector3(120f, 90f, 0f), new Vector3(-60f, 150f, 0f) }.Select(d => new MapMark { Kind = MapMarkKind.Police, Place = at.Position + d, Heading = d.X }));
@@ -213,9 +219,23 @@ namespace RivalCars.Tests
         {
             RecordingDraw busy = Busy(Usual, true);
             Assert.Equal(busy.Items.Count, busy.Count);
-            Assert.InRange(busy.Count, 60, 270);
+            Assert.InRange(busy.Count, 60, 330);
             Assert.InRange(busy.Counted(true), 10, 60);
             Assert.InRange(Busy(Usual, true, "[Hud]\nFont = Game\n").Items.Count(i => i.Name != "text" && !i.Name.StartsWith("map_", StringComparison.Ordinal)), 30, 80);
+        }
+
+        [Theory]
+        [InlineData(GpsAim.Goal, false, "GOAL")]
+        [InlineData(GpsAim.Waypoint, false, "WAYPOINT")]
+        [InlineData(GpsAim.CashOut, false, "GAS, CASH OUT")]
+        [InlineData(GpsAim.Race, true, "REROUTING")]
+        [InlineData(GpsAim.None, false, null)]
+        public void TheGpsNamesWhereItLeads(object aim, bool lost, string text)
+        {
+            var draw = new RecordingDraw(HeatSettings.From(""), Usual, false);
+            Show(draw, () => HeatHud.DrawGps(HeatSettings.From(""), new GpsView { Aim = (GpsAim)aim, Left = 700f, Lost = lost }));
+            Assert.Equal(text == null, draw.Items.Count == 0);
+            Assert.True(text == null || draw.Items.Any(i => i.Text == text));
         }
 
         [Fact]

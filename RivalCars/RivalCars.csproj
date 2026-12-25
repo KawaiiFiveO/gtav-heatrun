@@ -55,7 +55,7 @@
   <Target Name="Deploy" DependsOnTargets="Build">
     <Error Condition="'$(Edition)' == 'Enhanced' and '$(EnhancedGameDir)' == ''" Text="EnhancedGameDir is not set in GameDir.props." />
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(DeployDir)\scripts" />
-    <Copy SourceFiles="roads.csv;shortcuts.csv;roadmap.csv;Heat/stations.csv;Heat/race_spots.csv" DestinationFolder="$(DeployDir)\scripts\RivalCars" />
+    <Copy SourceFiles="roads.csv;shortcuts.csv;roadmap.csv;Heat/stations.csv;Heat/race_spots.csv;Heat/streets.csv" DestinationFolder="$(DeployDir)\scripts\RivalCars" />
     <Copy SourceFiles="names.txt" DestinationFolder="$(DeployDir)\scripts\RivalCars" Condition="!Exists('$(DeployDir)\scripts\RivalCars\names.txt')" />
     <MergeIni Shipped="RivalCars.ini" Installed="$(DeployDir)\scripts\RivalCars.ini" />
     <Copy SourceFiles="RivalCars.ini" DestinationFolder="$(DeployDir)\scripts" Condition="!Exists('$(DeployDir)\scripts\RivalCars.ini')" />

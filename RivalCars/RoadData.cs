@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using RivalCars.Heat;
 
 namespace RivalCars
 {
@@ -11,6 +12,8 @@ namespace RivalCars
     {
         public HumanRoads Human { get; private set; } = new HumanRoads();
         public RoadMap Map { get; private set; } = new RoadMap();
+        /// <summary>For HeatRun's GPS.</summary>
+        public StreetMap Streets { get; private set; } = new StreetMap();
         /// <summary>For the log.</summary>
         public List<string> Events { get; } = new List<string>();
         /// <summary>Files that couldn't be read, for a notification each; their roads are left out.</summary>
@@ -30,6 +33,12 @@ namespace RivalCars
                 RoadMap map = RoadMap.Load(Path.Combine(dir, "roadmap.csv"), data.Human);
                 data.Map = map;
                 return I($"{map.Roads.Count} roads, {map.Roads.Sum(r => r.Length) / 1000f:0.0} km");
+            });
+            data.Try("streets", "streets.csv", () =>
+            {
+                StreetMap streets = StreetMap.Load(Path.Combine(dir, "streets.csv"));
+                data.Streets = streets;
+                return I($"{streets.Arcs.Count} directions of roads, {streets.Arcs.Sum(a => a.Length) / 1000f:0} km");
             });
             return data;
         }

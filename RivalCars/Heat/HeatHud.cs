@@ -330,6 +330,147 @@ namespace RivalCars.Heat
             Draw.Text(text, 0f, y + Below, Letters, Plain, Align.Center);
         }
 
+        /// <summary>An arrow and the distance to a turn that's no fork, in the place of a fork's sign.</summary>
+        public static void DrawTurn(HeatConfig config, GpsRow turn, bool racing)
+        {
+            const float Size = 88f, Plainer = 73f, Below = 63f, Letters = 14.8f;
+            float y = racing ? ArrowRaceRow : ArrowRow;
+            Draw.At(config.CompassX, config.CompassY, config.HudScale);
+            if (Draw.Textured)
+            {
+                Draw.Texture(ArrowOf(turn.Kind), 0f, y, Size, Size, Plain);
+            }
+            else
+            {
+                DrawPlainArrow(y, Plainer, turn.Kind == TurnKind.Left || turn.Kind == TurnKind.SharpLeft ? -1 : turn.Kind == TurnKind.UTurn ? 0 : 1, Guide);
+            }
+            string text = WordsOf(turn.Kind) + "   " + Until(turn.Distance);
+            Draw.Band(0f, y + Below, Draw.WidthOf(text, Letters) + 170f, 30f, Shade);
+            Draw.Text(text, 0f, y + Below, Letters, Plain, Align.Center);
+        }
+
+        /// <summary>
+        /// The GPS's list, from its right end: the next turn, large, with the road to take, the ones after it, and the destination.
+        /// </summary>
+        public static void DrawGps(HeatConfig config, GpsView gps)
+        {
+            const float Wide = 376f, High = 68f, RowHigh = 26f, Apart = 29f, Edge = 5f, Inside = -306f, Icons = 28f, Distances = 70f, Streets = 136f, End = -14f,
+                Arrow = 62f, SmallArrow = 25f, GoalIcon = 21f, Large = 21f, Name = 12.5f, Small = 12.5f, SmallName = 10.5f, Gap = 4f;
+            if (gps.Aim == GpsAim.None)
+            {
+                return;
+            }
+            Draw.At(config.GpsX, config.GpsY, config.HudScale);
+            Color accent = gps.Aim == GpsAim.Waypoint ? Own : gps.Aim == GpsAim.Goal || gps.Aim == GpsAim.Race ? Warning : Money;
+            string icon = gps.Aim == GpsAim.Goal || gps.Aim == GpsAim.Race ? "goal" : gps.Aim == GpsAim.Waypoint ? null : "pump", goal = GpsChoice.NameOf(gps.Aim);
+            void Destination(float at, float size)
+            {
+                if (icon == null)
+                {
+                    DrawWaypoint(Inside + Icons, at, size);
+                }
+                else
+                {
+                    Draw.Icon(icon, Inside + Icons, at, size, accent);
+                }
+            }
+            void TurnArrow(TurnKind kind, float at, float size, Color color)
+            {
+                if (Draw.Textured)
+                {
+                    Draw.Texture(ArrowOf(kind), Inside + Icons, at, size, size, color);
+                }
+            }
+            // With no textures, the arrow's meaning is in words.
+            string Of(GpsRow turn) => Draw.Textured ? turn.Street : turn.Street.Length > 0 ? WordsOf(turn.Kind) + ", " + turn.Street : WordsOf(turn.Kind);
+            void Street(string text, float left, float at, float height, Color color) => Draw.Text(Draw.Fit(text.ToUpperInvariant(), height, End - Inside - left), Inside + left, at, height, color);
+
+            float y = High / 2f;
+            Draw.Strip(0f, y, Wide, High, Color.FromArgb(204, Dark), true);
+            Draw.Fill(-Edge, y - High / 2f, Edge, High, accent);
+            if (gps.Lost)
+            {
+                Destination(y, Arrow * 0.6f);
+                Draw.Text("REROUTING", Inside + Distances, y, Large * 0.8f, Plain);
+                return;
+            }
+            if (gps.Turns.Count == 0)
+            {
+                Destination(y, Arrow * 0.7f);
+                Draw.Text(Until(gps.Left), Inside + Distances, y - 13f, Large, Plain);
+                Street(goal, Distances, y + 16f, Name, accent);
+                return;
+            }
+            TurnArrow(gps.Turns[0].Kind, y, Arrow, Plain);
+            Draw.Text(Until(gps.Turns[0].Distance), Inside + Distances, y - 13f, Large, Plain);
+            Street(Of(gps.Turns[0]), Distances, y + 16f, Name, Soft);
+            y += High / 2f + Gap + RowHigh / 2f;
+            foreach (GpsRow turn in gps.Turns.Skip(1))
+            {
+                Draw.Strip(0f, y, Wide, RowHigh, Color.FromArgb(140, Dark), true);
+                TurnArrow(turn.Kind, y, SmallArrow, Color.FromArgb(215, Plain));
+                Draw.Text(Until(turn.Distance), Inside + Distances, y, Small, Plain);
+                Street(Of(turn), Streets, y, SmallName, Soft);
+                y += Apart;
+            }
+            Draw.Strip(0f, y, Wide, RowHigh, Color.FromArgb(190, Dark), true);
+            Destination(y, GoalIcon);
+            Draw.Text(Until(gps.Left), Inside + Distances, y, Small, accent);
+            Street(goal, Streets, y, SmallName, accent);
+        }
+
+        static string Until(float distance)
+        {
+            const float Here = 15f;
+            return distance < Here ? "NOW" : Compass.Distance(distance);
+        }
+
+        static string ArrowOf(TurnKind kind)
+        {
+            switch (kind)
+            {
+                case TurnKind.KeepLeft:
+                    return "turn_keep_left";
+                case TurnKind.KeepRight:
+                    return "turn_keep_right";
+                case TurnKind.Left:
+                    return "turn_left";
+                case TurnKind.Right:
+                    return "turn_right";
+                case TurnKind.SharpLeft:
+                    return "turn_sharp_left";
+                case TurnKind.SharpRight:
+                    return "turn_sharp_right";
+                case TurnKind.UTurn:
+                    return "turn_around";
+                default:
+                    return "turn_straight";
+            }
+        }
+
+        static string WordsOf(TurnKind kind)
+        {
+            switch (kind)
+            {
+                case TurnKind.KeepLeft:
+                    return "KEEP LEFT";
+                case TurnKind.KeepRight:
+                    return "KEEP RIGHT";
+                case TurnKind.Left:
+                    return "TURN LEFT";
+                case TurnKind.Right:
+                    return "TURN RIGHT";
+                case TurnKind.SharpLeft:
+                    return "SHARP LEFT";
+                case TurnKind.SharpRight:
+                    return "SHARP RIGHT";
+                case TurnKind.UTurn:
+                    return "TURN AROUND";
+                default:
+                    return "STRAIGHT ON";
+            }
+        }
+
         /// <summary>With no heatrun.ytd installed.</summary>
         static void DrawPlainArrow(float y, float size, int side, Color fill)
         {

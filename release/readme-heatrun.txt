@@ -36,6 +36,10 @@ Heat level increases, the police get stronger, but you also earn more points.
 Rivals spawn continuously on the freeways, while cops drive much faster and more aggressively.
 They also take increased damage, so slam them into the walls, and keep driving nonstop!
 
+The GPS at the top right lists your next turns, by shortest time: to the goal in a race, to your
+waypoint if you set one, to a Gas Station when your car is damaged or your stake is high, or to the
+nearest race. Shift+F8 to switch destinations, or turn it off.
+
 Ctrl+F8 to switch between the two modes:
 
 Endless - Getting Busted or Wasted respawns you at the nearest gas station.

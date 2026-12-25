@@ -334,6 +334,9 @@ namespace RivalCars.Heat
         /// <summary>From how far a fork shows, m; speed is m/s.</summary>
         public static float ForkRange(float speed, HeatConfig config) => Math.Max(LeastForkRange, speed * config.ForkArrow);
 
+        /// <summary>The next forks on the way to the goal; null for a player on none of the race's roads.</summary>
+        public List<GpsTurn> Turns(Vector3 position, Vector3 facing, int most) => way.Turns(position, facing, most);
+
         /// <summary>One frame of a race.</summary>
         public RaceEnd Update(int now, float dt, Vehicle player, HeatConfig config)
         {

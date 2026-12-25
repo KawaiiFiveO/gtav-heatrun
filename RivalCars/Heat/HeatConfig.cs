@@ -127,8 +127,17 @@ namespace RivalCars.Heat
 
         /// <summary>Length of a race, at random between both, distance that counts as at the goal, and distance from the route that ends it, m; and longest time, s.</summary>
         public float RaceShortest, RaceLongest, GoalRadius, RaceLeave, RaceTimeout;
-        /// <summary>An arrow shows the way at forks this long before them, s; 0 for never.</summary>
+        /// <summary>A sign or an arrow shows the next fork or turn this long before it, s; 0 for never.</summary>
         public float ForkArrow;
+        /// <summary>A list of the next turns, up to GpsTurns, with its right end and top here, 0 to 1 across and down the screen.</summary>
+        public bool Gps;
+        public int GpsTurns;
+        public float GpsX, GpsY;
+        /// <summary>Switches the GPS's destination.</summary>
+        public Keys GpsKey;
+        /// <summary>The GPS leads to a station with the car's health under this, 0 to 1, or from this many points at stake on; 0 for never.</summary>
+        public float GasHealth;
+        public int GasStake;
         public RaceGuide Guide;
         /// <summary>Width of the line of RaceGuide.Route.</summary>
         public int GuideWidth;
@@ -289,6 +298,13 @@ namespace RivalCars.Heat
                 RaceLeave = Clamp(ini.GetValue("Race", "RaceLeave", 1000f), 100f, 10000f),
                 RaceTimeout = Clamp(ini.GetValue("Race", "RaceTimeout", 400f), 30f, 3600f),
                 ForkArrow = Clamp(ini.GetValue("Race", "ForkArrow", 8f), 0f, 60f),
+                Gps = ini.GetValue("Gps", "On", true),
+                GpsKey = KeyName.TryParse(ini.GetValue("Gps", "Key", "Shift+F8"), out Keys gpsKey) ? gpsKey : Keys.None,
+                GpsTurns = (int)Clamp(ini.GetValue("Gps", "Turns", 4f), 1f, 8f),
+                GpsX = Percent(ini, "Gps", "X", 98.4f) / 100f,
+                GpsY = Percent(ini, "Gps", "Y", 1.8f) / 100f,
+                GasHealth = Percent(ini, "Gps", "GasHealth", 40f) / 100f,
+                GasStake = (int)Clamp(ini.GetValue("Gps", "GasStake", 20000f), 0f, 10000000f),
                 Guide = Enum.TryParse(ini.GetValue("Race", "Guide", "Route").Trim(), true, out RaceGuide guide) && Enum.IsDefined(typeof(RaceGuide), guide) ? guide : RaceGuide.Route,
                 GuideWidth = (int)Clamp(ini.GetValue("Race", "GuideWidth", 20f), 1f, 100f),
                 RaceLead = Clamp(ini.GetValue("Race", "RaceLead", 150f), 50f, 400f),

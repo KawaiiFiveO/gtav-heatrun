@@ -13,6 +13,8 @@ namespace RivalCars
         public bool Highway, LaneChange;
         /// <summary>City streets of a shortcut.</summary>
         public bool Street;
+        /// <summary>Hash of its name; 0 for none.</summary>
+        public uint Name;
         /// <summary>
         /// From where it starts, the last node of the roads before it, to where it ends; in the middle of its own side, where the
         /// game's are in the middle of a two-way road. With Course where a recorded road runs along it.
@@ -83,6 +85,7 @@ namespace RivalCars
             }
             MapRoad road = Make(index, positions, lanes, Array.ConvertAll(next, n => n == "next" ? -1 : Whole(n)), head[3] == "1", head[4] == "1");
             road.Street = head[5] == "1";
+            road.Name = head.Length > 6 ? uint.Parse(head[6], NumberStyles.HexNumber, CultureInfo.InvariantCulture) : 0;
             return road;
         }
 
@@ -337,33 +340,6 @@ namespace RivalCars
             }
             Dictionary<int, float> lengths = Reach(from, out Dictionary<int, int> before);
             return lengths.ContainsKey(to.Index) ? WayTo(from, to, before) : null;
-        }
-
-        /// <summary>
-        /// The way over the map, without streets, from a place on a road, m along it, to the one from where a destination is
-        /// reached best: each m left to it, straight, counts as much as offCost m of the way. at is m along the last road.
-        /// </summary>
-        public List<MapRoad> Toward(MapRoad from, float along, Vector3 to, float offCost, out float at)
-        {
-            Dictionary<int, float> lengths = Reach(from, out Dictionary<int, int> before);
-            MapRoad best = from;
-            at = along;
-            float least = float.MaxValue;
-            foreach (int r in lengths.Keys)
-            {
-                MapRoad road = Roads[r];
-                for (int i = 0; i < road.Nodes.Length; i++)
-                {
-                    float way = lengths[r] + road.Along[i] - along, cost = way + offCost * Flatland.Flatten(road.Nodes[i].Position - to).Length();
-                    if (way >= 0f && cost < least)
-                    {
-                        least = cost;
-                        best = road;
-                        at = road.Along[i];
-                    }
-                }
-            }
-            return WayTo(from, best, before);
         }
 
         List<MapRoad> WayTo(MapRoad from, MapRoad to, Dictionary<int, int> before)

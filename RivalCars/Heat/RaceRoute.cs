@@ -10,6 +10,8 @@ namespace RivalCars.Heat
     {
         public float Distance;
         public int Side;
+        /// <summary>Hash of the name of the road to take; 0 for none.</summary>
+        public uint Street;
     }
 
     /// <summary>A race's roads over the road map, from the player to the goal. No game calls.</summary>
@@ -18,8 +20,6 @@ namespace RivalCars.Heat
         /// <summary>To a road of the map at the start, and to the route during the race, m.</summary>
         public const float Join = 20f;
         const float Reach = 30f;
-        /// <summary>The way toward a destination beside the freeways goes on this much farther to get 1 m closer to it, m.</summary>
-        public const float OffCost = 4f;
         /// <summary>Weights of a fork's roads: a highway's, and angle that makes one 2.7 times less likely, deg.</summary>
         const double HighwayWeight = 5.0, TurnSpread = 25.0;
         const float ForkChord = 60f;
@@ -108,26 +108,6 @@ namespace RivalCars.Heat
             return route.Length > Flatland.Flatten(Goal - position).Length() + Detour ? null : route;
         }
 
-        /// <summary>
-        /// The way over the freeways to the place nearest to a destination beside them, or about so where that's a long way
-        /// around; null off the map, or with no such place far enough ahead.
-        /// </summary>
-        public static RaceRoute Toward(RoadMap map, Vector3 position, Vector3 way, Vector3 destination)
-        {
-            const float Least = 100f;
-            if (!map.Find(position, Flatland.Flat(way), Join, out MapRoad from, out float along))
-            {
-                return null;
-            }
-            var route = new RaceRoute(map);
-            map.Toward(from, along, destination, OffCost, out float at).ForEach(route.Add);
-            route.goalRoad = route.roads[route.roads.Count - 1];
-            route.goalAlong = route.starts[route.starts.Count - 1] + at;
-            route.Goal = route.goalRoad.Nodes[Array.FindIndex(route.goalRoad.Along, a => a >= at)].Position;
-            route.Finish(along);
-            return route.Length < Least ? null : route;
-        }
-
         void Finish(float along)
         {
             startAlong = along;
@@ -187,6 +167,11 @@ namespace RivalCars.Heat
             return next < 0 ? (Fork?)null : new Fork { Distance = forks[next].Distance - along.Value, Side = forks[next].Side };
         }
 
+        /// <summary>The next forks before the goal, for the GPS; null off the route, or against it.</summary>
+        public List<GpsTurn> Turns(Vector3 position, Vector3 way, int most) => !(Along(position, way) is float along) ? null
+            : forks.Where(f => f.Distance > along).Take(most)
+                .Select(f => new GpsTurn { Distance = f.Distance - along, Kind = f.Side < 0 ? TurnKind.KeepLeft : f.Side > 0 ? TurnKind.KeepRight : TurnKind.Straight, Street = f.Street }).ToList();
+
         /// <summary>Gives the node a distance ahead on the route, m; null near the goal or past it. Null off the route.</summary>
         public Func<float, RoadNode?> Ahead(Vector3 position, Vector3 way)
         {
@@ -228,7 +213,7 @@ namespace RivalCars.Heat
             {
                 if (SideOf(roads[i - 1], roads[i]) is int side)
                 {
-                    forks.Add(new Fork { Distance = starts[i], Side = side });
+                    forks.Add(new Fork { Distance = starts[i], Side = side, Street = roads.Skip(i).Select(r => r.Name).FirstOrDefault(n => n != 0) });
                 }
             }
         }

@@ -39,6 +39,7 @@ namespace RivalCars.Heat
         readonly StationList stations;
         readonly BestScores bests;
         readonly RunVoices voices;
+        readonly RunGps gps;
         readonly RunMap map;
         readonly PursuitState pursuit = new PursuitState();
         readonly BustMeter bust = new BustMeter();
@@ -87,7 +88,8 @@ namespace RivalCars.Heat
             driveBy = new DriveByWatch(log.Event);
             guard = new PlayerGuard(log.Event);
             voices = new RunVoices(dir, fleet.Random, police, log.Event);
-            map = new RunMap(fleet, police, stations, spots, race, log);
+            gps = new RunGps(fleet, stations, spots, race, log.Event);
+            map = new RunMap(fleet, police, stations, spots, race, gps, log);
             config = HeatConfig.Load(iniPath);
             bests = new BestScores(Path.Combine(dir, "best_scores.txt"));
             bests.Load();
@@ -105,6 +107,11 @@ namespace RivalCars.Heat
             if (On && config.Race != Keys.None && key == config.Race)
             {
                 Guard("race key", CallRace);
+                return true;
+            }
+            if (On && config.Gps && config.GpsKey != Keys.None && key == config.GpsKey)
+            {
+                Guard("GPS key", () => Say("GPS", MessageKind.Info, RunSound.None, gps.Switch()));
                 return true;
             }
             if (config.On && config.SwitchMode != Keys.None && key == config.SwitchMode)
@@ -357,16 +364,17 @@ namespace RivalCars.Heat
         void DrawHud(float dt, Ped player, Entity target)
         {
             race.DrawSpots(target.Position);
-            map.FindWaypoint(now, target);
+            gps.Update(now, dt, target, new GpsNeeds { Health = car.Health, Stake = score.Stakes, CanRepair = rules.CanRepair, CanCashOut = pursuit.Free }, config);
             if (config.ShowCompass)
             {
-                HeatHud.DrawCompass(config, stations, now, target.Position, GameplayCamera.Rotation.Z, race.On ? race.Goal : NearestSpot(target.Position), map.Waypoint);
+                HeatHud.DrawCompass(config, stations, now, target.Position, GameplayCamera.Rotation.Z, race.On ? race.Goal : NearestSpot(target.Position), gps.Waypoint);
             }
             if (race.On)
             {
                 HeatHud.DrawRace(config, race.Place, race.Field, race.Left, race.ForfeitIn, race.LastIn);
             }
             DrawWay(target);
+            HeatHud.DrawGps(config, gps.View);
             HeatHud.DrawHealth(config, police.Active, now, dt, target.Position);
             heatBar.Update(dt, heat, config.HeatBarSpeed);
             HeatHud.DrawScore(config, heatBar, score);
@@ -413,11 +421,12 @@ namespace RivalCars.Heat
             return spot < 0 ? (Vector3?)null : spots.Place(spot);
         }
 
-        /// <summary>The next thing to steer for: a fork on a race's route, or the gap in a roadblock.</summary>
+        /// <summary>The next thing to steer for: a fork or a turn on the way, or the gap in a roadblock.</summary>
         void DrawWay(Entity target)
         {
             const float BlockTime = 8f, LeastRange = 300f;
-            Fork? block = police.BlockGap, fork = race.On ? race.Fork : map.NextFork(target, config);
+            Fork? block = police.BlockGap;
+            GpsRow? turn = NextTurn(target);
             if (block?.Distance > Math.Max(LeastRange, target.Speed * BlockTime))
             {
                 block = null;
@@ -428,14 +437,32 @@ namespace RivalCars.Heat
                 voices.Want(now, CopLine.Roadblock);
             }
             blockShown = block.HasValue;
-            if (block.HasValue && !(fork?.Distance < block.Value.Distance))
+            if (block.HasValue && !(turn?.Distance < block.Value.Distance))
             {
                 HeatHud.DrawWay(config, block.Value, "ROADBLOCK, GAP ", race.On);
             }
-            else if (fork.HasValue)
+            else if (turn is GpsRow next && next.Kind <= TurnKind.KeepRight)
             {
-                HeatHud.DrawWay(config, fork.Value, null, race.On);
+                HeatHud.DrawWay(config, new Fork { Distance = next.Distance, Side = next.Kind == TurnKind.KeepLeft ? -1 : next.Kind == TurnKind.KeepRight ? 1 : 0 }, null, race.On);
             }
+            else if (turn.HasValue)
+            {
+                HeatHud.DrawTurn(config, turn.Value, race.On);
+            }
+        }
+
+        /// <summary>Close enough to show in the middle; null for none.</summary>
+        GpsRow? NextTurn(Entity target)
+        {
+            if (config.ForkArrow <= 0f)
+            {
+                return null;
+            }
+            if (gps.View.Aim != GpsAim.None)
+            {
+                return gps.View.Turns.Count > 0 && gps.View.Turns[0].Distance < HeatRace.ForkRange(target.Speed, config) ? gps.View.Turns[0] : (GpsRow?)null;
+            }
+            return race.On && race.Fork is Fork fork ? new GpsRow { Distance = fork.Distance, Kind = fork.Side < 0 ? TurnKind.KeepLeft : fork.Side > 0 ? TurnKind.KeepRight : TurnKind.Straight } : (GpsRow?)null;
         }
 
         CallView ViewOf(Entity target) => new CallView
@@ -499,6 +526,7 @@ namespace RivalCars.Heat
             message.Load();
             HeatHud.Draw.Retry();
             map.Reset();
+            gps.Reset();
             hurt.Reset();
             fleet.Messages = text => Say(text, MessageKind.Info, RunSound.None);
             helicopter = blockShown = helicopterCalled = false;

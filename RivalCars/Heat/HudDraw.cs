@@ -213,16 +213,17 @@ namespace RivalCars.Heat
             }
         }
 
-        /// <summary>A strip that fades out to the right, from its left end, middle down.</summary>
-        public void Strip(float x, float y, float width, float height, Color color)
+        /// <summary>A strip that fades out to the right, from its left end, middle down; or with toLeft, to the left, from its right end.</summary>
+        public void Strip(float x, float y, float width, float height, Color color, bool toLeft = false)
         {
+            float left = toLeft ? x - width : x;
             if (Textured)
             {
-                Put("band", originX + (x + width / 2f) * scale, originY + y * scale, width * scale, height * scale, 0.5f, 0f, 1f, 1f, color, Behind);
+                Put("band", originX + (left + width / 2f) * scale, originY + y * scale, width * scale, height * scale, toLeft ? 0f : 0.5f, 0f, toLeft ? 0.5f : 1f, 1f, color, Behind);
             }
             else
             {
-                Fill(x, y - height / 2f, width, height, color);
+                Fill(left, y - height / 2f, width, height, color);
             }
         }
 

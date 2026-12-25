@@ -225,6 +225,24 @@ namespace RivalCars.Tests
         }
 
         [Fact]
+        public void TurnsOfTheGpsAreTheForks()
+        {
+            int named = 0, all = 0;
+            foreach ((MapRoad road, RaceRoute route) in Routes())
+            {
+                RoadNode at = road.Nodes[road.Nodes.Length / 2];
+                List<GpsTurn> turns = route.Turns(at.Position, at.Direction, 50);
+                Fork? next = route.NextFork(at.Position, at.Direction);
+                Assert.Equal(next?.Distance, turns.Count > 0 ? turns[0].Distance : (float?)null);
+                Assert.All(turns, t => Assert.True(t.IsFork));
+                all += turns.Count;
+                named += turns.Count(t => t.Street != 0);
+                Assert.Null(route.Turns(new Vector3(9000f, 9000f, 0f), at.Direction, 4));
+            }
+            Assert.True(all > 50 && named > all * 0.9f, $"{named} of {all}");
+        }
+
+        [Fact]
         public void NoOtherWayOffTheMap() => Assert.Null(Routes().First().Route.Again(new Vector3(9000f, 9000f, 0f), new Vector3(1f, 0f, 0f)));
 
         [Fact]
@@ -263,78 +281,6 @@ namespace RivalCars.Tests
                 Assert.True(plan.KeepTo(route.Roads));
                 Assert.Equal(all, plan.Roads);
             }
-        }
-    }
-
-    public class WaypointGuideTests
-    {
-        static readonly RoadMap Map = RoadMap.Load(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "roadmap.csv"), new HumanRoads());
-
-        /// <summary>Starts all over the freeways.</summary>
-        static IEnumerable<RoadNode> Starts() => Map.Roads.Where(r => r.Highway && !r.Street && !r.LaneChange && r.Length > 250f).Select(r => r.Nodes[1]);
-
-        static readonly StationList Stations = StationList.Load(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "stations.csv"));
-
-        [Fact]
-        public void LeadsToAPlaceOnTheFreewayByEachStation()
-        {
-            int led = 0, far = 0;
-            for (int s = 0; s < Stations.Count; s++)
-            {
-                Vector3 to = Stations.Middle(s);
-                float nearest = Map.Roads.Where(r => !r.Street).SelectMany(r => r.Nodes).Min(n => Vector3.Distance2D(n.Position, to));
-                foreach (RoadNode start in Starts().Where((n, i) => i % 7 == s % 7))
-                {
-                    var guide = new WaypointGuide();
-                    guide.Update(1000, Map, start.Position, start.Direction, to);
-                    float straight = Vector3.Distance2D(start.Position, to);
-                    far += straight > nearest + 500f ? 1 : 0;
-                    if (guide.Line.Count == 0)
-                    {
-                        continue;
-                    }
-                    led += straight > nearest + 500f ? 1 : 0;
-                    Vector3 last = guide.Line[guide.Line.Count - 1];
-                    float end = Vector3.Distance2D(last, to), length = guide.Line.Zip(guide.Line.Skip(1), (a, b) => a.DistanceTo(b)).Sum();
-                    Assert.True(guide.Line[0].DistanceTo(start.Position) < 60f);
-                    // The way is worth getting that much closer.
-                    Assert.True(length <= RaceRoute.OffCost * (straight - end) + 60f, $"{length:0} m from {straight:0} m to {end:0} m from station {s + 1}");
-                }
-            }
-            // With none, turning around isn't worth it.
-            Assert.True(far > 200 && led > far * 0.75f, $"{led} of {far}");
-        }
-
-        [Fact]
-        public void HasNoWayWithNoWaypointOrOffTheFreeways()
-        {
-            RoadNode start = Starts().First();
-            Vector3 to = Stations.Middle(3), far = new Vector3(9000f, 9000f, 0f);
-            var guide = new WaypointGuide();
-            guide.Update(1000, Map, start.Position, start.Direction, null);
-            Assert.Empty(guide.Line);
-            Assert.Null(guide.NextFork(start.Position, start.Direction));
-            guide.Update(1100, Map, start.Position, start.Direction, to);
-            Assert.NotEmpty(guide.Line);
-            // It stays through short gaps in the map.
-            guide.Update(3200, Map, far, start.Direction, to);
-            Assert.NotEmpty(guide.Line);
-            guide.Update(6300, Map, far, start.Direction, to);
-            Assert.Empty(guide.Line);
-            guide.Update(7400, Map, start.Position, start.Direction, to);
-            Assert.NotEmpty(guide.Line);
-            guide.Update(7500, Map, start.Position, start.Direction, null);
-            Assert.Empty(guide.Line);
-        }
-
-        [Fact]
-        public void IsFastEnoughForAFrame()
-        {
-            List<RoadNode> starts = Starts().ToList();
-            starts.ForEach(n => RaceRoute.Toward(Map, n.Position, n.Direction, Stations.Middle(0)));
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            starts.ForEach(n => RaceRoute.Toward(Map, n.Position, n.Direction, Stations.Middle(5)));
-            Assert.InRange(watch.Elapsed.TotalMilliseconds / starts.Count, 0.0, 8.0);
         }
     }
 

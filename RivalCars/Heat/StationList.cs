@@ -49,6 +49,9 @@ namespace RivalCars.Heat
 
         public Vector3 Middle(int station) => stations[station].Middle;
 
+        /// <summary>The road node nearest to it.</summary>
+        public Vector3 Node(int station) => stations[station].Node;
+
         public bool IsGarage(int station) => stations[station].Garage;
 
         /// <summary>The station within reach of a place, m; -1 for none.</summary>

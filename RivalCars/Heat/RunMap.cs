@@ -8,7 +8,7 @@ using RadarDetector;
 
 namespace RivalCars.Heat
 {
-    /// <summary>What's on a run's round map, and the way to the player's own waypoint. MapHud draws the map.</summary>
+    /// <summary>What's on a run's round map. MapHud draws the map.</summary>
     sealed class RunMap
     {
         readonly Fleet fleet;
@@ -22,22 +22,20 @@ namespace RivalCars.Heat
         readonly MapWatch mapWatch = new MapWatch();
         readonly ScriptWatch scriptWatch = new ScriptWatch();
         readonly ScriptChanges scriptChanges = new ScriptChanges();
-        readonly WaypointGuide guide = new WaypointGuide();
+        readonly RunGps gps;
         int nextName;
         string street = "", areaName = "";
 
-        public RunMap(Fleet fleet, CopFleet police, StationList stations, RaceSpots spots, HeatRace race, HeatLog log)
+        public RunMap(Fleet fleet, CopFleet police, StationList stations, RaceSpots spots, HeatRace race, RunGps gps, HeatLog log)
         {
             this.fleet = fleet;
             this.police = police;
             this.stations = stations;
             this.spots = spots;
             this.race = race;
+            this.gps = gps;
             this.log = log;
         }
-
-        /// <summary>The player's own, outside a race; null for none.</summary>
-        public Vector3? Waypoint { get; private set; }
 
         /// <summary>The map's distance from its place, as of the last Draw.</summary>
         public PointF Sway => sway.Offset;
@@ -52,22 +50,6 @@ namespace RivalCars.Heat
             scriptChanges.Reset();
             nextName = 0;
         }
-
-        /// <summary>Looks for the player's own waypoint, and the way over the freeways toward it; a race has its own.</summary>
-        public void FindWaypoint(int now, Entity target)
-        {
-            Waypoint = !race.On && Game.IsWaypointActive ? World.WaypointPosition : (Vector3?)null;
-            guide.Update(now, fleet.Map, target.Position, WayOf(target), Waypoint);
-        }
-
-        /// <summary>On the way to the player's waypoint, as close as a race's forks show; null for none.</summary>
-        public Fork? NextFork(Entity target, HeatConfig config)
-        {
-            Fork? next = config.ForkArrow > 0f ? guide.NextFork(target.Position, WayOf(target)) : null;
-            return next?.Distance < HeatRace.ForkRange(target.Speed, config) ? next : null;
-        }
-
-        static Vector3 WayOf(Entity target) => target is Vehicle car ? CopDriver.WayOf(car) : target.ForwardVector;
 
         /// <summary>Draws the round map in place of the game's.</summary>
         public void Draw(int now, float dt, Entity target, Pursuit state, HeatConfig config)
@@ -98,8 +80,8 @@ namespace RivalCars.Heat
                 Heading = target.Heading,
                 View = GameplayCamera.Rotation.Z,
                 Range = zoom.Update(dt, target.Speed, config.MapNear, config.MapFar),
-                Way = race.On ? race.WayLine : guide.Line,
-                Own = !race.On,
+                Way = gps.Line,
+                Own = gps.View.Aim == GpsAim.Waypoint,
                 State = state,
                 Flash = now / FlashMs % 2 == 0,
                 Street = street,
@@ -123,7 +105,7 @@ namespace RivalCars.Heat
         void MarkPlaces(MapScene scene, int now, Vector3 at, HeatConfig config)
         {
             const int Stations = 3;
-            if (Waypoint is Vector3 own)
+            if (gps.Waypoint is Vector3 own)
             {
                 scene.Marks.Add(new MapMark { Kind = MapMarkKind.Waypoint, Place = own, OnEdge = true });
             }

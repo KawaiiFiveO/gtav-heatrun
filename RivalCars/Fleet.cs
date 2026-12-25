@@ -8,6 +8,7 @@ using GTA;
 using GTA.Math;
 using GTA.Native;
 using RadarDetector;
+using RivalCars.Heat;
 
 namespace RivalCars
 {
@@ -51,6 +52,8 @@ namespace RivalCars
         public List<RivalName> Names { get; private set; } = new List<RivalName>();
         public HumanRoads Human { get; private set; } = new HumanRoads();
         public RoadMap Map { get; private set; } = new RoadMap();
+        /// <summary>For HeatRun's GPS.</summary>
+        public StreetMap Streets { get; private set; } = new StreetMap();
         public CarPool Pool { get; } = new CarPool();
         /// <summary>Installed add-on cars in rivals' classes, slowest estimate first.</summary>
         public List<Model> AddOns { get; } = new List<Model>();
@@ -126,6 +129,7 @@ namespace RivalCars
             RoadData roads = reading.GetAwaiter().GetResult();
             Human = roads.Human;
             Map = roads.Map;
+            Streets = roads.Streets;
             roads.Events.ForEach(log);
             roads.Unread.ForEach(files => GameApi.Notify("~b~Rival Cars~w~: " + files + " not read."));
         }
