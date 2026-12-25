@@ -180,20 +180,14 @@ namespace RivalCars.Heat
         public void MapPart(MapPiece p, Color color) =>
             Put(p.Texture, originX + p.X * scale, originY + p.Y * scale, p.Width * scale, p.Height * scale, p.U1, p.V1, p.U2, p.V2, color, Behind, Map, p.Turn);
 
-        /// <summary>
-        /// A triangle that points up, around its middle, turned to the right by turn, deg: the upper half of the diamond, over a
-        /// larger dark one as the border of its lower side.
-        /// </summary>
+        /// <summary>A triangle that points up, with a dark border, around its middle, turned to the right by turn, deg.</summary>
         public void Triangle(float x, float y, float width, float height, float turn, Color color)
         {
-            const float Border = 1.6f, Inside = 0.84f, Half = 0.5f;
-            if (!Textured)
+            // Shares of the texture.
+            const float Wide = 0.6f, High = 0.8f;
+            if (Textured)
             {
-                return;
-            }
-            foreach ((float more, Color fill) in new[] { (Border, Color.FromArgb(color.A, Color.Black)), (0f, color) })
-            {
-                Put("diamond", originX + x * scale, originY + y * scale, (width / Inside + 2f * more) * scale, (height / Inside + 2f * more) * scale, 0f, 0f, 1f, Half, fill, Front, Parts, turn);
+                Put("marker", originX + x * scale, originY + y * scale, width / Wide * scale, height / High * scale, 0f, 0f, 1f, 1f, color, Front, Parts, turn);
             }
         }
 

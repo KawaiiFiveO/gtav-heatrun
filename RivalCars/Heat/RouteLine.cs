@@ -21,8 +21,8 @@ namespace RivalCars.Heat
             return line;
         }
 
-        /// <summary>Douglas-Peucker, on the ground plane.</summary>
-        static List<Vector3> Thin(IReadOnlyList<Vector3> points, float off)
+        /// <summary>Douglas-Peucker, on the ground plane; points left out are up to off from the line, m.</summary>
+        public static List<Vector3> Thin(IReadOnlyList<Vector3> points, float off)
         {
             var kept = new List<Vector3>();
             if (points.Count == 0)

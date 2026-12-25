@@ -64,8 +64,8 @@ namespace RivalCars.Heat
         RunRules rules = new RunRules(RunMode.Endless, 0);
         RunCar car;
         int now, nextLog, nextRoad, nextShare, trapUntil;
-        /// <summary>Textures and rectangles of the HUD in the last frame.</summary>
-        int lastDrawn;
+        /// <summary>Textures and rectangles of the HUD in the last frame, and the most in a frame of the run, as of the last log of it.</summary>
+        int lastDrawn, mostDrawn;
         bool onHighway;
         /// <summary>As of the last frame: a helicopter is there, and the way through a roadblock shows.</summary>
         bool helicopter, blockShown;
@@ -139,6 +139,7 @@ namespace RivalCars.Heat
                 HeatHud.Draw.Load(now, On && config.ShowMap);
             }
             lastDrawn = HeatHud.Draw.Count;
+            LogMostDrawn();
             HeatHud.Draw.Begin(config);
             if (On)
             {
@@ -153,6 +154,17 @@ namespace RivalCars.Heat
                 HeatHud.DrawMessages(config, messages, now);
             }
             PlaySound(sounds.Next(now));
+        }
+
+        /// <summary>The game leaves out what all scripts draw past its limit, about 399 in a frame.</summary>
+        void LogMostDrawn()
+        {
+            const int Step = 10;
+            if (On && lastDrawn >= mostDrawn + Step)
+            {
+                mostDrawn = lastDrawn;
+                log.Event(I($"HUD: {lastDrawn} textures and rectangles in a frame, the most in this run"));
+            }
         }
 
         /// <summary>Ends a run with nothing cashed out, and sets the game back to normal, as at a script stop or an error.</summary>
@@ -374,7 +386,6 @@ namespace RivalCars.Heat
                 HeatHud.DrawRace(config, race.Place, race.Field, race.Left, race.ForfeitIn, race.LastIn);
             }
             DrawWay(target);
-            HeatHud.DrawGps(config, gps.View);
             HeatHud.DrawHealth(config, police.Active, now, dt, target.Position);
             heatBar.Update(dt, heat, config.HeatBarSpeed);
             HeatHud.DrawScore(config, heatBar, score);
@@ -392,6 +403,8 @@ namespace RivalCars.Heat
             }
             HeatHud.Draw.Opacity = 1f;
             HeatHud.DrawPursuit(config, pursuit, police.Active.Count(), police.Heli, bust.Level);
+            // Past the game's limit, what's drawn last is left out.
+            HeatHud.DrawGps(config, gps.View);
             if (config.Overlay)
             {
                 HeatHud.DrawPolice(police.All, target.Position);
@@ -527,6 +540,7 @@ namespace RivalCars.Heat
             HeatHud.Draw.Retry();
             map.Reset();
             gps.Reset();
+            mostDrawn = 0;
             hurt.Reset();
             fleet.Messages = text => Say(text, MessageKind.Info, RunSound.None);
             helicopter = blockShown = helicopterCalled = false;

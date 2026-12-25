@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GTA.Math;
 
 namespace RivalCars.Heat
@@ -151,16 +152,27 @@ namespace RivalCars.Heat
             return pieces;
         }
 
-        /// <summary>A line over places, as far as it's on the map: straight parts of texture line, joined by those of dot.</summary>
+        /// <summary>
+        /// A line over places, as far as it's on the map: straight parts of texture line, longer at bends to fill them, and dot at
+        /// its ends and sharp corners. Few pieces, as the game leaves out what's drawn past its limit.
+        /// </summary>
         public List<MapPiece> Line(IReadOnlyList<Vector3> places, float width, string line, string dot)
         {
+            // Pixels, and rad.
+            const float Off = 0.7f, Corner = 1.05f;
             var pieces = new List<MapPiece>();
             MapPiece Piece(string texture, float x, float y, float length, float turn) =>
                 new MapPiece { Texture = texture, X = x, Y = y, Width = length, Height = width, Turn = turn, U2 = 1f, V2 = 1f };
-            for (int i = 0; i < places.Count; i++)
+            (float X, float Y)[] points = RouteLine.Thin(places, Off / Scale).Select(At).ToArray();
+            float WayOf(int i) => (float)Math.Atan2(points[i + 1].Y - points[i].Y, points[i + 1].X - points[i].X);
+            // What the parts on both sides of a point are longer by; below 0 for a dot there.
+            float longer = -1f;
+            for (int i = 0; i < points.Length; i++)
             {
-                (float x, float y) = At(places[i]);
-                if (x * x + y * y < Radius * Radius)
+                (float x, float y) = points[i];
+                float before = longer, bend = i == 0 || i == points.Length - 1 ? float.MaxValue : (float)Math.Abs(Math.IEEERemainder(WayOf(i) - WayOf(i - 1), 2.0 * Math.PI));
+                longer = bend < Corner ? width / 2f * (float)Math.Tan(bend / 2f) : -1f;
+                if (longer < 0f && x * x + y * y < Radius * Radius)
                 {
                     pieces.Add(Piece(dot, x, y, width, 0f));
                 }
@@ -168,13 +180,15 @@ namespace RivalCars.Heat
                 {
                     continue;
                 }
-                (float fromX, float fromY) = At(places[i - 1]);
+                float way = WayOf(i - 1), along = (float)Math.Cos(way), down = (float)Math.Sin(way), start = Math.Max(0f, before), end = Math.Max(0f, longer);
+                (float fromX, float fromY) = (points[i - 1].X - along * start, points[i - 1].Y - down * start);
+                (x, y) = (x + along * end, y + down * end);
                 if (!Clip(ref fromX, ref fromY, ref x, ref y))
                 {
                     continue;
                 }
                 float wide = x - fromX, high = y - fromY;
-                pieces.Add(Piece(line, (x + fromX) / 2f, (y + fromY) / 2f, (float)Math.Sqrt(wide * wide + high * high), (float)(Math.Atan2(high, wide) / Rad)));
+                pieces.Add(Piece(line, (x + fromX) / 2f, (y + fromY) / 2f, (float)Math.Sqrt(wide * wide + high * high), (float)(way / Rad)));
             }
             return pieces;
         }

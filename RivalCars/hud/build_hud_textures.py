@@ -27,12 +27,18 @@ CAPITALS, ROW, ROOM = 44, 72, 5
 TRIM = 5              # of a row's top and bottom, not drawn: accents of the row below reach there
 FONT_WIDTH = 2048
 LETTERS = [chr(c) for c in (*range(33, 127), *range(0xC0, 0xD7), *range(0xD8, 0xDF))]
-# Each is one sprite in the game; other words are drawn letter by letter
+# Each is one sprite in the game; other words are made of PARTS and letters
 WORDS = """HEAT STAKES WINNINGS BEST YOU km km/h CHASED BY POLICE ESCAPING SEARCHING BUSTED KEEP LEFT RIGHT STRAIGHT ON ROADBLOCK ROADBLOCK, GAP
 IN THE MIDDLE TAKEDOWN CLEAN REINFORCEMENTS ARRIVING HELICOPTER REPAIRED REPAIRED, CASHED OUT OUT, RUN STARTED ENDED, NEW RACE LOST HOT PLACE
 ESCAPED GAVE UP SEARCH RIVALS ARE THEIR WAY SPEED TRAP, CHALLENGER RIVAL WRECKED CAR DESTROYED NO CASHING WITH AFTER REPAIRS YOLO MODE
 ENDLESS 1ST 2ND 3RD 4TH TURN SHARP AROUND NOW REROUTING GOAL NEAREST GAS, CASH OUT REPAIR WAYPOINT FWY AVE BLVD ST RD DR HWY LN PKWY WAY ROUTE
-LOS SANTOS FREEWAY""".split()
+LOS SANTOS FREEWAY STAKE PAYOUT WRONG WAY, ENDS IN MODE INBOUND AHEAD PERRO LITTLE SEOUL DOWNTOWN EAST BAY MESA PALETO""".split()
+# Those that save the most sprites in names of streets, cars, and rivals, and in numbers: the game draws a few hundred in a frame
+PARTS = [f"{i:02}" for i in range(100)] + [p + str(i) for p in ".," for i in range(10)] + """AB AC AD AL AM AN AR AS AT BU CA CE CH CO DO DS EE EL EN ER ES ET FI FU GA GE GT
+HI IA IC ID IG IR IS IT JI JO KE KO LA LE LI LL LO LT LY MA MI MO NE NI NN OR PA PL PO QU RA RE RO RT RY SE SH SI SK SO SU TA TE TH TO UL UM UN UR
+US VA VE VI BAY BER CHO DEL DUT EAS ENT ESE EST ING ITY PER RAN RED SAN VIE ALTA CITY PARK WEST DAVIS GREAT LABOR NORTH OCEAN SOUTH UNION DESERT
+EMPIRE FIELDS HAWICK LONDON MILTON MIRROR PUERTA SENORA SIGNAL UTOPIA ANDREAS CAPITAL ECLIPSE ELYSIAN OLYMPIC POPULAR PALOMINO
+ROCKFORD VESPUCCI VINEWOOD GRAPESEED INNOCENCE""".split()
 
 
 def points(*path, steps=20):
@@ -162,6 +168,11 @@ def turn_arrow(name, left=False):
     return made
 
 
+def marker():
+    """A police car on the round map: a triangle that points up."""
+    return texture(mask(128, [(0, .4), (.3, -.4), (-.3, -.4)]), outline=.06, shadow=.03, shade=.95)
+
+
 FLAME = points((.02, .46), ((.0, .28), (-.16, .12)), ((-.32, -.04), (-.28, -.22)), ((-.22, -.44), (.02, -.44)), ((.28, -.42), (.30, -.16)), ((.30, .0), (.19, .12)), ((.19, .02), (.12, -.02)), ((.18, .24), (.02, .46)))
 FLAME_HOLE = points((.02, -.38), ((-.14, -.36), (-.13, -.22)), ((-.11, -.12), (.0, -.03)), ((.02, -.14), (.08, -.16)), ((.16, -.34), (.02, -.38)))
 SHIELD = points((0, .45), ((.16, .36), (.35, .35)), ((.38, -.22), (0, -.45)), ((-.38, -.22), (-.35, .35)), ((-.16, .36), (0, .45)))
@@ -275,7 +286,7 @@ def font():
         size += 1
     big = ImageFont.truetype(MEDIUM, size * SCALE)
     base = (ROW + CAPITALS) // 2 * SCALE
-    pieces = sorted(((p, big.getlength(p) / SCALE) for p in dict.fromkeys(LETTERS + WORDS)), key=lambda p: -p[1])
+    pieces = sorted(((p, big.getlength(p) / SCALE) for p in dict.fromkeys(LETTERS + WORDS + PARTS)), key=lambda p: -p[1])
     x, y, places = 0, 0, {}
     for p, advance in pieces:
         wide = math.ceil(advance + 2 * ROOM)
@@ -287,6 +298,7 @@ def font():
     if reach > TRIM:
         sys.exit(f"accents reach {reach:.1f} texels into the row above")
     height = 2 ** math.ceil(math.log2(y + ROW))
+    print(f"font: {y + ROW} of {height} texels high")
     m = Image.new("L", (FONT_WIDTH * SCALE, height * SCALE), 0)
     draw = ImageDraw.Draw(m)
     for p, (x, y, _, _) in places.items():
@@ -350,6 +362,7 @@ def build():
     made.update({"turn_straight": turn_arrow("straight"), "turn_around": turn_arrow("around")})
     for name, turn in (("turn_keep", "keep"), ("turn", "side"), ("turn_sharp", "sharp")):
         made.update({name + "_right": turn_arrow(turn), name + "_left": turn_arrow(turn, True)})
+    made["marker"] = marker()
     made.update({"icon_" + name: texture(draw(), outline=.03, shade=.95) for name, draw in ICONS.items()})
     return made
 

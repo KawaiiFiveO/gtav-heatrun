@@ -223,7 +223,8 @@ namespace RivalCars.Tests
         {
             RecordingDraw busy = Busy(Usual, true);
             Assert.Equal(busy.Items.Count, busy.Count);
-            Assert.InRange(busy.Count, 60, 330);
+            // DriftPhysicsV's gauge takes about 250 of the 450 or so that the game draws; here is more than shows at once.
+            Assert.InRange(busy.Count, 60, 225);
             Assert.InRange(busy.Counted(true), 10, 60);
             Assert.InRange(Busy(Usual, true, "[Hud]\nFont = Game\n").Items.Count(i => i.Name != "text" && !i.Name.StartsWith("map_", StringComparison.Ordinal)), 30, 80);
         }
@@ -253,6 +254,34 @@ namespace RivalCars.Tests
             var draw = new RecordingDraw(config, Usual, false);
             Show(draw, () => HeatHud.DrawGps(config, Way(GpsAim.Race, 3400f - driven, Row(TurnKind.Left, 450f - driven, ""), Row(TurnKind.Right, 1200f - driven, ""), Row(TurnKind.Left, 2900f - driven, ""))));
             Assert.Equal(new[] { first, "750 m", "1.7 km", "500 m" }, draw.Items.Where(i => i.Name == "text" && (i.Text == "NOW" || i.Text.EndsWith("m", StringComparison.Ordinal))).Select(i => i.Text));
+        }
+
+        static StreetRoute OverTheRamp()
+        {
+            StreetPlace start = GpsMap.Game.Near(new Vector3(795f, -1124f, 26f), 60f, true).OrderBy(p => p.Off).First();
+            return StreetSearch.Find(GpsMap.Game, start.Arc.PointAt(start.Along), new Vector3(0f, -1f, 0f), new[] { new GpsGoal { Place = new Vector3(1268.4f, -2504.6f, 43.2f), Freeway = true } });
+        }
+
+        static RecordingDraw Ramp()
+        {
+            StreetRoute route = OverTheRamp();
+            HeatConfig config = HeatSettings.From("");
+            var draw = new RecordingDraw(config, Usual, true);
+            Show(draw, () => MapHud.Show(config, new MapScene { Player = route.PointAt(route.Start), Heading = 180f, View = 180f, Range = 250f, Way = route.Line(route.Start, 900f), Street = "Popular St", Area = "La Mesa" }));
+            return draw;
+        }
+
+        /// <summary>At the loop of a ramp by Popular St, which once took so many that the game left out the rest of the HUD.</summary>
+        [Fact]
+        public void TheWayOnTheMapTakesFewPiecesInCurves()
+        {
+            StreetRoute route = OverTheRamp();
+            Assert.Contains(route.Turns(route.Start, 5), t => t.Distance < 200f);
+            foreach (float range in new[] { 200f, 300f, 450f })
+            {
+                var view = new MapView(route.PointAt(route.Start), 180f, 112f, range);
+                Assert.InRange(view.Line(route.Line(route.Start, 900f), 7f, "line", "dot").Count, 2, 35);
+            }
         }
 
         [Fact]
@@ -287,7 +316,8 @@ namespace RivalCars.Tests
         {
             Assert.Single(HudText.Pieces("REINFORCEMENTS"));
             Assert.Equal(2, HudText.Pieces("CLEAN TAKEDOWN").Count);
-            Assert.Equal(6, HudText.Pieces("17,140").Count);
+            Assert.Equal(new[] { 3, 2, 2 }, new[] { "17,140", "450", "1.7" }.Select(t => HudText.Pieces(t).Count));
+            Assert.Equal(3, HudText.Pieces("ELYSIAN FIELDS FWY").Count);
             float words = HudText.WidthOf("CLEAN") + HudFont.Space + HudText.WidthOf("TAKEDOWN");
             Assert.Equal(words, HudText.WidthOf("CLEAN TAKEDOWN"), 3);
             Assert.Equal(0f, HudText.WidthOf(""));
@@ -350,9 +380,9 @@ namespace RivalCars.Tests
             {
                 var draw = new RecordingDraw(config, Usual, true);
                 Show(draw, () => HeatHud.DrawRivals(config, 0.02f, 0.16f, new[] { new RivalRow { Name = name, Car = car, Place = place, Lead = -1234f } }, place > 0));
-                // The distance is on the right, and has 7 pieces.
+                // The distance is on the right.
                 List<RecordingDraw.Item> texts = draw.Items.Where(i => i.Name == HudFont.Texture).OrderBy(i => i.X).ToList();
-                return texts.Take(texts.Count - 7).Max(i => i.X);
+                return texts.Take(texts.Count - HudText.Pieces("-1234 m").Count).Max(i => i.X);
             }
             Assert.True(Right("Lamborghini Aventador LP 780-4 Ultimae") > Right("") + 0.01f);
         }
@@ -369,12 +399,9 @@ namespace RivalCars.Tests
             scene.Marks.Add(new MapMark { Kind = MapMarkKind.Police, Place = new Vector3(50f, 50f, 0f), Heading = -60f });
             var draw = new RecordingDraw(config, Usual, true);
             Show(draw, () => MapHud.Show(config, scene));
-            // The border, then the fill.
-            RecordingDraw.Item[] parts = draw.Items.Where(i => i.Name == "diamond").ToArray();
-            Assert.Equal(2, parts.Length);
-            Assert.All(parts, p => Assert.Equal((90f, 0.5f), ((float)Math.Round(p.Turn, 2), p.V2)));
-            Assert.True(parts[0].Width > parts[1].Width && parts[0].Color.GetBrightness() == 0f);
-            Color color = parts[1].Color;
+            RecordingDraw.Item[] parts = draw.Items.Where(i => i.Name == "marker").ToArray();
+            Assert.Equal(90f, Assert.Single(parts).Turn, 2);
+            Color color = parts[0].Color;
             string seen = color.B > color.R ? "blue" : color.G > 100 ? "orange" : "red";
             Assert.Equal((Pursuit)pursuit == Pursuit.Patrol ? "blue" : (Pursuit)pursuit == Pursuit.Chase ? "red" : "orange", seen);
         }
@@ -577,7 +604,7 @@ namespace RivalCars.Tests
         {
             string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "hud");
             Directory.CreateDirectory(folder);
-            foreach ((string name, RecordingDraw draw) in new[] { ("chase", Busy(Usual, true)), ("busted", Caught(Usual, true)), ("search", Search()), ("plain", Busy(Usual, false)), ("game-font", Busy(Usual, true, "[Hud]\nFont = Game\n")), ("no-health", Busy(Usual, true, "[Hud]\nCarHealth = Never\n")) })
+            foreach ((string name, RecordingDraw draw) in new[] { ("chase", Busy(Usual, true)), ("busted", Caught(Usual, true)), ("search", Search()), ("ramp", Ramp()), ("plain", Busy(Usual, false)), ("game-font", Busy(Usual, true, "[Hud]\nFont = Game\n")), ("no-health", Busy(Usual, true, "[Hud]\nCarHealth = Never\n")) })
             {
                 string[] rows = draw.Items.Select(i => string.Join("\t", new object[] { i.Name, i.X, i.Y, i.Width, i.Height, i.U1, i.V1, i.U2, i.V2, i.Color.R, i.Color.G, i.Color.B, i.Color.A, i.Layer, i.Text, i.Turn }
                     .Select(v => Convert.ToString(v, CultureInfo.InvariantCulture)))).ToArray();
