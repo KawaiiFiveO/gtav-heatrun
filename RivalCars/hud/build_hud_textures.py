@@ -143,7 +143,7 @@ def stroke(path, width):
         ways = [(b[0] - a[0], b[1] - a[1]) for a, b in ((before, (x, y)), ((x, y), after)) if a != b]
         normals = [(-v / math.hypot(u, v), u / math.hypot(u, v)) for u, v in (ways[0], ways[-1])]
         middle = [sum(n) for n in zip(*normals)]
-        far = width / 2 / max(.35, middle[0] * normals[0][0] + middle[1] * normals[0][1])
+        far = width / 2 / max(.25, middle[0] * normals[0][0] + middle[1] * normals[0][1])
         for side, way in zip(sides, (far, -far)):
             side.append((x + middle[0] * way, y + middle[1] * way))
     return sides[0] + sides[1][::-1]
@@ -151,7 +151,7 @@ def stroke(path, width):
 
 # Way of a turn to the right, direction of its head, deg, and the road of a fork that isn't taken
 TURNS = {"straight": ([(0, -.42), (0, .14)], 0, None), "keep": ([(-.1, -.42), (-.1, -.08), (.13, .15)], 45, [(-.1, -.16), (-.1, .38)]),
-         "side": ([(-.18, -.42), (-.18, .14), (.12, .14)], 90, None), "sharp": ([(-.2, -.42), (-.2, .36), (.08, .08)], 135, None),
+         "side": ([(-.18, -.42), (-.18, .14), (.12, .14)], 90, None), "sharp": ([(-.2, -.42), (-.2, .26), (.08, -.02)], 135, None),
          "around": ([(.2, -.42), (.2, .32), (-.18, .32), (-.18, -.02)], 180, None)}
 
 
