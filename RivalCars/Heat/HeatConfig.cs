@@ -15,6 +15,9 @@ namespace RivalCars.Heat
     /// <summary>What leads to a race's goal on the map: a line over the race's roads, the game's waypoint, or nothing.</summary>
     enum RaceGuide { Route, Waypoint, None }
 
+    /// <summary>The game's blips on the round map outside a run: all, or for Minimal, by BlipLook.IsMinimal.</summary>
+    enum MapIcons { All, Minimal }
+
     /// <summary>Settings from HeatRun.ini.</summary>
     sealed class HeatConfig
     {
@@ -138,6 +141,7 @@ namespace RivalCars.Heat
         /// <summary>The HUD shows outside a run, too; and the key that turns it on and off.</summary>
         public bool FreeHud;
         public Keys FreeHudKey;
+        public MapIcons FreeIcons;
         /// <summary>The GPS's list is this much lower outside a run, for wanted stars and money over it, as a share of the screen's height.</summary>
         public float FreeGpsDown;
         /// <summary>The compass shows outside a run with no waypoint, too.</summary>
@@ -322,6 +326,7 @@ namespace RivalCars.Heat
                 ForkArrow = Clamp(ini.GetValue("Race", "ForkArrow", 8f), 0f, 60f),
                 FreeHud = ini.GetValue("FreeRoam", "Hud", false),
                 FreeHudKey = KeyName.TryParse(ini.GetValue("FreeRoam", "Key", "Ctrl+Shift+F8"), out Keys freeKey) ? freeKey : Keys.None,
+                FreeIcons = Enum.TryParse(ini.GetValue("FreeRoam", "Icons", "All").Trim(), true, out MapIcons icons) && Enum.IsDefined(typeof(MapIcons), icons) ? icons : MapIcons.All,
                 FreeCompassAlways = ini.GetValue("FreeRoam", "CompassAlways", false),
                 FreeGpsDown = Clamp(ini.GetValue("FreeRoam", "GpsDown", 8f), 0f, 50f) / 100f,
                 Gps = Enum.TryParse(ini.GetValue("Gps", "Mode", "Auto").Trim(), true, out GpsUse use) && Enum.IsDefined(typeof(GpsUse), use) ? use : GpsUse.Auto,

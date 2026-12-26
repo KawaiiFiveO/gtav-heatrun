@@ -65,6 +65,9 @@ namespace RivalCars.Heat
 
         public static bool IsPolice(int sprite) => Police.Contains(sprite) || Helicopters.Contains(sprite);
 
+        /// <summary>Shows with MapIcons.Minimal: police, vehicles and peds, and places with a GPS route.</summary>
+        public static bool IsMinimal(int sprite, bool onVehicleOrPed, bool hasRoute) => IsPolice(sprite) || onVehicleOrPed || hasRoute;
+
         /// <summary>A mark with the sprite's look: an icon, or a letter or number on a dot; a dot alone for others.</summary>
         public static MapMark MarkOf(int sprite)
         {

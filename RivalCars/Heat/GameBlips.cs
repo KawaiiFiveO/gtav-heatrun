@@ -35,14 +35,14 @@ namespace RivalCars.Heat
 
         /// <summary>
         /// Call each frame. reach is how far the map shows, m; blips on vehicles of others are left out; and flash turns those that
-        /// flash on and off.
+        /// flash on and off. minimal is for MapIcons.Minimal.
         /// </summary>
-        public IEnumerable<MapMark> Marks(int now, Vector3 player, float reach, ICollection<int> others, bool flash)
+        public IEnumerable<MapMark> Marks(int now, Vector3 player, float reach, ICollection<int> others, bool flash, bool minimal)
         {
             if (now >= nextRead)
             {
                 nextRead = now + ReadMs;
-                shown = Nearest(Read(others), player, reach, Most);
+                shown = Nearest(Read(others, minimal), player, reach, Most);
             }
             foreach (GameBlip blip in shown)
             {
@@ -67,10 +67,10 @@ namespace RivalCars.Heat
         public static List<GameBlip> Nearest(IEnumerable<GameBlip> blips, Vector3 player, float reach, int most) =>
             blips.Select(b => (Blip: b, Far: Vector3.Distance2D(b.Mark.Place, player))).Where(b => b.Blip.Mark.OnEdge || b.Far <= reach).OrderBy(b => b.Far).Take(most).Select(b => b.Blip).ToList();
 
-        IEnumerable<GameBlip> Read(ICollection<int> others)
+        IEnumerable<GameBlip> Read(ICollection<int> others, bool minimal)
         {
             // GET_BLIP_INFO_ID_TYPE: 1 to 3 for a vehicle, ped, or object, and 7 for a radius.
-            const int LastEntity = 3, Radius = 7;
+            const int Object = 3, LastEntity = 3, Radius = 7;
             bool policeHidden = PoliceHidden;
             foreach (Blip blip in World.GetAllBlips())
             {
@@ -81,6 +81,10 @@ namespace RivalCars.Heat
                 }
                 int entity = type <= LastEntity ? Function.Call<int>(Hash.GET_BLIP_INFO_ID_ENTITY_INDEX, handle) : 0;
                 if (entity != 0 && (others.Contains(entity) || !GameApi.Exists(entity)))
+                {
+                    continue;
+                }
+                if (minimal && !BlipLook.IsMinimal(sprite, entity != 0 && type != Object, Function.Call<bool>(Hash.DOES_BLIP_HAVE_GPS_ROUTE, handle)))
                 {
                     continue;
                 }

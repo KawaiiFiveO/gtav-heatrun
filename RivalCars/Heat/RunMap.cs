@@ -100,7 +100,7 @@ namespace RivalCars.Heat
             if (blips != null)
             {
                 var others = new HashSet<int>(fleet.Rivals.Select(r => r.Car.Handle)) { target.Handle };
-                scene.Marks.AddRange(blips.Marks(now, at, Math.Max(config.MapNear, config.MapFar), others, scene.Flash));
+                scene.Marks.AddRange(blips.Marks(now, at, Math.Max(config.MapNear, config.MapFar), others, scene.Flash, config.FreeIcons == MapIcons.Minimal));
             }
             else if (config.CopBlips)
             {

@@ -48,6 +48,20 @@ namespace RivalCars.Tests
         [InlineData(361)]
         public void SomeBlipsAreLeftOut(int sprite) => Assert.False(BlipLook.Shows(sprite));
 
+        [Theory]
+        // Police car and helicopter.
+        [InlineData(42, false, false, true)]
+        [InlineData(43, false, false, true)]
+        // Ammu-Nation, Los Santos Customs, a mission of Michael, and a police station.
+        [InlineData(110, false, false, false)]
+        [InlineData(72, false, false, false)]
+        [InlineData(78, false, false, false)]
+        [InlineData(60, false, false, false)]
+        // The personal car, and a place with a route.
+        [InlineData(225, true, false, true)]
+        [InlineData(1, false, true, true)]
+        public void MinimalLeavesOutPlaces(int sprite, bool onVehicleOrPed, bool hasRoute, bool shows) => Assert.Equal(shows, BlipLook.IsMinimal(sprite, onVehicleOrPed, hasRoute));
+
         [Fact]
         public void ShowsTheNearestAndThoseThatStayAtTheEdge()
         {
