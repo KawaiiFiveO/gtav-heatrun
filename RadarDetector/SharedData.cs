@@ -12,6 +12,8 @@ namespace RadarDetector
         public const string RivalAlerts = "RadarDetector.RivalAlerts";
         /// <summary>From Radar Detector: int[] of the player's strongest alert's Band and segments, 0 for none, and ClockSpeed, km/h; null with no detector.</summary>
         public const string PlayerAlert = "RadarDetector.PlayerAlert";
+        /// <summary>From Radar Detector: bool, police are kept off the minimap.</summary>
+        public const string PoliceHidden = "RadarDetector.PoliceHidden";
         /// <summary>For DriftPhysicsV: float[] of each solid panel's left, top, width, and height, as shares of the screen, 0 to 1.</summary>
         public const string HudPanels = "RadarDetector.HudPanels";
         /// <summary>For DriftPhysicsV: int, Game.FrameCount when HudPanels were drawn.</summary>

@@ -59,6 +59,7 @@ namespace RivalCars.Heat
         readonly HeatBar heatBar = new HeatBar();
         readonly HurtWatch hurt = new HurtWatch();
         readonly PadButtons gpsPad = new PadButtons();
+        readonly FreeHud freeHud;
         HeatConfig config;
         HeatMeter heat;
         RunScore score;
@@ -91,6 +92,7 @@ namespace RivalCars.Heat
             voices = new RunVoices(dir, fleet.Random, police, log.Event);
             gps = new RunGps(fleet, stations, spots, race, log.Event);
             map = new RunMap(fleet, police, stations, spots, race, gps, log);
+            freeHud = new FreeHud(fleet, police, race, log);
             config = HeatConfig.Load(iniPath);
             bests = new BestScores(Path.Combine(dir, "best_scores.txt"));
             bests.Load();
@@ -120,6 +122,11 @@ namespace RivalCars.Heat
                 Guard("mode key", SwitchMode);
                 return true;
             }
+            if (config.On && config.FreeHudKey != Keys.None && key == config.FreeHudKey)
+            {
+                Guard("HUD key", SwitchFreeHud);
+                return true;
+            }
             if (!config.On || config.Start == Keys.None || key != config.Start)
             {
                 return false;
@@ -128,9 +135,9 @@ namespace RivalCars.Heat
             return true;
         }
 
-        bool GpsSwitches => On && config.Gps != GpsUse.Off;
+        bool GpsSwitches => On ? config.Gps != GpsUse.Off : freeHud.GpsSwitches(config);
 
-        void SwitchGps() => Say("GPS", MessageKind.Info, RunSound.None, gps.Switch(config));
+        void SwitchGps() => Say("GPS", MessageKind.Info, RunSound.None, On ? gps.Switch(config) : freeHud.SwitchGps());
 
         public void Update(int gameTime, float dt)
         {
@@ -145,7 +152,7 @@ namespace RivalCars.Heat
             }
             if (config.On)
             {
-                HeatHud.Draw.Load(now, On && config.ShowMap);
+                HeatHud.Draw.Load(now, config.ShowMap && (On || freeHud.Wanted(config)));
             }
             lastDrawn = HeatHud.Draw.Count;
             LogMostDrawn();
@@ -158,11 +165,29 @@ namespace RivalCars.Heat
                     voices.Update(now, config);
                 });
             }
+            else
+            {
+                UpdateFreeHud(dt);
+            }
             if (!scene.On && !GameApi.IsHudHidden())
             {
                 HeatHud.DrawMessages(config, messages, now);
             }
             PlaySound(sounds.Next(now));
+        }
+
+        void UpdateFreeHud(float dt)
+        {
+            try
+            {
+                freeHud.Update(now, dt, config);
+            }
+            catch (Exception e)
+            {
+                log.Error("HUD outside a run", e);
+                freeHud.Fail();
+                GameApi.Notify("~b~HeatRun~w~: HUD turned off by an error; see heat_events.log");
+            }
         }
 
         /// <summary>The game leaves out what all scripts draw past its limit, about 399 in a frame.</summary>
@@ -189,6 +214,7 @@ namespace RivalCars.Heat
         public void Dispose()
         {
             Stop("script stop");
+            freeHud.Stop();
             HeatHud.Draw.Release();
             log.Dispose();
         }
@@ -237,7 +263,7 @@ namespace RivalCars.Heat
             bool read = ReadConfig();
             RunMode mode = config.Mode == RunMode.Endless ? RunMode.Yolo : RunMode.Endless;
             string name = RunRules.NameOf(mode);
-            if (read && SaveMode(name))
+            if (read && Save("HeatRun", "Mode", name))
             {
                 Say("Mode", MessageKind.Info, RunSound.Start, name);
             }
@@ -245,6 +271,25 @@ namespace RivalCars.Heat
             {
                 Deny("Mode not saved to the INI");
             }
+        }
+
+        void SwitchFreeHud()
+        {
+            if (On)
+            {
+                Deny("End the run first");
+                return;
+            }
+            bool read = ReadConfig(), on = !config.FreeHud;
+            if (!read || !Save("FreeRoam", "Hud", on ? "true" : "false"))
+            {
+                Deny("HUD not saved to the INI");
+                return;
+            }
+            config.FreeHud = on;
+            freeHud.Retry();
+            HeatHud.Draw.Retry();
+            Say("HUD", MessageKind.Info, RunSound.Start, on ? "On" : "Off");
         }
 
         /// <summary>Settings stay as they are if the INI can't be opened.</summary>
@@ -263,11 +308,11 @@ namespace RivalCars.Heat
             return true;
         }
 
-        bool SaveMode(string name)
+        bool Save(string section, string name, string value)
         {
             try
             {
-                IniEdit.Save(iniPath, "HeatRun", "Mode", name);
+                IniEdit.Save(iniPath, section, name, value);
                 return true;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
@@ -463,13 +508,9 @@ namespace RivalCars.Heat
             {
                 HeatHud.DrawWay(config, block.Value, "ROADBLOCK, GAP ", race.On);
             }
-            else if (turn is GpsRow next && next.Kind <= TurnKind.KeepRight)
-            {
-                HeatHud.DrawWay(config, new Fork { Distance = next.Distance, Side = next.Kind == TurnKind.KeepLeft ? -1 : next.Kind == TurnKind.KeepRight ? 1 : 0 }, null, race.On);
-            }
             else if (turn.HasValue)
             {
-                HeatHud.DrawTurn(config, turn.Value, race.On);
+                HeatHud.DrawNext(config, turn.Value, race.On);
             }
         }
 
@@ -482,7 +523,7 @@ namespace RivalCars.Heat
             }
             if (gps.View.Aim != GpsAim.None)
             {
-                return gps.View.Turns.Count > 0 && gps.View.Turns[0].Distance < HeatRace.ForkRange(target.Speed, config) ? gps.View.Turns[0] : (GpsRow?)null;
+                return gps.NextTurn(target.Speed, config);
             }
             return race.On && race.Fork is Fork fork ? new GpsRow { Distance = fork.Distance, Kind = fork.Side < 0 ? TurnKind.KeepLeft : fork.Side > 0 ? TurnKind.KeepRight : TurnKind.Straight } : (GpsRow?)null;
         }
@@ -530,6 +571,7 @@ namespace RivalCars.Heat
                 return;
             }
             log.Retry();
+            freeHud.Stop();
             ReadConfig();
             log.On = config.Log;
             heat = new HeatMeter(config);

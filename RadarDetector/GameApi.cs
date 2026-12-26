@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using GTA;
 using GTA.Math;
@@ -50,7 +51,12 @@ namespace RadarDetector
         /// <summary>While wanted, police are searching: the stars flash grey.</summary>
         public static bool PoliceSearching() => Function.Call<bool>(Hash.ARE_PLAYER_STARS_GREYED_OUT, Game.Player.Handle);
 
-        public static void SetPoliceOnMinimap(bool shown) => Function.Call(Hash.SET_POLICE_RADAR_BLIPS, shown);
+        /// <summary>HeatRun's round map goes by it, too.</summary>
+        public static void SetPoliceOnMinimap(bool shown)
+        {
+            Function.Call(Hash.SET_POLICE_RADAR_BLIPS, shown);
+            AppDomain.CurrentDomain.SetData(SharedData.PoliceHidden, !shown);
+        }
 
         public static string Plate(Vehicle v) => Function.Call<string>(Hash.GET_VEHICLE_NUMBER_PLATE_TEXT, v.Handle) ?? "";
 

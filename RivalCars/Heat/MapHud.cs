@@ -6,7 +6,7 @@ using GTA.Math;
 
 namespace RivalCars.Heat
 {
-    enum MapMarkKind { Waypoint, Station, Garage, Spot, Goal, Police, Rival, Helicopter, Roadblock }
+    enum MapMarkKind { Waypoint, Station, Garage, Spot, Goal, Police, Rival, Helicopter, Roadblock, Blip }
 
     /// <summary>A place on the round map; those with OnEdge show at its edge while they're farther. Heading is for those with an arrow, deg.</summary>
     struct MapMark
@@ -15,6 +15,9 @@ namespace RivalCars.Heat
         public Vector3 Place;
         public float Heading;
         public bool OnEdge, Faint;
+        /// <summary>For Blip: a texture of heatrun.ytd, less icon_; a letter or number on a dot, in its place, null for none; and the color.</summary>
+        public string Icon, Letter;
+        public Color Color;
     }
 
     /// <summary>What's on the round map in a frame.</summary>
@@ -75,7 +78,7 @@ namespace RivalCars.Heat
             Pieces(view.Line(scene.Way, WayWide, "map_line", "map_dot"), scene.Own ? Own : Way);
             Color ring = scene.State != Pursuit.Chase && scene.State != Pursuit.Escaping ? Plain : scene.Flash ? Red : Blue;
             draw.MapPart("map_ring", 0f, 0f, size * MapTiles.RingSize, size * MapTiles.RingSize, 0f, ring, false);
-            foreach (MapMark mark in scene.Marks.OrderBy(m => m.Kind == MapMarkKind.Waypoint ? 2 : m.Kind == MapMarkKind.Police ? 1 : 0))
+            foreach (MapMark mark in scene.Marks.OrderBy(m => m.Kind == MapMarkKind.Waypoint ? 3 : m.Kind == MapMarkKind.Police ? 2 : m.Kind == MapMarkKind.Blip ? 0 : 1))
             {
                 Mark(draw, view, mark, scene);
             }
@@ -95,7 +98,7 @@ namespace RivalCars.Heat
 
         static void Mark(HudDraw draw, MapView view, MapMark mark, MapScene scene)
         {
-            const float Icon = 25f, Arrow = 25f, CopWide = 12f, CopHigh = 17f, BlockSize = 34f;
+            const float Icon = 25f, Arrow = 25f, CopWide = 12f, CopHigh = 17f, BlockSize = 34f, DotSize = 15f, LetterDot = 26f, Letters = 11f;
             const int FaintAlpha = 110;
             (float x, float y) = view.OnMap(mark.Place, out bool inside);
             if (!inside && !mark.OnEdge)
@@ -131,6 +134,13 @@ namespace RivalCars.Heat
                     break;
                 case MapMarkKind.Roadblock:
                     draw.MapPart("map_block", x, y, BlockSize, BlockSize, 0f, Plain, true);
+                    break;
+                case MapMarkKind.Blip when mark.Letter != null:
+                    draw.Icon(BlipLook.Dot, x, y, LetterDot, mark.Color);
+                    draw.Text(mark.Letter, x, y, Letters, Ground, Align.Center);
+                    break;
+                case MapMarkKind.Blip:
+                    draw.Icon(mark.Icon, x, y, mark.Icon == BlipLook.Dot ? DotSize : Icon, mark.Color);
                     break;
             }
         }

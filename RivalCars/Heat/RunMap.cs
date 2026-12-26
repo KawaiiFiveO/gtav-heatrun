@@ -8,7 +8,7 @@ using RadarDetector;
 
 namespace RivalCars.Heat
 {
-    /// <summary>What's on a run's round map. MapHud draws the map.</summary>
+    /// <summary>What's on the round map, in a run, or with blips, outside one. MapHud draws the map.</summary>
     sealed class RunMap
     {
         readonly Fleet fleet;
@@ -23,11 +23,13 @@ namespace RivalCars.Heat
         readonly ScriptWatch scriptWatch = new ScriptWatch();
         readonly ScriptChanges scriptChanges = new ScriptChanges();
         readonly RunGps gps;
+        readonly GameBlips blips;
         int nextName;
         string street = "", areaName = "";
 
-        public RunMap(Fleet fleet, CopFleet police, StationList stations, RaceSpots spots, HeatRace race, RunGps gps, HeatLog log)
+        public RunMap(Fleet fleet, CopFleet police, StationList stations, RaceSpots spots, HeatRace race, RunGps gps, HeatLog log, GameBlips blips = null)
         {
+            this.blips = blips;
             this.fleet = fleet;
             this.police = police;
             this.stations = stations;
@@ -49,6 +51,7 @@ namespace RivalCars.Heat
             scriptWatch.Reset();
             scriptChanges.Reset();
             nextName = 0;
+            blips?.Reset();
         }
 
         /// <summary>Draws the round map in place of the game's.</summary>
@@ -57,7 +60,7 @@ namespace RivalCars.Heat
             const int NameMs = 500, FlashMs = 400;
             if (config.MapAlone)
             {
-                GameHud.Hide();
+                GameHud.Hide(blips != null);
             }
             Vector3 at = target.Position;
             if (now >= nextName)
@@ -94,7 +97,12 @@ namespace RivalCars.Heat
             }
             MarkPlaces(scene, now, at, config);
             scene.Marks.AddRange(fleet.Rivals.Where(r => r.Car.Exists() && r.Wreck == null).Select(r => new MapMark { Kind = MapMarkKind.Rival, Place = r.Car.Position, Heading = r.Car.Heading }));
-            if (config.CopBlips)
+            if (blips != null)
+            {
+                var others = new HashSet<int>(fleet.Rivals.Select(r => r.Car.Handle)) { target.Handle };
+                scene.Marks.AddRange(blips.Marks(now, at, Math.Max(config.MapNear, config.MapFar), others, scene.Flash));
+            }
+            else if (config.CopBlips)
             {
                 MarkPolice(scene);
             }

@@ -239,6 +239,138 @@ ICONS = {"flame": shape_flame, "police": shape_police, "helicopter": shape_helic
          "goal": shape_goal, "money": shape_money, "points": shape_points, "info": shape_info, "bad": shape_bad}
 
 
+def shrunk(m, share=.88):
+    """With room for a wide outline."""
+    small = m.resize((round(m.width * share), round(m.height * share)), Image.LANCZOS)
+    out = Image.new("L", m.size, 0)
+    out.paste(small, ((m.width - small.width) // 2, (m.height - small.height) // 2))
+    return out
+
+
+# Of the game's blips on the round map: simple, as they're about 25 pixels wide there
+
+def shape_house():
+    return mask(128, [(0, .45), (.48, .02), (.35, .02), (.35, -.42), (-.35, -.42), (-.35, .02), (-.48, .02)], cut=[box(-.1, -.43, .1, -.06)])
+
+
+def shape_garage():
+    return mask(128, [(0, .42), (.47, .16), (.47, -.42), (-.47, -.42), (-.47, .16)], cut=[box(-.33, -.43, .33, -.33), box(-.33, -.25, .33, -.13), box(-.33, -.05, .33, .07)])
+
+
+def shape_bag():
+    handle = mask(128, ellipse(0, .17, .2, .27), cut=[ellipse(0, .17, .115, .185)])
+    return ImageChops.lighter(handle, mask(128, [(-.33, .17), (.33, .17), (.4, -.44), (-.4, -.44)]))
+
+
+def shape_gun():
+    guard = mask(128, ellipse(-.02, .02, .15, .16), cut=[ellipse(-.02, .02, .08, .09)])
+    return ImageChops.lighter(guard, mask(128, box(-.42, .07, .46, .31), box(.36, .29, .42, .37), [(-.38, .09), (-.08, .09), (-.18, -.4), (-.46, -.4)]))
+
+
+def shape_scissors():
+    m = mask(128)
+    for side in (list, mirrored):
+        ring = mask(128, side(ellipse(.2, -.29, .16, .16)), cut=[side(ellipse(.2, -.29, .075, .075))])
+        m = ImageChops.lighter(m, ImageChops.lighter(ring, mask(128, side([(.09, -.2), (.19, -.14), (-.13, .46), (-.2, .3)]))))
+    return m
+
+
+def shape_shirt():
+    return mask(128, [(-.17, .4), (.17, .4), (.48, .18), (.36, -.06), (.25, .02), (.25, -.42), (-.25, -.42), (-.25, .02), (-.36, -.06), (-.48, .18)], cut=[ellipse(0, .42, .12, .11)])
+
+
+def shape_mask():
+    face = points((-.4, .34), ((0, .46), (.4, .34)), ((.42, -.2), (0, -.45)), ((-.42, -.2), (-.4, .34)))
+    smile = points((-.2, -.1), ((0, -.24), (.2, -.1)), ((0, -.4), (-.2, -.1)))
+    return mask(128, face, cut=[ellipse(-.17, .12, .1, .065), ellipse(.17, .12, .1, .065), smile])
+
+
+def shape_needle():
+    parts = [box(-.13, -.06, .13, .3), box(-.045, .28, .045, .42), box(-.17, .38, .17, .47), [(-.09, -.08), (.09, -.08), (.028, -.47), (-.028, -.47)]]
+    return mask(128, *(turned(p, 45) for p in parts), cut=[turned(box(-.14, .08, .03, .13), 45)])
+
+
+def shape_drop():
+    return mask(128, points((0, .46), ((.32, .04), (.32, -.14)), ((.32, -.45), (0, -.45)), ((-.32, -.45), (-.32, -.14)), ((-.32, .04), (0, .46))))
+
+
+def shape_car():
+    """From the front."""
+    return mask(128, [(-.27, .36), (.27, .36), (.38, .04), (-.38, .04)], box(-.45, -.26, .45, .06), box(-.41, -.4, -.23, -.2), box(.23, -.4, .41, -.2),
+                cut=[[(-.21, .28), (.21, .28), (.27, .07), (-.27, .07)], ellipse(-.31, -.09, .07, .07), ellipse(.31, -.09, .07, .07)])
+
+
+def shape_bike():
+    wheels = mask(128, ellipse(-.29, -.17, .2, .2), ellipse(.29, -.17, .2, .2), cut=[ellipse(-.29, -.17, .1, .1), ellipse(.29, -.17, .1, .1)])
+    return ImageChops.lighter(wheels, mask(128, [(-.42, .16), (-.1, .1), (.14, .2), (.17, .02), (.04, -.2), (-.16, -.2)], stroke([(.29, -.17), (.13, .31), (.3, .35)], .085)))
+
+
+def shape_truck():
+    return mask(128, box(-.47, -.22, .12, .3), [(.16, .16), (.32, .16), (.47, -.02), (.47, -.22), (.16, -.22)], box(.1, -.22, .2, -.12), ellipse(-.27, -.25, .115, .115), ellipse(.27, -.25, .115, .115), cut=[[(.22, .1), (.3, .1), (.38, 0), (.22, 0)]])
+
+
+def shape_plane():
+    half = [(0, .47), (.07, .36), (.07, .13), (.46, -.1), (.46, -.2), (.07, -.08), (.055, -.3), (.18, -.39), (.18, -.46), (0, -.41)]
+    return mask(128, half, mirrored(half))
+
+
+def shape_boat():
+    return mask(128, [(-.46, -.16), (.46, -.16), (.3, -.41), (-.32, -.41)], [(.03, .46), (.03, -.09), (.38, -.09)], [(-.05, .34), (-.05, -.09), (-.33, -.09)])
+
+
+def shape_cross():
+    return mask(128, box(-.15, -.43, .15, .43), box(-.43, -.15, .43, .15))
+
+
+def shape_skull():
+    return mask(128, ellipse(0, .1, .37, .34), box(-.2, -.43, .2, -.08),
+                cut=[ellipse(-.15, .06, .1, .1), ellipse(.15, .06, .1, .1), [(0, -.06), (.05, -.16), (-.05, -.16)], box(-.095, -.44, -.045, -.28), box(.045, -.44, .095, -.28)])
+
+
+def shape_package():
+    return mask(128, box(-.41, -.4, .41, .16), box(-.45, .19, .45, .4), cut=[box(-.07, -.06, .07, .41)])
+
+
+def shape_parachute():
+    dome = points((-.45, .06), ((-.42, .46), (0, .46)), ((.42, .46), (.45, .06)), ((.3, .16), (.15, .06)), ((0, .16), (-.15, .06)), ((-.3, .16), (-.45, .06)))
+    lines = [stroke([(x, .1), (0, -.3)], .045) for x in (-.41, -.14, .14, .41)]
+    return mask(128, dome, *lines, ellipse(0, -.34, .09, .11))
+
+
+def shape_golf():
+    return mask(128, box(-.17, -.4, -.095, .46), [(-.12, .46), (.37, .27), (-.12, .08)], ellipse(-.13, -.38, .31, .075), ellipse(.3, -.2, .085, .085))
+
+
+def shape_racket():
+    head = mask(128, turned(ellipse(0, .17, .23, .29), 40), cut=[turned(ellipse(0, .17, .155, .215), 40)])
+    strings = [box(-.02, -.05, .02, .39), box(-.16, .15, .16, .19)]
+    return ImageChops.lighter(head, mask(128, *(turned(s, 40) for s in strings), turned(box(-.055, -.49, .055, -.09), 40), ellipse(-.27, .29, .1, .1)))
+
+
+def shape_target():
+    rings = mask(128, ellipse(0, 0, .45, .45), cut=[ellipse(0, 0, .32, .32)])
+    return ImageChops.lighter(rings, mask(128, ellipse(0, 0, .19, .19)))
+
+
+def shape_glass():
+    return mask(128, [(-.42, .4), (.42, .4), (.045, -.05), (.045, -.35), (.22, -.44), (-.22, -.44), (-.045, -.35), (-.045, -.05)], cut=[[(-.27, .33), (.27, .33), (.19, .24), (-.19, .24)]])
+
+
+def shape_film():
+    holes = [box(x - .045, y - .05, x + .045, y + .05) for x in (-.345, .345) for y in (-.3, -.1, .1, .3)]
+    return mask(128, box(-.44, -.42, .44, .42), cut=holes + [box(-.23, .04, .23, .34), box(-.23, -.34, .23, -.04)])
+
+
+def shape_dot():
+    return mask(128, ellipse(0, 0, .4, .4))
+
+
+BLIPS = {"house": shape_house, "garage": shape_garage, "bag": shape_bag, "gun": shape_gun, "scissors": shape_scissors, "shirt": shape_shirt, "mask": shape_mask,
+         "needle": shape_needle, "drop": shape_drop, "car": shape_car, "bike": shape_bike, "truck": shape_truck, "plane": shape_plane, "boat": shape_boat,
+         "cross": shape_cross, "skull": shape_skull, "package": shape_package, "parachute": shape_parachute, "golf": shape_golf, "racket": shape_racket,
+         "target": shape_target, "glass": shape_glass, "film": shape_film, "dot": shape_dot}
+
+
 def diamond():
     """White, with a dark border; its icon is drawn over it in black."""
     return texture(mask(128, [(0, .42), (.42, 0), (0, -.42), (-.42, 0)]), outline=.045, shadow=.08, shade=.95)
@@ -364,6 +496,7 @@ def build():
         made.update({name + "_right": turn_arrow(turn), name + "_left": turn_arrow(turn, True)})
     made["marker"] = marker()
     made.update({"icon_" + name: texture(draw(), outline=.03, shade=.95) for name, draw in ICONS.items()})
+    made.update({"icon_" + name: texture(shrunk(draw()), outline=.055, shadow=.03, shade=.95) for name, draw in BLIPS.items()})
     return made
 
 

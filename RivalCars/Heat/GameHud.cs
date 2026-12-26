@@ -18,6 +18,9 @@ namespace RivalCars.Heat
         static readonly int[] Parts = { 1, 3, 4, 6, 7, 8, 9, 13 };
         /// <summary>Help texts, subtitles, radio stations, saving, and notifications.</summary>
         static readonly int[] Kept = { 10, 11, 12, 15, 16, 17, 18 };
+        /// <summary>Of Parts, what stays outside a run: wanted stars and money.</summary>
+        static readonly int[] KeptRoaming = { 1, 3, 4, 13 }, Money = { 3, 4, 13 };
+        const int WantedStars = 1;
 
         static readonly Control[] WeaponKeys =
         {
@@ -28,7 +31,7 @@ namespace RivalCars.Heat
         };
         static readonly Control[] AimKeys = { Control.Aim, Control.Attack, Control.VehicleAim, Control.VehicleAttack, Control.VehicleAttack2 };
 
-        static bool hidden, wanted, tried, check, lingers;
+        static bool hidden, wanted, tried, check, lingers, roaming;
         static int weaponUntil;
 
         /// <summary>At the last Hide, the minimap was on again.</summary>
@@ -40,9 +43,10 @@ namespace RivalCars.Heat
         /// <summary>The last HideAll hid the whole HUD.</summary>
         public static bool AllHidden { get; private set; }
 
-        /// <summary>Call each frame.</summary>
-        public static void Hide()
+        /// <summary>Call each frame. free is outside a run.</summary>
+        public static void Hide(bool free = false)
         {
+            roaming = free;
             CameBack = hidden && !Function.Call<bool>(Hash.IS_RADAR_HIDDEN);
             Drawn = hidden && Function.Call<bool>(Hash.IS_MINIMAP_RENDERING);
             hidden = wanted = true;
@@ -50,7 +54,7 @@ namespace RivalCars.Heat
             // Without HideAll, these hide the map when a script turns the minimap on later in the frame.
             Function.Call(Hash.HIDE_MINIMAP_EXTERIOR_MAP_THIS_FRAME);
             Function.Call(Hash.HIDE_MINIMAP_INTERIOR_MAP_THIS_FRAME);
-            foreach (int part in Parts)
+            foreach (int part in roaming ? Parts.Except(KeptRoaming) : Parts)
             {
                 Function.Call(Hash.HIDE_HUD_COMPONENT_THIS_FRAME, part);
             }
@@ -58,7 +62,8 @@ namespace RivalCars.Heat
 
         /// <summary>
         /// Call at the end of each frame, after everything that draws only with the HUD on. After Hide, hides the whole HUD but
-        /// what stays, for a minimap that a script turns on later in the frame. It blocks the weapon wheel, so not around weapon keys.
+        /// what stays, for a minimap that a script turns on later in the frame. It blocks the weapon wheel, so not around weapon keys;
+        /// nor outside a run while the game shows money, or around the key that switches characters.
         /// </summary>
         public static void HideAll(int now)
         {
@@ -68,7 +73,7 @@ namespace RivalCars.Heat
                 return;
             }
             wanted = false;
-            if (WeaponKeys.Any(Pressed) || Function.Call<bool>(Hash.IS_HUD_COMPONENT_ACTIVE, WeaponWheel))
+            if (WeaponKeys.Any(Pressed) || IsActive(WeaponWheel) || (roaming && (Pressed(Control.CharacterWheel) || Money.Any(IsActive))))
             {
                 weaponUntil = now + WeaponMs;
             }
@@ -83,6 +88,10 @@ namespace RivalCars.Heat
             foreach (int part in Kept)
             {
                 Function.Call(Hash.SHOW_HUD_COMPONENT_THIS_FRAME, part);
+            }
+            if (roaming && RadarDetector.GameApi.WantedLevel() > 0)
+            {
+                Function.Call(Hash.SHOW_HUD_COMPONENT_THIS_FRAME, WantedStars);
             }
             if (AimKeys.Any(Pressed))
             {
@@ -115,6 +124,8 @@ namespace RivalCars.Heat
                 Function.Call(Hash.DISPLAY_RADAR, true);
             }
         }
+
+        static bool IsActive(int part) => Function.Call<bool>(Hash.IS_HUD_COMPONENT_ACTIVE, part);
 
         static bool Pressed(Control control) => Function.Call<bool>(Hash.IS_CONTROL_PRESSED, 0, (int)control) || Function.Call<bool>(Hash.IS_DISABLED_CONTROL_PRESSED, 0, (int)control);
     }

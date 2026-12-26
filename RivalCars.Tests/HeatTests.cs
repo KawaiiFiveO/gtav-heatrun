@@ -69,6 +69,9 @@ namespace RivalCars.Tests
                 Assert.Equal(Keys.Shift | Keys.F8, c.GpsKey);
                 Assert.Empty(c.GpsPad);
                 Assert.False(c.PadComboOrder);
+                Assert.False(c.FreeHud);
+                Assert.Equal(0.08f, c.FreeGpsDown, 4);
+                Assert.Equal(Keys.Control | Keys.Shift | Keys.F8, c.FreeHudKey);
                 Assert.Equal((4, 20000), (c.GpsTurns, c.GasStake));
                 Assert.Equal(new[] { 98.4f / 100f, 1.8f / 100f, 0.4f }, new[] { c.GpsX, c.GpsY, c.GasHealth });
                 Assert.True(c.Voices);
@@ -164,6 +167,15 @@ namespace RivalCars.Tests
             HeatConfig c = HeatSettings.From("[Gps]\nPad = scriptlb + ScriptPadRight\nPadComboOrder = true\n");
             Assert.Equal(new[] { GTA.Control.ScriptLB, GTA.Control.ScriptPadRight }, c.GpsPad);
             Assert.True(c.PadComboOrder);
+        }
+
+        [Fact]
+        public void ReadsTheHudOutsideARun()
+        {
+            HeatConfig c = HeatSettings.From("[FreeRoam]\nHud = true\nKey = None\nGpsDown = 90\n");
+            Assert.True(c.FreeHud);
+            Assert.Equal(0.5f, c.FreeGpsDown);
+            Assert.Equal(Keys.None, c.FreeHudKey);
         }
 
         [Theory]

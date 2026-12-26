@@ -278,6 +278,89 @@ namespace RivalCars.Tests
             Assert.Equal(new[] { first, "750 m", "1.7 km", "500 m" }, draw.Items.Where(i => i.Name == "text" && (i.Text == "NOW" || i.Text.EndsWith("m", StringComparison.Ordinal))).Select(i => i.Text));
         }
 
+        /// <summary>Outside a run, with blips of the game and the way to a waypoint.</summary>
+        static RecordingDraw FreeRoaming(bool textured = true)
+        {
+            StreetRoute route = OverTheRamp();
+            HeatConfig config = HeatSettings.From("");
+            Vector3 at = route.PointAt(route.Start);
+            (int Sprite, float East, float North, Color Color, bool OnEdge)[] blips =
+            {
+                (110, 90f, 120f, Color.White, false), (73, -120f, 60f, Color.White, false), (71, -60f, -110f, Color.White, false), (72, 150f, -60f, Color.White, false), (52, 40f, 190f, Color.White, false),
+                (1, -30f, 60f, Color.FromArgb(240, 200, 80), false), (225, 110f, 20f, Color.White, false), (40, -170f, -20f, Color.FromArgb(114, 204, 114), false),
+                (78, -900f, 1200f, Color.FromArgb(101, 180, 212), true), (66, 2000f, 300f, Color.FromArgb(240, 200, 80), true), (88, -700f, -900f, Color.FromArgb(171, 237, 171), true), (60, 20f, -170f, Color.White, false),
+            };
+            var draw = new RecordingDraw(config, Usual, textured);
+            Show(draw, () =>
+            {
+                HeatHud.DrawCompass(config, new StationList(), 0, at, 180f, null, at + new Vector3(400f, -1300f, 0f));
+                HeatHud.DrawNext(config, Row(TurnKind.Right, 180f, "Popular St"), false, true);
+                HeatHud.DrawGps(config, Way(GpsAim.Waypoint, 2300f, Row(TurnKind.Right, 180f, "Popular St"), Row(TurnKind.Left, 900f, "Capital Blvd")), down: config.FreeGpsDown);
+                if (textured)
+                {
+                    var scene = new MapScene { Player = at, Heading = 180f, View = 180f, Range = 250f, Way = route.Line(route.Start, 900f), Own = true, Street = "Popular St", Area = "La Mesa" };
+                    scene.Marks.AddRange(blips.Select(b =>
+                    {
+                        MapMark mark = BlipLook.MarkOf(b.Sprite);
+                        (mark.Place, mark.Color, mark.OnEdge) = (at + new Vector3(b.East, b.North, 0f), b.Color, b.OnEdge);
+                        return mark;
+                    }));
+                    scene.Marks.Add(new MapMark { Kind = MapMarkKind.Waypoint, Place = at + new Vector3(400f, -1300f, 0f), OnEdge = true });
+                    MapHud.Show(config, scene);
+                }
+                HeatHud.DrawCar(config, new RunRules(RunMode.Endless, 0), 0.8f, 1f, textured);
+            });
+            return draw;
+        }
+
+        [Fact]
+        public void OutsideARunTheHudHasNoHeatOrGasStations()
+        {
+            RecordingDraw plain = FreeRoaming(false), draw = FreeRoaming();
+            Assert.DoesNotContain(plain.Items, i => i.Text != null && (i.Text.StartsWith("HEAT", StringComparison.Ordinal) || i.Text == "STAKE"));
+            Assert.DoesNotContain(draw.Items, i => i.Name == "icon_pump");
+            Assert.Contains(draw.Items, i => i.Name == "icon_scissors");
+            Assert.InRange(draw.Count, 40, 150);
+        }
+
+        [Fact]
+        public void TheGpsMovesDownWhole()
+        {
+            const float Down = 0.08f;
+            HeatConfig config = HeatSettings.From("");
+            List<RecordingDraw.Item> At(float down)
+            {
+                var draw = new RecordingDraw(config, Usual, true);
+                Show(draw, () => HeatHud.DrawGps(config, Way(GpsAim.Waypoint, 2300f, Row(TurnKind.Right, 180f, "Popular St")), down: down));
+                return draw.Items;
+            }
+            Assert.All(At(0f).Zip(At(Down), (a, b) => (A: a, B: b)), i => Assert.Equal((i.A.X, i.A.Y + Down), (i.B.X, i.B.Y), new Near()));
+        }
+
+        sealed class Near : IEqualityComparer<(float X, float Y)>
+        {
+            public bool Equals((float X, float Y) a, (float X, float Y) b) => Math.Abs(a.X - b.X) < 0.0001f && Math.Abs(a.Y - b.Y) < 0.0001f;
+
+            public int GetHashCode((float X, float Y) at) => 0;
+        }
+
+        /// <summary>The next turn takes the place of Heat and points, under the compass and not over its distances.</summary>
+        [Fact]
+        public void AloneTheNextTurnIsRightUnderTheCompass()
+        {
+            HeatConfig config = HeatSettings.From("");
+            RecordingDraw.Item Arrow(bool alone)
+            {
+                var draw = new RecordingDraw(config, Usual, true);
+                Show(draw, () => HeatHud.DrawNext(config, Row(TurnKind.Right, 180f, ""), false, alone));
+                return draw.Items.Single(i => i.Name == "turn_right");
+            }
+            Assert.True(Arrow(true).Y < Arrow(false).Y);
+            var compass = new RecordingDraw(config, Usual, true);
+            Show(compass, () => HeatHud.DrawCompass(config, Stations(), 0, Vector3.Zero, 20f, null));
+            Assert.True(Arrow(true).Y - Arrow(true).Height / 2f > compass.Items.Where(i => i.Name == HudFont.Texture).Max(i => i.Y));
+        }
+
         static StreetRoute OverTheRamp()
         {
             StreetPlace start = GpsMap.Game.Near(new Vector3(795f, -1124f, 26f), 60f, true).OrderBy(p => p.Off).First();
@@ -626,7 +709,7 @@ namespace RivalCars.Tests
         {
             string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "hud");
             Directory.CreateDirectory(folder);
-            foreach ((string name, RecordingDraw draw) in new[] { ("chase", Busy(Usual, true)), ("busted", Caught(Usual, true)), ("search", Search()), ("ramp", Ramp()), ("off-road", OffRoad()), ("plain", Busy(Usual, false)), ("game-font", Busy(Usual, true, "[Hud]\nFont = Game\n")), ("no-health", Busy(Usual, true, "[Hud]\nCarHealth = Never\n")) })
+            foreach ((string name, RecordingDraw draw) in new[] { ("chase", Busy(Usual, true)), ("busted", Caught(Usual, true)), ("search", Search()), ("ramp", Ramp()), ("free-roam", FreeRoaming()), ("off-road", OffRoad()), ("plain", Busy(Usual, false)), ("game-font", Busy(Usual, true, "[Hud]\nFont = Game\n")), ("no-health", Busy(Usual, true, "[Hud]\nCarHealth = Never\n")) })
             {
                 string[] rows = draw.Items.Select(i => string.Join("\t", new object[] { i.Name, i.X, i.Y, i.Width, i.Height, i.U1, i.V1, i.U2, i.V2, i.Color.R, i.Color.G, i.Color.B, i.Color.A, i.Layer, i.Text, i.Turn }
                     .Select(v => Convert.ToString(v, CultureInfo.InvariantCulture)))).ToArray();

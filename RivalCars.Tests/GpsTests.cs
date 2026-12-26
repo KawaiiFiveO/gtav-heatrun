@@ -543,6 +543,22 @@ namespace RivalCars.Tests
             Assert.Equal(GpsAim.Race, choice.Update(Needs(), Config));
         }
 
+        /// <summary>Outside a run, there are no stations or race spots to go to.</summary>
+        [Theory]
+        [InlineData("Auto")]
+        [InlineData("Races")]
+        public void OutsideARunItLeadsToTheWaypointOnly(string use)
+        {
+            HeatConfig config = HeatSettings.From("[Gps]\nMode = " + use + "\n");
+            var choice = new GpsChoice();
+            GpsNeeds waypoint = Needs(waypoint: true, station: false, spot: false), none = Needs(health: 0.1f, station: false, spot: false);
+            Assert.Equal(new[] { GpsAim.Waypoint, GpsAim.None }, new[] { choice.Update(waypoint, config), choice.Update(none, config) });
+            Assert.Equal(GpsMode.Off, choice.Toggle());
+            Assert.Equal(GpsAim.None, choice.Update(waypoint, config));
+            Assert.Equal(GpsMode.Auto, choice.Toggle());
+            Assert.Equal(GpsAim.Waypoint, choice.Update(waypoint, config));
+        }
+
         [Fact]
         public void TheKeyGoesThroughTheModes()
         {

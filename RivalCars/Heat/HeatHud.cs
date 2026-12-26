@@ -23,8 +23,8 @@ namespace RivalCars.Heat
         /// <summary>Set by tests.</summary>
         public static HudDraw Draw { get; set; } = new HudDraw();
 
-        /// <summary>Middle of the row with Heat and points, from the compass; of the race, or an arrow with no race; and of the arrow in a race.</summary>
-        const float ScoreRow = 74f, RaceRow = 131f, ArrowRow = 164f, ArrowRaceRow = 202f;
+        /// <summary>Middle of the row with Heat and points, from the compass; of the race, or an arrow with no race; and of the arrow in a race, and with neither.</summary>
+        const float ScoreRow = 74f, RaceRow = 131f, ArrowRow = 164f, ArrowRaceRow = 202f, ArrowAloneRow = 96f;
 
         /// <summary>Heat between stake and payout, and the best while cashing out would beat it.</summary>
         public static void DrawScore(HeatConfig config, HeatBar heat, RunScore score)
@@ -309,10 +309,10 @@ namespace RivalCars.Heat
         /// A road sign with an arrow and the distance: green for the road to take at a fork, and yellow with gap, text, for the gap
         /// in a roadblock.
         /// </summary>
-        public static void DrawWay(HeatConfig config, Fork fork, string gap, bool racing)
+        public static void DrawWay(HeatConfig config, Fork fork, string gap, bool racing, bool alone = false)
         {
             const float Size = 104f, Plainer = 73f, Below = 63f, Letters = 14.8f;
-            float y = racing ? ArrowRaceRow : ArrowRow;
+            float y = ArrowAt(racing, alone);
             Color back = gap != null ? Warning : Guide, face = gap != null ? Dark : Plain;
             Draw.At(config.CompassX, config.CompassY, config.HudScale);
             if (Draw.Textured)
@@ -330,11 +330,24 @@ namespace RivalCars.Heat
             Draw.Text(text, 0f, y + Below, Letters, Plain, Align.Center);
         }
 
+        /// <summary>The GPS's next turn, as a fork's sign or an arrow. alone is with no Heat, points, or race under the compass.</summary>
+        public static void DrawNext(HeatConfig config, GpsRow turn, bool racing, bool alone = false)
+        {
+            if (turn.Kind <= TurnKind.KeepRight)
+            {
+                DrawWay(config, new Fork { Distance = turn.Distance, Side = turn.Kind == TurnKind.KeepLeft ? -1 : turn.Kind == TurnKind.KeepRight ? 1 : 0 }, null, racing, alone);
+                return;
+            }
+            DrawTurn(config, turn, racing, alone);
+        }
+
+        static float ArrowAt(bool racing, bool alone) => alone ? ArrowAloneRow : racing ? ArrowRaceRow : ArrowRow;
+
         /// <summary>An arrow and the distance to a turn that's no fork, in the place of a fork's sign.</summary>
-        public static void DrawTurn(HeatConfig config, GpsRow turn, bool racing)
+        public static void DrawTurn(HeatConfig config, GpsRow turn, bool racing, bool alone = false)
         {
             const float Size = 88f, Plainer = 73f, Below = 63f, Letters = 14.8f;
-            float y = racing ? ArrowRaceRow : ArrowRow;
+            float y = ArrowAt(racing, alone);
             Draw.At(config.CompassX, config.CompassY, config.HudScale);
             if (Draw.Textured)
             {
@@ -352,9 +365,9 @@ namespace RivalCars.Heat
         /// <summary>
         /// The GPS's list, from its right end: the next turn, large, with the road to take, the ones after it, and the destination.
         /// The first distance is from the player, and each of the others from the place in the row before. Off all roads, only the
-        /// way to the nearest one, seen from the camera's heading, view.
+        /// way to the nearest one, seen from the camera's heading, view. down moves it, as a share of the screen's height.
         /// </summary>
-        public static void DrawGps(HeatConfig config, GpsView gps, Vector3 player = default, float view = 0f)
+        public static void DrawGps(HeatConfig config, GpsView gps, Vector3 player = default, float view = 0f, float down = 0f)
         {
             const float Wide = 376f, High = 68f, RowHigh = 26f, Apart = 29f, Edge = 5f, Inside = -306f, Icons = 28f, Distances = 70f, Streets = 136f, End = -14f,
                 Arrow = 62f, SmallArrow = 25f, GoalIcon = 21f, Large = 21f, Name = 12.5f, Small = 12.5f, SmallName = 10.5f, Gap = 4f;
@@ -362,7 +375,7 @@ namespace RivalCars.Heat
             {
                 return;
             }
-            Draw.At(config.GpsX, config.GpsY, config.HudScale);
+            Draw.At(config.GpsX, config.GpsY + down, config.HudScale);
             Color accent = gps.Aim == GpsAim.Waypoint ? Own : gps.Aim == GpsAim.Goal || gps.Aim == GpsAim.Race ? Warning : Money;
             string icon = gps.Aim == GpsAim.Goal || gps.Aim == GpsAim.Race ? "goal" : gps.Aim == GpsAim.Waypoint ? null : "pump", goal = GpsChoice.NameOf(gps.Aim);
             void Destination(float at, float size)

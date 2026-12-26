@@ -131,6 +131,11 @@ namespace RivalCars.Heat
         public float RaceShortest, RaceLongest, GoalRadius, RaceLeave, RaceTimeout;
         /// <summary>A sign or an arrow shows the next fork or turn this long before it, s; 0 for never.</summary>
         public float ForkArrow;
+        /// <summary>The HUD shows outside a run, too; and the key that turns it on and off.</summary>
+        public bool FreeHud;
+        public Keys FreeHudKey;
+        /// <summary>The GPS's list is this much lower outside a run, for wanted stars and money over it, as a share of the screen's height.</summary>
+        public float FreeGpsDown;
         public GpsUse Gps;
         /// <summary>A list of the next turns, up to GpsTurns, with its right end and top here, 0 to 1 across and down the screen.</summary>
         public int GpsTurns;
@@ -304,6 +309,9 @@ namespace RivalCars.Heat
                 RaceLeave = Clamp(ini.GetValue("Race", "RaceLeave", 1000f), 100f, 10000f),
                 RaceTimeout = Clamp(ini.GetValue("Race", "RaceTimeout", 400f), 30f, 3600f),
                 ForkArrow = Clamp(ini.GetValue("Race", "ForkArrow", 8f), 0f, 60f),
+                FreeHud = ini.GetValue("FreeRoam", "Hud", false),
+                FreeHudKey = KeyName.TryParse(ini.GetValue("FreeRoam", "Key", "Ctrl+Shift+F8"), out Keys freeKey) ? freeKey : Keys.None,
+                FreeGpsDown = Clamp(ini.GetValue("FreeRoam", "GpsDown", 8f), 0f, 50f) / 100f,
                 Gps = Enum.TryParse(ini.GetValue("Gps", "Mode", "Auto").Trim(), true, out GpsUse use) && Enum.IsDefined(typeof(GpsUse), use) ? use : GpsUse.Auto,
                 GpsKey = KeyName.TryParse(ini.GetValue("Gps", "Key", "Shift+F8"), out Keys gpsKey) ? gpsKey : Keys.None,
                 GpsPad = PadButtons.Parse(ini.GetValue("Gps", "Pad", "")),

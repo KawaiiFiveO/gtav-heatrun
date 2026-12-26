@@ -47,6 +47,9 @@ namespace RivalCars.Heat
             return Mode;
         }
 
+        /// <summary>Between Auto and Off, for outside a run.</summary>
+        public GpsMode Toggle() => Mode = Mode == GpsMode.Off ? GpsMode.Auto : GpsMode.Off;
+
         public GpsAim Update(GpsNeeds needs, HeatConfig config)
         {
             Mode = Mode == GpsMode.Waypoint && !needs.HasWaypoint && !needs.Racing ? GpsMode.Auto : Mode;

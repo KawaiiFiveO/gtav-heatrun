@@ -63,6 +63,12 @@ namespace RivalCars.Heat
         public void Reset()
         {
             choice.Reset();
+            Clear();
+        }
+
+        /// <summary>Forgets the way, not what the key was set to.</summary>
+        public void Clear()
+        {
             guide.Clear();
             offRace = 0f;
             View = new GpsView();
@@ -71,6 +77,13 @@ namespace RivalCars.Heat
 
         /// <summary>The key was pressed. Gives the new mode's name.</summary>
         public string Switch(HeatConfig config) => GpsChoice.NameOf(choice.Next(Waypoint.HasValue), config.Gps);
+
+        /// <summary>The same outside a run, where it's on or off only.</summary>
+        public string Toggle() => choice.Toggle() == GpsMode.Off ? "Off" : "On";
+
+        /// <summary>The next turn, once it's close enough to show in the middle; null for none, and with no way to show.</summary>
+        public GpsRow? NextTurn(float speed, HeatConfig config) =>
+            config.ForkArrow > 0f && !View.Join.HasValue && View.Aim != GpsAim.None && View.Turns.Count > 0 && View.Turns[0].Distance < HeatRace.ForkRange(speed, config) ? View.Turns[0] : (GpsRow?)null;
 
         /// <summary>Call each frame. needs has what the run knows; the rest is added here.</summary>
         public void Update(int now, float dt, Entity target, GpsNeeds needs, HeatConfig config)
