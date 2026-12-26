@@ -14,7 +14,7 @@ namespace RivalCars
         /// <summary>The font of the game's logo and titles.</summary>
         public const int Pricedown = 7;
         /// <summary>Before the HUD, under other scripts' menus; every SHVDN script shares the draw order, so it's set back.</summary>
-        const int DrawOrderBeforeHud = 1, DrawOrderDefault = 4, DrawOrderBehindText = 0;
+        const int DrawOrderBeforeHud = 2, DrawOrderDefault = 4, DrawOrderBehindText = 1;
 
         /// <summary>A car there is on screen, with no terrain or building in the way.</summary>
         public static bool Sees(Vector3 position)

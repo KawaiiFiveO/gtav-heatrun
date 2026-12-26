@@ -20,7 +20,7 @@ namespace RivalCars.Heat
         /// <summary>What belongs to the round map waits this long for it, ms.</summary>
         const int AwaitMs = 2000;
         /// <summary>Draw order layers: bands and bars, under icons and text; and the default.</summary>
-        const int Behind = 0, Front = 1, DefaultLayer = 4;
+        const int Behind = 1, Front = 2, DefaultLayer = 4;
         /// <summary>Capitals of the game's font at size 1, pixels.</summary>
         const float GameCapitals = 37.5f;
 
