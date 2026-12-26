@@ -58,6 +58,7 @@ namespace RivalCars.Heat
         readonly DriveByWatch driveBy;
         readonly HeatBar heatBar = new HeatBar();
         readonly HurtWatch hurt = new HurtWatch();
+        readonly PadButtons gpsPad = new PadButtons();
         HeatConfig config;
         HeatMeter heat;
         RunScore score;
@@ -109,9 +110,9 @@ namespace RivalCars.Heat
                 Guard("race key", CallRace);
                 return true;
             }
-            if (On && config.Gps != GpsUse.Off && config.GpsKey != Keys.None && key == config.GpsKey)
+            if (GpsSwitches && config.GpsKey != Keys.None && key == config.GpsKey)
             {
-                Guard("GPS key", () => Say("GPS", MessageKind.Info, RunSound.None, gps.Switch(config)));
+                Guard("GPS key", SwitchGps);
                 return true;
             }
             if (config.On && config.SwitchMode != Keys.None && key == config.SwitchMode)
@@ -127,9 +128,17 @@ namespace RivalCars.Heat
             return true;
         }
 
+        bool GpsSwitches => On && config.Gps != GpsUse.Off;
+
+        void SwitchGps() => Say("GPS", MessageKind.Info, RunSound.None, gps.Switch(config));
+
         public void Update(int gameTime, float dt)
         {
             now = gameTime;
+            if (gpsPad.Update(config.GpsPad, config.PadComboOrder, GpsSwitches))
+            {
+                Guard("GPS buttons", SwitchGps);
+            }
             if (GameHud.Lingers())
             {
                 log.Event("game's HUD not hidden whole in this run: it still counts as hidden a frame later");

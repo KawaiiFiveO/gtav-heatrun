@@ -67,6 +67,8 @@ namespace RivalCars.Tests
                 Assert.Equal(180f, c.SpotsMove);
                 Assert.Equal(GpsUse.Auto, c.Gps);
                 Assert.Equal(Keys.Shift | Keys.F8, c.GpsKey);
+                Assert.Empty(c.GpsPad);
+                Assert.False(c.PadComboOrder);
                 Assert.Equal((4, 20000), (c.GpsTurns, c.GasStake));
                 Assert.Equal(new[] { 98.4f / 100f, 1.8f / 100f, 0.4f }, new[] { c.GpsX, c.GpsY, c.GasHealth });
                 Assert.True(c.Voices);
@@ -155,6 +157,23 @@ namespace RivalCars.Tests
         [InlineData("7", GpsUse.Auto)]
         [InlineData("other", GpsUse.Auto)]
         public void ReadsTheGpsMode(string text, object use) => Assert.Equal((GpsUse)use, HeatSettings.From("[Gps]\nMode = " + text + "\n").Gps);
+
+        [Fact]
+        public void ReadsTheGpsButtons()
+        {
+            HeatConfig c = HeatSettings.From("[Gps]\nPad = scriptlb + ScriptPadRight\nPadComboOrder = true\n");
+            Assert.Equal(new[] { GTA.Control.ScriptLB, GTA.Control.ScriptPadRight }, c.GpsPad);
+            Assert.True(c.PadComboOrder);
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("None")]
+        [InlineData("ScriptLB+Bogus")]
+        [InlineData("ScriptLB+")]
+        [InlineData("ScriptLB,ScriptPadRight")]
+        [InlineData("99999")]
+        public void UnreadableGpsButtonsAreNone(string text) => Assert.Empty(HeatSettings.From("[Gps]\nPad = " + text + "\n").GpsPad);
 
         [Fact]
         public void LimitsRaceAndPatrolSettings()

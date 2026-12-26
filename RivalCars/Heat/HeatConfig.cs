@@ -137,6 +137,9 @@ namespace RivalCars.Heat
         public float GpsX, GpsY;
         /// <summary>Switches the GPS's destination.</summary>
         public Keys GpsKey;
+        /// <summary>Gamepad buttons that switch it too, empty for none; and they count only with the last one pressed last.</summary>
+        public GTA.Control[] GpsPad;
+        public bool PadComboOrder;
         /// <summary>The GPS leads to a station with the car's health under this, 0 to 1, or from this many points at stake on; 0 for never.</summary>
         public float GasHealth;
         public int GasStake;
@@ -303,6 +306,8 @@ namespace RivalCars.Heat
                 ForkArrow = Clamp(ini.GetValue("Race", "ForkArrow", 8f), 0f, 60f),
                 Gps = Enum.TryParse(ini.GetValue("Gps", "Mode", "Auto").Trim(), true, out GpsUse use) && Enum.IsDefined(typeof(GpsUse), use) ? use : GpsUse.Auto,
                 GpsKey = KeyName.TryParse(ini.GetValue("Gps", "Key", "Shift+F8"), out Keys gpsKey) ? gpsKey : Keys.None,
+                GpsPad = PadButtons.Parse(ini.GetValue("Gps", "Pad", "")),
+                PadComboOrder = ini.GetValue("Gps", "PadComboOrder", false),
                 GpsTurns = (int)Clamp(ini.GetValue("Gps", "Turns", 4f), 1f, 8f),
                 GpsX = Percent(ini, "Gps", "X", 98.4f) / 100f,
                 GpsY = Percent(ini, "Gps", "Y", 1.8f) / 100f,
