@@ -71,6 +71,7 @@ namespace RivalCars.Tests
                 Assert.False(c.PadComboOrder);
                 Assert.False(c.FreeHud);
                 Assert.Equal(0.08f, c.FreeGpsDown, 4);
+                Assert.False(c.FreeCompassAlways);
                 Assert.Equal(Keys.Control | Keys.Shift | Keys.F8, c.FreeHudKey);
                 Assert.Equal((4, 20000), (c.GpsTurns, c.GasStake));
                 Assert.Equal(new[] { 98.4f / 100f, 1.8f / 100f, 0.4f }, new[] { c.GpsX, c.GpsY, c.GasHealth });
@@ -168,6 +169,14 @@ namespace RivalCars.Tests
             Assert.Equal(new[] { GTA.Control.ScriptLB, GTA.Control.ScriptPadRight }, c.GpsPad);
             Assert.True(c.PadComboOrder);
         }
+
+        [Theory]
+        [InlineData("", true, true)]
+        [InlineData("", false, false)]
+        [InlineData("[FreeRoam]\nCompassAlways = true\n", false, true)]
+        [InlineData("[FreeRoam]\nCompassAlways = true\n[Hud]\nCompass = false\n", true, false)]
+        public void OutsideARunTheCompassGoesByTheWaypoint(string ini, bool waypoint, bool shows) =>
+            Assert.Equal(shows, FreeHud.ShowsCompass(HeatSettings.From(ini), waypoint));
 
         [Fact]
         public void ReadsTheHudOutsideARun()

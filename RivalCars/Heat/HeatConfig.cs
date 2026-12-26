@@ -136,6 +136,8 @@ namespace RivalCars.Heat
         public Keys FreeHudKey;
         /// <summary>The GPS's list is this much lower outside a run, for wanted stars and money over it, as a share of the screen's height.</summary>
         public float FreeGpsDown;
+        /// <summary>The compass shows outside a run with no waypoint, too.</summary>
+        public bool FreeCompassAlways;
         public GpsUse Gps;
         /// <summary>A list of the next turns, up to GpsTurns, with its right end and top here, 0 to 1 across and down the screen.</summary>
         public int GpsTurns;
@@ -311,6 +313,7 @@ namespace RivalCars.Heat
                 ForkArrow = Clamp(ini.GetValue("Race", "ForkArrow", 8f), 0f, 60f),
                 FreeHud = ini.GetValue("FreeRoam", "Hud", false),
                 FreeHudKey = KeyName.TryParse(ini.GetValue("FreeRoam", "Key", "Ctrl+Shift+F8"), out Keys freeKey) ? freeKey : Keys.None,
+                FreeCompassAlways = ini.GetValue("FreeRoam", "CompassAlways", false),
                 FreeGpsDown = Clamp(ini.GetValue("FreeRoam", "GpsDown", 8f), 0f, 50f) / 100f,
                 Gps = Enum.TryParse(ini.GetValue("Gps", "Mode", "Auto").Trim(), true, out GpsUse use) && Enum.IsDefined(typeof(GpsUse), use) ? use : GpsUse.Auto,
                 GpsKey = KeyName.TryParse(ini.GetValue("Gps", "Key", "Shift+F8"), out Keys gpsKey) ? gpsKey : Keys.None,

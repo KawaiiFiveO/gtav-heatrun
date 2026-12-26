@@ -40,6 +40,9 @@ namespace RivalCars.Heat
         /// <summary>Turns the GPS on or off. Gives which, for the player to read.</summary>
         public string SwitchGps() => gps.Toggle();
 
+        /// <summary>The waypoint is all that the compass marks outside a run.</summary>
+        public static bool ShowsCompass(HeatConfig config, bool hasWaypoint) => config.ShowCompass && (hasWaypoint || config.FreeCompassAlways);
+
         /// <summary>Call each frame outside a run.</summary>
         public void Update(int now, float dt, HeatConfig config)
         {
@@ -85,7 +88,7 @@ namespace RivalCars.Heat
         void Draw(int now, float dt, Ped player, Vehicle car, HeatConfig config)
         {
             gps.Update(now, dt, car, new GpsNeeds { Health = 1f }, config);
-            if (config.ShowCompass)
+            if (ShowsCompass(config, gps.Waypoint.HasValue))
             {
                 HeatHud.DrawCompass(config, stations, now, car.Position, GameplayCamera.Rotation.Z, null, gps.Waypoint);
             }
