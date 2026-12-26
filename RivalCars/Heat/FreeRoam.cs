@@ -20,7 +20,8 @@ namespace RivalCars.Heat
             {
                 return "mission";
             }
-            return Function.Call<bool>(Hash.IS_CUTSCENE_ACTIVE) || Function.Call<bool>(Hash.IS_CUTSCENE_PLAYING) ? "cutscene" : null;
+            // Playing, not active: a mission's trigger loads its cutscene while the player is near.
+            return Function.Call<bool>(Hash.IS_CUTSCENE_PLAYING) ? "cutscene" : null;
         }
     }
 }
