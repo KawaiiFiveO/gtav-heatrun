@@ -63,6 +63,7 @@
     <Copy SourceFiles="HeatRun.ini" DestinationFolder="$(DeployDir)\scripts" Condition="!Exists('$(DeployDir)\scripts\HeatRun.ini')" />
     <!-- Police voices packed by tools/cop-voices/; not committed. -->
     <Copy SourceFiles="../references/cops-vo/voices.zip" DestinationFolder="$(DeployDir)\scripts\RivalCars" SkipUnchangedFiles="true" Condition="Exists('../references/cops-vo/voices.zip')" />
+    <Copy SourceFiles="../references/cops-vo/voices-addon.zip" DestinationFolder="$(DeployDir)\scripts\RivalCars" SkipUnchangedFiles="true" Condition="Exists('../references/cops-vo/voices-addon.zip')" />
     <Message Importance="high" Text="Deployed to $(DeployDir)\scripts" />
   </Target>
 

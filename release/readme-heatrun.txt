@@ -18,9 +18,10 @@ mods/update/update.rpf/x64/textures/script_txds.rpf/
 These files are required for the custom HUD to function.
 
 Optional: Download and install voices.zip in the scripts/RivalCars/ directory for alternate police
-voiceovers. If not present, standard GTA V police voices will be used.
+voiceovers. If not present, standard GTA V police voices will be used. Also install voices-addon.zip
+if you are using add-on cars and want make/model-specific callouts for them.
 
-Optional: Compatible with DriftPhysicsV for nitro, speedometer, manual transmission, etc.
+Optional: Compatible with DriftPhysicsV for nitro, speedometer, manual transmission, ReShade, etc.
 
 
 Gameplay
@@ -38,10 +39,9 @@ They also take increased damage, so slam them into the walls, and keep driving n
 
 The GPS at the top right lists your next turns, by shortest time: to the goal in a race, to your
 waypoint if you set one, to a Gas Station when your car is damaged or your stake is high, or to the
-nearest race. Shift+F8 to switch destinations, or turn it off. To leave out Gas Stations, or to use it
-in races only, set Mode under [Gps] in HeatRun.ini.
+nearest race. Shift+F8 to switch destinations, or turn it off. Configure under [Gps] in HeatRun.ini.
 
-Ctrl+F8 to switch between the two modes:
+Ctrl+F8 to switch between the two game modes:
 
 Endless - Getting Busted or Wasted respawns you at the nearest gas station.
 YOLO - Getting Busted or Wasted ends your run. You have 5 repairs max.

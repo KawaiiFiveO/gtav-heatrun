@@ -29,8 +29,8 @@ namespace RivalCars.Heat
 
     /// <summary>
     /// Which voice file plays, and when. Files are named by kind and number, as in "bBACKUP_REQUEST_Track #7"; an event with
-    /// no files of its kinds is silent. The kinds aren't those that name streets, places, directions, or cars. With the game's own
-    /// lines, GameLines, a kind is one, and the game picks among its recordings. No game calls.
+    /// no files of its kinds is silent. The kinds aren't those that name streets, places, directions, or cars; those with
+    /// the player's car are in CarVoices. With the game's own lines, GameLines, a kind is one, and the game picks among its recordings. No game calls.
     /// </summary>
     sealed class CopVoices
     {
@@ -78,6 +78,8 @@ namespace RivalCars.Heat
         /// <summary>By kind.</summary>
         readonly Dictionary<string, List<string>> files;
         readonly ISet<string> heard;
+        /// <summary>Some events have files that name the player's car.</summary>
+        readonly bool named;
         string latest;
         readonly IReadOnlyDictionary<CopLine, VoiceLine> lines;
         readonly Random random;
@@ -89,9 +91,14 @@ namespace RivalCars.Heat
         bool wasPlaying;
         int free;
 
-        /// <summary>names are those of the files there, without their extension; heard has those played already, and is kept up to date.</summary>
-        public CopVoices(IEnumerable<string> names, Random random, ISet<string> heard = null) : this(names, random, Lines, heard)
+        /// <summary>names are those of the files there, without their extension; heard has those played already, and is kept up to date. carFiles is CarVoices.Files.</summary>
+        public CopVoices(IEnumerable<string> names, Random random, ISet<string> heard = null, IReadOnlyDictionary<string, List<string>> carFiles = null) : this(names, random, Lines, heard)
         {
+            foreach (KeyValuePair<string, List<string>> kind in carFiles ?? new Dictionary<string, List<string>>())
+            {
+                files[kind.Key] = kind.Value;
+                named = true;
+            }
         }
 
         CopVoices(IEnumerable<string> names, Random random, IReadOnlyDictionary<CopLine, VoiceLine> lines, ISet<string> heard)
@@ -137,8 +144,9 @@ namespace RivalCars.Heat
         /// <summary>
         /// Call each frame, with whether a line plays now. Gives the file to play, or null. An arrest cuts off other lines; the
         /// rest wait for their end. A line's answers follow it, unless a more important line waits.
+        /// With inCar, the player is in the car that lines can name.
         /// </summary>
-        public string Next(int now, bool playing, HeatConfig config)
+        public string Next(int now, bool playing, HeatConfig config, bool inCar = false)
         {
             if (wasPlaying && !playing)
             {
@@ -179,18 +187,31 @@ namespace RivalCars.Heat
             }
             CopLine line = wanted.Keys.Max();
             wanted.Remove(line);
-            string file = Pick(lines[line].Kinds);
+            VoiceLine voice = inCar && named ? NamedLine(line, config.VoiceCars) ?? lines[line] : lines[line];
+            string file = Pick(voice.Kinds);
             if (file != null)
             {
                 said[line] = now;
                 last = line;
                 answers.Clear();
-                foreach (string[] answer in lines[line].Answers)
+                foreach (string[] answer in voice.Answers)
                 {
                     answers.Enqueue(answer);
                 }
             }
             return file;
+        }
+
+        /// <summary>In share of the events, one that names the car; null for none.</summary>
+        VoiceLine NamedLine(CopLine line, float share)
+        {
+            if (!CarVoices.Lines.TryGetValue(line, out VoiceLine[] all) || random.NextDouble() >= share)
+            {
+                return null;
+            }
+            bool IsThere(VoiceLine l) => l.Answers.Concat(new[] { l.Kinds }).All(step => step.Any(files.ContainsKey));
+            VoiceLine[] there = all.Where(IsThere).ToArray();
+            return there.Length > 0 ? there[random.Next(there.Length)] : CarVoices.Spare.TryGetValue(line, out VoiceLine spare) && IsThere(spare) ? spare : null;
         }
 
         bool IsRepeat(CopLine line, int now, HeatConfig config) =>

@@ -12,8 +12,8 @@ namespace RivalCars.Heat
 
         void Want(int now, CopLine line);
 
-        /// <summary>Call each frame.</summary>
-        void Update(int now, HeatConfig config);
+        /// <summary>Call each frame. With inCar, the player is in the run car, which lines can name.</summary>
+        void Update(int now, HeatConfig config, bool inCar);
 
         /// <summary>Leaves out lines that wait.</summary>
         void Clear();
@@ -47,7 +47,7 @@ namespace RivalCars.Heat
 
         public void Clear() => voices.Clear();
 
-        public void Update(int now, HeatConfig config)
+        public void Update(int now, HeatConfig config, bool inCar)
         {
             string next = voices.Next(now, IsSpeaking(now), config);
             if (next == null || !(speaker(GameLines.IsHelicopter(next)) is (Ped ped, int number)))

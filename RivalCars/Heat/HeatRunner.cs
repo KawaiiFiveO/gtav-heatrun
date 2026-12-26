@@ -162,7 +162,7 @@ namespace RivalCars.Heat
                 Guard("update", () =>
                 {
                     Drive(dt);
-                    voices.Update(now, config);
+                    voices.Update(now, config, On && Game.Player.Character.IsInVehicle(car.Car));
                 });
             }
             else
@@ -595,7 +595,7 @@ namespace RivalCars.Heat
             hurt.Reset();
             fleet.Messages = text => Say(text, MessageKind.Info, RunSound.None);
             helicopter = blockShown = helicopterCalled = false;
-            voices.Start(config);
+            voices.Start(config, vehicle, RunSettings.Lines(TextOf(iniPath)).Where(l => l.Section.Equals("VoiceCars", StringComparison.OrdinalIgnoreCase)).Select(l => new KeyValuePair<string, string>(l.Name, l.Value)));
             stations.Reset();
             spots.Reset();
             rivalHits.Clear();
