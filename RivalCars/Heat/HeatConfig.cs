@@ -208,8 +208,8 @@ namespace RivalCars.Heat
         public bool Voices;
         public VoiceSource VoiceSource;
 
-        /// <summary>Shares of the lines for a chase's start, and of orders to stop, that name the car, where there are any.</summary>
-        public float VoiceCarChase, VoiceCarOrders;
+        /// <summary>Shares of the lines for the start of a run's first chase, of later ones, and of orders to stop, that name the car, where there are any.</summary>
+        public float VoiceCarChase, VoiceCarChaseAgain, VoiceCarOrders;
 
         /// <summary>0 to 1; least time between lines, between two for the same kind of event, and between orders to stop and the dispatcher's questions, s, 0 for none.</summary>
         public float VoiceVolume, VoicePause, VoiceRepeat, VoiceOrders, VoiceStatus;
@@ -371,7 +371,8 @@ namespace RivalCars.Heat
                 Voices = ini.GetValue("Voices", "On", true),
                 VoiceSource = Enum.TryParse(ini.GetValue("Voices", "Source", "Auto").Trim(), true, out VoiceSource source) && Enum.IsDefined(typeof(VoiceSource), source) ? source : VoiceSource.Auto,
                 VoiceVolume = Percent(ini, "Voices", "Volume", 30f) / 100f,
-                VoiceCarChase = Percent(ini, "Voices", "CarChase", 40f) / 100f,
+                VoiceCarChase = Percent(ini, "Voices", "CarChase", 60f) / 100f,
+                VoiceCarChaseAgain = Percent(ini, "Voices", "CarChaseAgain", 30f) / 100f,
                 VoiceCarOrders = Percent(ini, "Voices", "CarOrders", 20f) / 100f,
                 VoicePause = Clamp(ini.GetValue("Voices", "Pause", 1f), 0f, 60f),
                 VoiceRepeat = Clamp(ini.GetValue("Voices", "Repeat", 15f), 0f, 600f),

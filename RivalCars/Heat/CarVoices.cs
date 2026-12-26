@@ -15,25 +15,31 @@ namespace RivalCars.Heat
         /// <summary>Between the names of two files that are one sentence.</summary>
         public const char Joint = '|';
 
+        static readonly VoiceLine[] Starts =
+        {
+            new VoiceLine(new[] { Start }, new[] { Whole }),
+            new VoiceLine(new[] { Start }, new[] { FirstHalf }),
+            new VoiceLine(new[] { "bPURSUIT_START_GENERIC" }, new[] { Request }, new[] { Name }),
+        };
+
+        static readonly VoiceLine SpareStart = new VoiceLine(new[] { Start }, new[] { "bCONTROL_PURSUIT_START_GENERIC", "bCONTROL_PURSUIT_START_GENERIC_NIGHT" });
+
         /// <summary>
         /// Each event has one of its lines, of those with files for every step, equally often. The dispatcher's answers are apart, as a
         /// car has one whole sentence, and as many joined ones as there are first halves.
         /// </summary>
         public static readonly Dictionary<CopLine, VoiceLine[]> Lines = new Dictionary<CopLine, VoiceLine[]>
         {
-            [CopLine.Chase] = new[]
-            {
-                new VoiceLine(new[] { Start }, new[] { Whole }),
-                new VoiceLine(new[] { Start }, new[] { FirstHalf }),
-                new VoiceLine(new[] { "bPURSUIT_START_GENERIC" }, new[] { Request }, new[] { Name }),
-            },
+            [CopLine.Chase] = Starts,
+            [CopLine.ChaseAgain] = Starts,
             [CopLine.Order] = new[] { new VoiceLine(new[] { Order }) },
         };
 
         /// <summary>For an event with none of those, as for a car that only officers name.</summary>
         public static readonly Dictionary<CopLine, VoiceLine> Spare = new Dictionary<CopLine, VoiceLine>
         {
-            [CopLine.Chase] = new VoiceLine(new[] { Start }, new[] { "bCONTROL_PURSUIT_START_GENERIC", "bCONTROL_PURSUIT_START_GENERIC_NIGHT" }),
+            [CopLine.Chase] = SpareStart,
+            [CopLine.ChaseAgain] = SpareStart,
         };
 
         /// <summary>By kind, the files for a car; there is every file in the pack.</summary>

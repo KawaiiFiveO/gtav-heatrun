@@ -77,7 +77,7 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { 98.4f / 100f, 1.8f / 100f, 0.4f }, new[] { c.GpsX, c.GpsY, c.GasHealth });
                 Assert.True(c.Voices);
                 Assert.Equal(VoiceSource.Auto, c.VoiceSource);
-                Assert.Equal(new[] { 0.4f, 0.2f }, new[] { c.VoiceCarChase, c.VoiceCarOrders });
+                Assert.Equal(new[] { 0.6f, 0.3f, 0.2f }, new[] { c.VoiceCarChase, c.VoiceCarChaseAgain, c.VoiceCarOrders });
                 Assert.Equal((2, Keys.None), (c.ExcessHeat, c.EndRun));
                 Assert.Equal(new[] { 0.3f, 1f, 15f, 25f, 60f }, new[] { c.VoiceVolume, c.VoicePause, c.VoiceRepeat, c.VoiceOrders, c.VoiceStatus });
                 Assert.Equal(new[] { 2, 3, 4, 4, 5, 6 }, c.Patrols);

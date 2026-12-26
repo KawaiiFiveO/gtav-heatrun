@@ -187,7 +187,7 @@ namespace RivalCars.Heat
             }
             CopLine line = wanted.Keys.Max();
             wanted.Remove(line);
-            VoiceLine voice = inCar && named ? NamedLine(line, line == CopLine.Order ? config.VoiceCarOrders : config.VoiceCarChase) ?? lines[line] : lines[line];
+            VoiceLine voice = inCar && named ? NamedLine(line, line == CopLine.Order ? config.VoiceCarOrders : line == CopLine.ChaseAgain ? config.VoiceCarChaseAgain : config.VoiceCarChase) ?? lines[line] : lines[line];
             string file = Pick(voice.Kinds);
             if (file != null)
             {

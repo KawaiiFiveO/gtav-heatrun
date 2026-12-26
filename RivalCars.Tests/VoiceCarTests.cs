@@ -101,7 +101,7 @@ namespace RivalCars.Tests
         /// <summary>What's said for count events, each with its answers.</summary>
         static List<List<string>> Say(VoiceCar car, CopLine line, int count, string share = "100", bool inCar = true)
         {
-            HeatConfig config = HeatSettings.From("[Voices]\nCarChase = " + share + "\nCarOrders = " + share + "\n");
+            HeatConfig config = HeatSettings.From("[Voices]\nCarChase = " + share + "\nCarChaseAgain = " + share + "\nCarOrders = " + share + "\n");
             var voices = new CopVoices(Generic, new Random(3), null, CarFiles(car));
             var said = new List<List<string>>();
             for (int i = 1; i <= count; i++)
@@ -125,9 +125,17 @@ namespace RivalCars.Tests
         [Fact]
         public void AChaseStartsWithTheCarsModel()
         {
+            foreach (CopLine line in new[] { CopLine.Chase, CopLine.ChaseAgain })
+            {
+                StartsWithTheModel(line);
+            }
+        }
+
+        static void StartsWithTheModel(CopLine line)
+        {
             VoiceCar car = Find("FD", "Mazda RX-7(FD3S)", "Honda");
             var own = new HashSet<string>(Lines("car_lines.csv").Where(l => l.EndsWith(",Mazda RX-7", StringComparison.Ordinal)).Select(l => l.Split(',')[0]));
-            List<List<string>> said = Say(car, CopLine.Chase, 60);
+            List<List<string>> said = Say(car, line, 60);
             Assert.All(said, s => Assert.True(s.Count == 2 || s.Count == 3));
             Assert.All(said, s => Assert.Contains(s, Names));
             Assert.All(said.SelectMany(s => s).Where(Names), f => Assert.Contains(f.Split(CarVoices.Joint).Last(), own));
@@ -211,8 +219,25 @@ namespace RivalCars.Tests
         public void ChasesAndOrdersHaveTheirOwnShares()
         {
             VoiceCar car = Find("FD", "Mazda RX-7(FD3S)", "Honda");
-            int Named(CopLine line, string ini) => Say(car, line, 50, ini).Count(s => s.Any(Names));
-            Assert.Equal((50, 0), (Named(CopLine.Chase, "100\nCarOrders = 0"), Named(CopLine.Order, "100\nCarOrders = 0")));
+            int Named(CopLine line, string own)
+            {
+                HeatConfig config = HeatSettings.From("[Voices]\nCarChase = 0\nCarChaseAgain = 0\nCarOrders = 0\n".Replace(own + " = 0", own + " = 100"));
+                var voices = new CopVoices(Generic, new Random(3), null, CarFiles(car));
+                return Enumerable.Range(1, 50).Count(i =>
+                {
+                    voices.Clear();
+                    voices.Want(i * 100000, line);
+                    string first = voices.Next(i * 100000, false, config, true);
+                    return first.StartsWith("v", StringComparison.Ordinal) || first.StartsWith("bPURSUIT_START_GENERIC", StringComparison.Ordinal) && line == CopLine.ChaseAgain;
+                });
+            }
+            foreach ((CopLine line, string own) in new[] { (CopLine.ChaseAgain, "CarChaseAgain"), (CopLine.Order, "CarOrders") })
+            {
+                Assert.Equal(50, Named(line, own));
+                Assert.All(new[] { "CarChase", "CarChaseAgain", "CarOrders" }.Where(k => k != own), k => Assert.Equal(0, Named(line, k)));
+            }
+            Assert.InRange(Named(CopLine.Chase, "CarChase"), 20, 50);
+            Assert.Equal(0, Named(CopLine.Chase, "CarChaseAgain"));
         }
 
         /// <summary>Every model has lines for a chase's start, and every make for orders.</summary>
