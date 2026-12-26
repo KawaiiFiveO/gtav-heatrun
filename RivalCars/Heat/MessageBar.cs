@@ -5,10 +5,10 @@ namespace RivalCars.Heat
 {
     enum MessageKind { Info, Points, Heat, Money, Police, Bad }
 
-    /// <summary>One message: text, and a value on its right, such as points; empty for none.</summary>
+    /// <summary>One message: text, and a value on its right, such as points, with a smaller one after it; empty for none.</summary>
     sealed class Message
     {
-        public string Text, Value;
+        public string Text, Value, Extra;
         public MessageKind Kind;
         public int At;
     }
@@ -22,9 +22,9 @@ namespace RivalCars.Heat
 
         readonly List<Message> messages = new List<Message>();
 
-        public void Add(int now, string text, string value, MessageKind kind)
+        public void Add(int now, string text, string value, MessageKind kind, string extra = "")
         {
-            messages.Add(new Message { Text = text, Value = value, Kind = kind, At = now });
+            messages.Add(new Message { Text = text, Value = value, Extra = extra, Kind = kind, At = now });
             if (messages.Count > MostRows)
             {
                 messages.RemoveAt(0);

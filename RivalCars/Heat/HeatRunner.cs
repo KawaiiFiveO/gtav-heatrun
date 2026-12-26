@@ -112,6 +112,11 @@ namespace RivalCars.Heat
                 Guard("race key", CallRace);
                 return true;
             }
+            if (On && config.EndRun != Keys.None && key == config.EndRun)
+            {
+                Guard("end key", GiveUp);
+                return true;
+            }
             if (GpsSwitches && config.GpsKey != Keys.None && key == config.GpsKey)
             {
                 Guard("GPS key", SwitchGps);
@@ -637,6 +642,13 @@ namespace RivalCars.Heat
             }
         }
 
+        /// <summary>Debug: ends the run at once, in a chase, too.</summary>
+        void GiveUp()
+        {
+            log.Event(I($"ended by the debug key: {score.Lose()} lost"));
+            End();
+        }
+
         void End()
         {
             score.CashOut();
@@ -898,10 +910,15 @@ namespace RivalCars.Heat
         void UpdatePursuit(float dt, Ped player, Entity target)
         {
             PursuitChange change = pursuit.Update(dt, IsPursued(player, target), config.LostAfter, config.EscapeTime[heat.Level], config.SearchTime);
-            if (pursuit.State == Pursuit.Chase && heat.Chase(dt))
+            if (pursuit.State == Pursuit.Chase)
             {
-                log.Event(I($"Heat {heat.Level} by time in the chase"));
-                SayHeat();
+                if (heat.Chase(dt))
+                {
+                    log.Event(I($"Heat {heat.Level} by time in the chase"));
+                    SayHeat();
+                }
+                // With no message, as it comes all the time.
+                score.ExcessHeat(heat.TakeExcess());
             }
             if (change == PursuitChange.None)
             {
@@ -925,8 +942,9 @@ namespace RivalCars.Heat
 
         void Gain(string what, int points, bool levelUp, RunSound sound)
         {
-            log.Event(I($"{what} +{points}, Heat {heat.Level}, meter {heat.Meter:0}"));
-            Say(what, MessageKind.Points, sound, I($"+{points:N0}"));
+            int excess = score.ExcessHeat(heat.TakeExcess());
+            log.Event(I($"{what} +{points}, excess Heat +{excess}, Heat {heat.Level}, meter {heat.Meter:0}"));
+            Say(what, MessageKind.Points, sound, I($"+{points:N0}"), excess > 0 ? I($"+{excess:N0}") : "");
             if (levelUp)
             {
                 SayHeat();
@@ -990,10 +1008,10 @@ namespace RivalCars.Heat
             }
         }
 
-        /// <summary>A message at the bottom of the screen, with a value on its right, and a sound.</summary>
-        void Say(string text, MessageKind kind, RunSound sound, string value = "")
+        /// <summary>A message at the bottom of the screen, with a value on its right, a smaller one after it, and a sound.</summary>
+        void Say(string text, MessageKind kind, RunSound sound, string value = "", string extra = "")
         {
-            messages.Add(now, text, value, kind);
+            messages.Add(now, text, value, kind, extra);
             sounds.Want(now, sound);
         }
 

@@ -67,7 +67,7 @@ namespace RivalCars.Tests
             Enumerable.Range(0, 20).ToList().ForEach(i => heli.Update(1f, true, true, 45f, 120f, 0f));
             var messages = new MessageBar();
             messages.Add(1000, "Clean takedown", "+700", MessageKind.Points);
-            messages.Add(1000, "Takedown x3", "+1,400", MessageKind.Points);
+            messages.Add(1000, "Takedown x3", "+1,400", MessageKind.Points, "+30");
             messages.Add(1000, "Reinforcements arriving", "", MessageKind.Police);
             var draw = new RecordingDraw(config, screen, textured);
             var near = new RivalRow { Name = "Nelly", Car = "F40", Lead = 212f };
@@ -693,6 +693,17 @@ namespace RivalCars.Tests
             Assert.Equal(solid ? 255 : 150, draw.Items.Single(i => i.Name == "rect").Color.A);
             // The car's name is at 3/4 of the rest.
             Assert.Equal(solid ? new[] { 191, 255 } : new[] { 112, 150 }, draw.Items.Where(i => i.Name == HudFont.Texture).Select(i => (int)i.Color.A).Distinct().OrderBy(a => a));
+        }
+
+        /// <summary>After the points, and smaller.</summary>
+        [Fact]
+        public void PointsForExcessHeatAreSmaller()
+        {
+            List<RecordingDraw.Item> texts = Busy(Usual, false).Items.Where(i => i.Name == "text").ToList();
+            RecordingDraw.Item points = texts.Single(i => i.Text == "+1,400"), excess = texts.Single(i => i.Text == "+30");
+            Assert.Equal(points.Y, excess.Y, 2);
+            Assert.InRange(excess.Height / points.Height, 0.6f, 0.9f);
+            Assert.True(excess.X - excess.Width / 2f > points.X + points.Width / 2f);
         }
 
         [Fact]

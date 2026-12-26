@@ -101,7 +101,7 @@ namespace RivalCars.Tests
         /// <summary>What's said for count events, each with its answers.</summary>
         static List<List<string>> Say(VoiceCar car, CopLine line, int count, string share = "100", bool inCar = true)
         {
-            HeatConfig config = HeatSettings.From("[Voices]\nCarShare = " + share + "\n");
+            HeatConfig config = HeatSettings.From("[Voices]\nCarChase = " + share + "\nCarOrders = " + share + "\n");
             var voices = new CopVoices(Generic, new Random(3), null, CarFiles(car));
             var said = new List<List<string>>();
             for (int i = 1; i <= count; i++)
@@ -151,7 +151,7 @@ namespace RivalCars.Tests
         [Fact]
         public void CarLinesHeardInARunWaitInTheNext()
         {
-            HeatConfig config = HeatSettings.From("[Voices]\nCarShare = 100\n");
+            HeatConfig config = HeatSettings.From("[Voices]\nCarOrders = 100\n");
             Dictionary<string, List<string>> files = CarFiles(Find("xj220", "", "JAGUAR"));
             int count = files["vREQUEST_SURRENDER_MAKE"].Count;
             var heard = new HashSet<string>();
@@ -205,6 +205,14 @@ namespace RivalCars.Tests
             Assert.DoesNotContain(Say(car, CopLine.Order, 40, inCar: false).SelectMany(s => s), Names);
             Assert.DoesNotContain(Say(null, CopLine.Chase, 40).SelectMany(s => s), Names);
             Assert.DoesNotContain(Say(car, CopLine.Found, 40).SelectMany(s => s), Names);
+        }
+
+        [Fact]
+        public void ChasesAndOrdersHaveTheirOwnShares()
+        {
+            VoiceCar car = Find("FD", "Mazda RX-7(FD3S)", "Honda");
+            int Named(CopLine line, string ini) => Say(car, line, 50, ini).Count(s => s.Any(Names));
+            Assert.Equal((50, 0), (Named(CopLine.Chase, "100\nCarOrders = 0"), Named(CopLine.Order, "100\nCarOrders = 0")));
         }
 
         /// <summary>Every model has lines for a chase's start, and every make for orders.</summary>

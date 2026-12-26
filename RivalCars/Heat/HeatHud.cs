@@ -191,7 +191,7 @@ namespace RivalCars.Heat
         /// <summary>Messages over the chase, the latest lowest.</summary>
         public static void DrawMessages(HeatConfig config, MessageBar bar, int now)
         {
-            const float Lowest = -74f, Apart = 42f, High = 35f, Letters = 16.5f, Icon = 46f, Between = 10f, Middle = 22f, Least = 460f, Slide = 11f;
+            const float Lowest = -74f, Apart = 42f, High = 35f, Letters = 16.5f, Icon = 46f, Between = 10f, Middle = 22f, Least = 460f, Slide = 11f, Small = 12.5f, Apiece = 9f;
             List<(Message Message, float Shown)> rows = bar.Rows(now).ToList();
             Draw.At(config.ChaseX, config.ChaseY, config.HudScale);
             float y = Lowest - Apart * (rows.Count - 1);
@@ -200,8 +200,8 @@ namespace RivalCars.Heat
                 Color Faded(Color color) => Color.FromArgb((int)(color.A * shown), color);
                 (string icon, Color band) = LookOf(message.Kind);
                 // Units stay small letters, as elsewhere.
-                string text = message.Text.ToUpperInvariant().Replace("KM/H", "km/h"), value = message.Value;
-                float left = Icon + Between + Draw.WidthOf(text, Letters), wide = left + (value.Length > 0 ? Middle + Draw.WidthOf(value, Letters) : 0f), x = -wide / 2f, middle = y + Slide * (1f - shown);
+                string text = message.Text.ToUpperInvariant().Replace("KM/H", "km/h"), value = message.Value, extra = message.Extra;
+                float left = Icon + Between + Draw.WidthOf(text, Letters), end = left + (value.Length > 0 ? Middle + Draw.WidthOf(value, Letters) : 0f), wide = end + (extra.Length > 0 ? Apiece + Draw.WidthOf(extra, Small) : 0f), x = -wide / 2f, middle = y + Slide * (1f - shown);
                 Draw.Band(0f, middle, Math.Max(Least, wide + 210f), High, Faded(Color.FromArgb(215, band)));
                 Draw.Texture("diamond", x + Icon / 2f, middle, Icon, Icon, Faded(Plain));
                 Draw.Icon(icon, x + Icon / 2f, middle, 21f, Faded(Dark));
@@ -209,6 +209,10 @@ namespace RivalCars.Heat
                 if (value.Length > 0)
                 {
                     Draw.Text(value, x + left + Middle, middle, Letters, Faded(Money));
+                }
+                if (extra.Length > 0)
+                {
+                    Draw.Text(extra, x + end + Apiece, middle, Small, Faded(Soft));
                 }
                 y += Apart;
             }

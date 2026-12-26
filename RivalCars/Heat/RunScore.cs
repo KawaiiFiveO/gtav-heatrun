@@ -8,6 +8,8 @@ namespace RivalCars.Heat
         readonly HeatConfig config;
         readonly int oldBest;
         int comboEnd;
+        /// <summary>Of a point, from excess Heat.</summary>
+        float rest;
 
         /// <summary>best is the most winnings of a run in the same mode.</summary>
         public RunScore(HeatConfig config, int best)
@@ -58,6 +60,15 @@ namespace RivalCars.Heat
         public int Roadblock() => Add(config.Roadblock, 0);
 
         public int RivalWreck(int heat) => Add(config.RivalWreck, heat);
+
+        /// <summary>Heat gained past a full meter at the highest level, %: whole points, with what's left kept for the next, and no Heat bonus.</summary>
+        public int ExcessHeat(float percent)
+        {
+            rest += percent * config.ExcessHeat;
+            int points = (int)rest;
+            rest -= points;
+            return Add(points, 0);
+        }
 
         /// <summary>Returns the points cashed out.</summary>
         public int CashOut()

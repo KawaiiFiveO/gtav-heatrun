@@ -77,7 +77,8 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { 98.4f / 100f, 1.8f / 100f, 0.4f }, new[] { c.GpsX, c.GpsY, c.GasHealth });
                 Assert.True(c.Voices);
                 Assert.Equal(VoiceSource.Auto, c.VoiceSource);
-                Assert.Equal(0.3f, c.VoiceCars, 4);
+                Assert.Equal(new[] { 0.4f, 0.2f }, new[] { c.VoiceCarChase, c.VoiceCarOrders });
+                Assert.Equal((2, Keys.None), (c.ExcessHeat, c.EndRun));
                 Assert.Equal(new[] { 0.3f, 1f, 15f, 25f, 60f }, new[] { c.VoiceVolume, c.VoicePause, c.VoiceRepeat, c.VoiceOrders, c.VoiceStatus });
                 Assert.Equal(new[] { 2, 3, 4, 4, 5, 6 }, c.Patrols);
                 Assert.Equal(new[] { 2, 3, 4, 5, 6, 8 }, c.Cops);
@@ -429,6 +430,43 @@ namespace RivalCars.Tests
             Assert.Equal(HeatMeter.MaxLevel, heat.Level);
             Assert.Equal(100f, heat.Meter);
         }
+
+        [Fact]
+        public void PastTheTopLevelTheRestIsExcess()
+        {
+            HeatMeter heat = New("[Heat]\nHeatTakedown = 80\nHeatChase = 0.5\n");
+            for (int i = 0; i < 6; i++)
+            {
+                heat.Takedown(false);
+                Assert.Equal(0f, heat.TakeExcess());
+            }
+            // 560%: 60 over the 5 levels.
+            Assert.True(heat.Takedown(false));
+            Assert.Equal(60f, heat.TakeExcess(), 3);
+            Assert.Equal(0f, heat.TakeExcess());
+            heat.Takedown(false);
+            heat.Chase(10f);
+            Assert.Equal(85f, heat.TakeExcess(), 3);
+            Assert.Equal(100f, heat.Meter);
+        }
+
+        /// <summary>At 60 frames per second, each gives less than a point.</summary>
+        [Fact]
+        public void ExcessHeatGivesPointsWithNoBonus()
+        {
+            var score = new RunScore(HeatSettings.From(""), 0);
+            Assert.Equal(30, score.ExcessHeat(15f));
+            Assert.Equal(30, score.Stakes);
+            for (int i = 0; i < 60 * 20; i++)
+            {
+                score.ExcessHeat(0.5f / 60f);
+            }
+            Assert.InRange(score.Stakes, 49, 50);
+            Assert.Equal(0, new RunScore(HeatSettings.From("[Score]\nExcessHeat = 0\n"), 0).ExcessHeat(50f));
+        }
+
+        [Fact]
+        public void EndRunIsADebugKey() => Assert.Equal(Keys.Control | Keys.Alt | Keys.F8, HeatSettings.From("[Debug]\nEndRun = Ctrl+Alt+F8\n").EndRun);
 
         [Theory]
         [InlineData(0, 0f)]

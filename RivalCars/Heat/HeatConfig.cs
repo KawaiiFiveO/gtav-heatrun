@@ -23,6 +23,8 @@ namespace RivalCars.Heat
         public Keys Start;
         /// <summary>Debug: calls rivals for a race.</summary>
         public Keys Race;
+        /// <summary>Debug: ends a run at once, in a chase, too, with the stakes lost.</summary>
+        public Keys EndRun;
         /// <summary>For the next run, switched by a key; and repairs in a Yolo run.</summary>
         public RunMode Mode;
         public Keys SwitchMode;
@@ -41,6 +43,8 @@ namespace RivalCars.Heat
         /// <summary>1st to 3rd place in a race.</summary>
         public int[] Races;
         public int Takedown, CleanTakedown, ComboStep, TrapPerKmh, Escape, EscapePerSecond, RivalWreck, Roadblock;
+        /// <summary>For each % of Heat past a full meter at the highest level.</summary>
+        public int ExcessHeat;
         /// <summary>s.</summary>
         public float ComboTime;
         /// <summary>Points factor of a race started during a chase.</summary>
@@ -204,8 +208,8 @@ namespace RivalCars.Heat
         public bool Voices;
         public VoiceSource VoiceSource;
 
-        /// <summary>Share of the lines for a chase's start and orders to stop that name the car, where there are any.</summary>
-        public float VoiceCars;
+        /// <summary>Shares of the lines for a chase's start, and of orders to stop, that name the car, where there are any.</summary>
+        public float VoiceCarChase, VoiceCarOrders;
 
         /// <summary>0 to 1; least time between lines, between two for the same kind of event, and between orders to stop and the dispatcher's questions, s, 0 for none.</summary>
         public float VoiceVolume, VoicePause, VoiceRepeat, VoiceOrders, VoiceStatus;
@@ -221,6 +225,7 @@ namespace RivalCars.Heat
                 On = ini.GetValue("HeatRun", "On", true),
                 Start = KeyName.TryParse(ini.GetValue("HeatRun", "Start", "F8"), out Keys start) ? start : Keys.None,
                 Race = KeyName.TryParse(ini.GetValue("Debug", "Race", "None"), out Keys race) ? race : Keys.None,
+                EndRun = KeyName.TryParse(ini.GetValue("Debug", "EndRun", "None"), out Keys end) ? end : Keys.None,
                 Mode = Enum.TryParse(ini.GetValue("HeatRun", "Mode", "Endless").Trim(), true, out RunMode mode) && Enum.IsDefined(typeof(RunMode), mode) ? mode : RunMode.Endless,
                 SwitchMode = KeyName.TryParse(ini.GetValue("HeatRun", "SwitchMode", "Ctrl+F8"), out Keys change) ? change : Keys.None,
                 Repairs = (int)Clamp(ini.GetValue("HeatRun", "Repairs", 5f), 0f, 100f),
@@ -244,6 +249,7 @@ namespace RivalCars.Heat
                 EscapePerSecond = Points(ini, "EscapePerSecond", 10),
                 RivalWreck = Points(ini, "RivalWreck", 250),
                 Roadblock = Points(ini, "Roadblock", 150),
+                ExcessHeat = Points(ini, "ExcessHeat", 2),
                 HotRace = Clamp(ini.GetValue("Score", "HotRace", 1.5f), 1f, 10f),
                 Patrols = Levels(ini, "Patrols", 0f, 12f, 2, 3, 4, 4, 5, 6).Select(n => (int)n).ToArray(),
                 Cops = Levels(ini, "Cops", 1f, 12f, 2, 3, 4, 5, 6, 8).Select(n => (int)n).ToArray(),
@@ -365,7 +371,8 @@ namespace RivalCars.Heat
                 Voices = ini.GetValue("Voices", "On", true),
                 VoiceSource = Enum.TryParse(ini.GetValue("Voices", "Source", "Auto").Trim(), true, out VoiceSource source) && Enum.IsDefined(typeof(VoiceSource), source) ? source : VoiceSource.Auto,
                 VoiceVolume = Percent(ini, "Voices", "Volume", 30f) / 100f,
-                VoiceCars = Percent(ini, "Voices", "CarShare", 30f) / 100f,
+                VoiceCarChase = Percent(ini, "Voices", "CarChase", 40f) / 100f,
+                VoiceCarOrders = Percent(ini, "Voices", "CarOrders", 20f) / 100f,
                 VoicePause = Clamp(ini.GetValue("Voices", "Pause", 1f), 0f, 60f),
                 VoiceRepeat = Clamp(ini.GetValue("Voices", "Repeat", 15f), 0f, 600f),
                 VoiceOrders = Clamp(ini.GetValue("Voices", "Orders", 25f), 0f, 600f),
