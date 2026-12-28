@@ -1190,8 +1190,15 @@ namespace RivalCars.Heat
             {
                 log.Event(I($"clocked at {kmh} km/h"));
                 Offend("speed trap");
-                trapUntil = now + TrapMs;
-                police.Adopt(now, officer, config, heat.Level);
+                if (config.NoPolice)
+                {
+                    CopFleet.Dismiss(officer);
+                }
+                else
+                {
+                    trapUntil = now + TrapMs;
+                    police.Adopt(now, officer, config, heat.Level);
+                }
                 if (kmh >= config.TrapSpeed)
                 {
                     int points = score.Trap(kmh, heat.Level);

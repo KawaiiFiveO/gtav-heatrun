@@ -263,10 +263,13 @@ namespace RivalCars.Heat
         /// <summary>Debug features.</summary>
         public bool Log, Overlay;
 
+        /// <summary>Debug: runs with no police. Patrols and RoadPatrol are 0, and a chase needs police that see the player.</summary>
+        public bool NoPolice;
+
         public static HeatConfig Load(string path)
         {
             IniFile ini = IniFile.Load(path);
-            return new HeatConfig
+            var config = new HeatConfig
             {
                 On = ini.GetValue("HeatRun", "On", true),
                 Start = KeyName.TryParse(ini.GetValue("HeatRun", "Start", "F8"), out Keys start) ? start : Keys.None,
@@ -374,6 +377,7 @@ namespace RivalCars.Heat
                 MostDent = Clamp(ini.GetValue("Busted", "MostDent", 5f), 0f, 100f) / 100f,
                 Log = ini.GetValue("Debug", "Log", false),
                 Overlay = ini.GetValue("Debug", "Overlay", false),
+                NoPolice = ini.GetValue("Debug", "NoPolice", false),
                 HeliFrom = (int)Clamp(ini.GetValue("Police", "HeliFrom", 4f), 0f, 6f),
                 HeliShortest = Clamp(ini.GetValue("Police", "HeliShortest", 50f), 5f, 600f),
                 HeliLongest = Clamp(ini.GetValue("Police", "HeliLongest", 70f), 5f, 600f),
@@ -465,6 +469,12 @@ namespace RivalCars.Heat
                 VoiceOrders = Clamp(ini.GetValue("Voices", "Orders", 25f), 0f, 600f),
                 VoiceStatus = Clamp(ini.GetValue("Voices", "Status", 60f), 0f, 600f),
             };
+            if (config.NoPolice)
+            {
+                config.Patrols = new int[config.Patrols.Length];
+                config.RoadPatrol = new int[config.RoadPatrol.Length];
+            }
+            return config;
         }
 
         static readonly string[] DefaultCars =

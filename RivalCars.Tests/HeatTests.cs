@@ -38,6 +38,7 @@ namespace RivalCars.Tests
                 Assert.Equal(20, c.GuideWidth);
                 Assert.Equal(new[] { 1500f, 6f, 20f, 10f }, new[] { c.RaceBehind, c.RaceForfeit, c.RaceLast, c.HeliDelay });
                 Assert.Equal(Keys.None, c.Intro);
+                Assert.False(c.NoPolice);
                 Assert.True(c.DuelIntro);
                 Assert.Equal(0.25f, c.DuelVolume);
                 Assert.Equal(new[] { 0.5f, 2500f, 0.5f, 300f, 200f, 120f }, new[] { c.JoinChance, c.JoinUntil, c.DuelChance, c.DuelEvery, c.DuelLead, c.DuelTime });
@@ -232,6 +233,15 @@ namespace RivalCars.Tests
 
         [Fact]
         public void KeyCanBeTurnedOff() => Assert.Equal(Keys.None, HeatSettings.From("[HeatRun]\nStart = None\n").Start);
+
+        [Fact]
+        public void NoPoliceLeavesOutPatrols()
+        {
+            HeatConfig c = HeatSettings.From("[Debug]\nNoPolice = true\n[Police]\nPatrols2 = 5\nRoadPatrol5 = 3\n");
+            Assert.True(c.NoPolice);
+            Assert.Equal(new int[6], c.Patrols);
+            Assert.Equal(new int[6], c.RoadPatrol);
+        }
 
         [Fact]
         public void RaceKeyIsADebugKey() => Assert.Equal(Keys.Shift | Keys.F8, HeatSettings.From("[Debug]\nRace = Shift+F8\n").Race);
