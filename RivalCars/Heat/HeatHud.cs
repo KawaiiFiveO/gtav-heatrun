@@ -81,6 +81,58 @@ namespace RivalCars.Heat
             }
         }
 
+        /// <summary>A rival's name, centered over a place 0 to 1 across and down the screen; size is NameTag's, and shown is 0 to 1.</summary>
+        public static void DrawName(HeatConfig config, string name, float x, float y, float size, float shown)
+        {
+            // Makes NameTag's sizes those of names on arrows.
+            const float Capitals = 34f, Over = 8f;
+            float high = Capitals * size;
+            Draw.At(x, y, config.HudScale);
+            Draw.Text(name.ToUpperInvariant(), 0f, -Over - high / 2f, high, Color.FromArgb((int)(255f * shown), Plain), Align.Center);
+        }
+
+        /// <summary>Rivals out of view, along the bottom of the screen: colors as in the list, and the closest on top. Names stay off the map and the line of a chase.</summary>
+        public static void DrawArrows(HeatConfig config, IEnumerable<EdgeArrow> arrows, bool chase)
+        {
+            // Sizes are of the largest arrow; Share, Tip, and Top are of the texture.
+            const float Wide = 72f, Share = 0.84f, Tip = 0.24f, Top = 0.22f, Under = 7f, Letters = 17f, Least = 11f, Over = 6f, Apart = 8f, LineWide = 600f, LineHigh = 38f, MapWide = 280f;
+            float size = config.RivalArrows, half = Draw.ScreenWidth / 2f / config.HudScale, reach = Math.Max(0f, half - Wide * size / 2f - Apart);
+            float XOf(float share) => (share - 0.5f) * 2f * half;
+            float YOf(float share) => (share - 1f) * HudDraw.ScreenHeight / config.HudScale;
+            var taken = new List<(float Middle, float Wide, float Bottom)>();
+            if (chase)
+            {
+                taken.Add((XOf(config.ChaseX), LineWide, YOf(config.ChaseY) + LineHigh / 2f));
+            }
+            if (config.ShowMap && Draw.HasMap)
+            {
+                taken.Add((XOf(MapHud.MiddleX(config)), MapWide, YOf(config.MapY) + MapHud.BottomAt(config)));
+            }
+            List<EdgeArrow> shown = arrows.Where(a => a.Shown > 0f).OrderBy(a => a.Size).ToList();
+            Draw.At(0.5f, 1f, config.HudScale);
+            foreach (EdgeArrow arrow in shown)
+            {
+                float side = Wide / Share * arrow.Size * size;
+                Draw.Opacity = arrow.Shown;
+                Draw.Texture("chevron", arrow.Across * reach, -Under - Tip * side, side, side, arrow.Leading ? Safe : Pink);
+            }
+            var names = new List<(float X, float Wide)>();
+            // Closer rivals keep their names.
+            foreach (EdgeArrow arrow in Enumerable.Reverse(shown))
+            {
+                string text = (arrow.Name.Length > 0 ? arrow.Name : "Rival").ToUpperInvariant();
+                float high = Math.Max(Least, Letters * arrow.Size * size), wide = Draw.WidthOf(text, high), most = Math.Max(0f, half - wide / 2f - Apart);
+                float x = Math.Max(-most, Math.Min(most, arrow.Across * reach)), y = -Under - (Tip + Top) * Wide / Share * arrow.Size * size - Over - high / 2f;
+                if (taken.All(t => y - high / 2f > t.Bottom || Math.Abs(x - t.Middle) > (t.Wide + wide) / 2f) && names.All(n => Math.Abs(n.X - x) > (n.Wide + wide) / 2f + Apart))
+                {
+                    names.Add((x, wide));
+                    Draw.Opacity = arrow.Shown;
+                    Draw.Text(text, x, y, high, Plain, Align.Center);
+                }
+            }
+            Draw.Opacity = 1f;
+        }
+
         /// <summary>
         /// The run car's health, with the repairs left where they're counted; and the player's, on foot. sway is the map's, for over
         /// it. hurt is HurtWatch's, for a car's health that isn't always there: repairs then have its place, and it's over them.

@@ -186,6 +186,9 @@ namespace RivalCars.Heat
         /// <summary>Outside a race, rivals in the list are at full strength; otherwise, faint, as those not in the race are in one.</summary>
         public bool SolidRivals;
 
+        /// <summary>Size of the arrows for the race's rivals out of view, 0 for none; and distance where they start to fade out, m.</summary>
+        public float RivalArrows, RivalArrowRange;
+
         public CarHealthShown CarHealth;
         /// <summary>How long it shows after damage, s.</summary>
         public float CarHealthTime;
@@ -357,13 +360,15 @@ namespace RivalCars.Heat
                 ChaseX = Percent(ini, "Hud", "ChaseX", 50f) / 100f,
                 ChaseY = Percent(ini, "Hud", "ChaseY", 93.7f) / 100f,
                 SolidRivals = ini.GetValue("Hud", "SolidRivals", true),
+                RivalArrows = Clamp(ini.GetValue("Hud", "RivalArrows", 1f), 0f, 3f),
+                RivalArrowRange = Clamp(ini.GetValue("Hud", "RivalArrowRange", 100f), 20f, 500f),
                 CarHealth = Enum.TryParse(ini.GetValue("Hud", "CarHealth", "Always").Trim(), true, out CarHealthShown health) && Enum.IsDefined(typeof(CarHealthShown), health) ? health : CarHealthShown.Always,
                 CarHealthTime = Clamp(ini.GetValue("Hud", "CarHealthTime", 4f), 0f, 60f),
                 CarX = Percent(ini, "Hud", "CarX", 1.6f) / 100f,
                 CarY = Percent(ini, "Hud", "CarY", 77.6f) / 100f,
                 ShowMap = ini.GetValue("Map", "On", true),
-                MapX = Percent(ini, "Map", "MapX", 9.6f) / 100f,
-                MapY = Percent(ini, "Map", "MapY", 80.9f) / 100f,
+                MapX = Percent(ini, "Map", "MapX", 11.6f) / 100f,
+                MapY = Percent(ini, "Map", "MapY", 78.9f) / 100f,
                 MapRadius = Clamp(ini.GetValue("Map", "MapRadius", 112f), 50f, 400f),
                 MapNear = Clamp(ini.GetValue("Map", "MapNear", 200f), 50f, 2000f),
                 MapFar = Clamp(ini.GetValue("Map", "MapFar", 450f), 50f, 2000f),

@@ -58,6 +58,8 @@ namespace RivalCars.Heat
         readonly DriveByWatch driveBy;
         readonly HeatBar heatBar = new HeatBar();
         readonly HurtWatch hurt = new HurtWatch();
+        /// <summary>By the rival's Id.</summary>
+        readonly Dictionary<int, EdgeArrow> arrows = new Dictionary<int, EdgeArrow>();
         readonly PadButtons gpsPad = new PadButtons();
         readonly FreeHud freeHud;
         HeatConfig config;
@@ -462,12 +464,39 @@ namespace RivalCars.Heat
             }
             HeatHud.Draw.Opacity = 1f;
             HeatHud.DrawPursuit(config, pursuit, police.Active.Count(), police.Heli, bust.Level);
+            DrawArrows(dt, target.Position);
             // Past the game's limit, what's drawn last is left out.
             HeatHud.DrawGps(config, gps.View, target.Position, GameplayCamera.Rotation.Z);
             if (config.Overlay)
             {
                 HeatHud.DrawPolice(police.All, target.Position);
             }
+        }
+
+        /// <summary>To the race's rivals out of view.</summary>
+        void DrawArrows(float dt, Vector3 player)
+        {
+            IReadOnlyList<(Rival Rival, float Lead)> racing = race.Leads;
+            foreach (int gone in arrows.Keys.Where(id => !racing.Any(r => r.Rival.Id == id)).ToList())
+            {
+                arrows.Remove(gone);
+            }
+            if (config.RivalArrows <= 0f || racing.Count == 0)
+            {
+                return;
+            }
+            CameraView view = PlayerView.Camera();
+            foreach ((Rival rival, float lead) in racing.Where(r => r.Rival.Car.Exists()))
+            {
+                if (!arrows.TryGetValue(rival.Id, out EdgeArrow arrow))
+                {
+                    arrows[rival.Id] = arrow = new EdgeArrow { Name = rival.Name };
+                }
+                Vector3 at = rival.Car.Position;
+                arrow.Leading = lead >= 0f;
+                arrow.Update(dt, EdgeArrow.PlaceOf(view, at), at.DistanceTo(player), config.RivalArrowRange);
+            }
+            HeatHud.DrawArrows(config, arrows.Values, pursuit.State != Pursuit.Patrol || bust.Level > 0f);
         }
 
         /// <summary>Call at the end of each frame.</summary>
@@ -485,6 +514,9 @@ namespace RivalCars.Heat
             IEnumerable<RivalRow> near = meter.Leads.Where(l => !racing.Contains(l.Rival)).Select(l => new RivalRow { Name = l.Rival.Name, Car = l.Rival.CarName, Lead = l.Lead });
             HeatHud.DrawRivals(config, fleet.Config.AdvantageX, fleet.Config.AdvantageY, RivalRow.Shown(race.Standings, near, Most), race.On);
         }
+
+        /// <summary>A rival's name over its car, in the HUD's style.</summary>
+        public void DrawName(string name, float x, float y, float size, float shown) => HeatHud.DrawName(config, name, x, y, size, shown);
 
         /// <summary>For the compass; null for none.</summary>
         Vector3? NearestSpot(Vector3 at)

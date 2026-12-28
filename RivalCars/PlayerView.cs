@@ -23,6 +23,21 @@ namespace RivalCars
             return OnScreen(roof, out _, out _) && GameApi.MapClear(GameplayCamera.Position, roof);
         }
 
+        /// <summary>The camera on the screen, another script's too.</summary>
+        public static Heat.CameraView Camera()
+        {
+            const int Order = 2;
+            Vector3 turn = Function.Call<Vector3>(Hash.GET_FINAL_RENDERED_CAM_ROT, Order);
+            return new Heat.CameraView
+            {
+                Position = Function.Call<Vector3>(Hash.GET_FINAL_RENDERED_CAM_COORD),
+                Pitch = turn.X,
+                Heading = turn.Z,
+                Fov = Function.Call<float>(Hash.GET_FINAL_RENDERED_CAM_FOV),
+                Aspect = Function.Call<float>(Hash.GET_ASPECT_RATIO, false),
+            };
+        }
+
         /// <summary>Where a point is on the screen, 0 to 1 across and down; false when it's off it.</summary>
         public static bool OnScreen(Vector3 point, out float x, out float y)
         {
@@ -55,11 +70,11 @@ namespace RivalCars
             }
         }
 
-        /// <summary>White text with an outline, centered on x and ending over y, this frame; alpha is 0 to 255.</summary>
-        public static void DrawTextOver(string text, float x, float y, float size, int alpha)
+        /// <summary>White text with an outline, centered on x and ending over y, this frame; shown is 0 to 1.</summary>
+        public static void DrawTextOver(string text, float x, float y, float size, float shown)
         {
             const float Gap = 0.008f;
-            DrawText(text, x, y - Gap - Function.Call<float>(Hash.GET_RENDERED_CHARACTER_HEIGHT, size, Condensed), size, Color.FromArgb(alpha, Color.White), true);
+            DrawText(text, x, y - Gap - Function.Call<float>(Hash.GET_RENDERED_CHARACTER_HEIGHT, size, Condensed), size, Color.FromArgb((int)(255f * shown), Color.White), true);
         }
 
         /// <summary>Text with an outline, centered on x or starting there, with its top at y, this frame. Returns the height of a line.</summary>

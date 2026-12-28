@@ -17,8 +17,8 @@ namespace RivalCars
         public static float Opacity(float distance, float range) =>
             range <= 0f ? 0f : Math.Max(0f, Math.Min(1f, (range - distance) / (range * (1f - Near))));
 
-        /// <summary>range is how far it shows from the player, m; 0 for not at all.</summary>
-        public void Draw(Rival rival, int now, float dt, Vector3 player, float range)
+        /// <summary>range is how far it shows from the player, m; 0 for not at all. draw gets the name, its place on the screen, size, and strength, 0 to 1.</summary>
+        public void Draw(Rival rival, int now, float dt, Vector3 player, float range, Action<string, float, float, float, float> draw)
         {
             if (rival.Name.Length == 0 || rival.Wreck != null || !rival.Car.Exists())
             {
@@ -31,7 +31,7 @@ namespace RivalCars
                 return;
             }
             tag.Draw(rival.Car, now, dt, true, Largest + (Smallest - Largest) * distance / range,
-                (x, y, size, shown) => PlayerView.DrawTextOver(rival.Name, x, y, size, (int)(255f * shown * opacity)));
+                (x, y, size, shown) => draw(rival.Name, x, y, size, shown * opacity));
         }
     }
 }

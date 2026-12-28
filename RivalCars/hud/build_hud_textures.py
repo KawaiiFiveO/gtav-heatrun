@@ -173,6 +173,11 @@ def marker():
     return texture(mask(128, [(0, .4), (.3, -.4), (-.3, -.4)]), outline=.06, shadow=.03, shade=.95)
 
 
+def chevron():
+    """Points down, to a rival out of view."""
+    return texture(mask(128, [(-.42, .22), (-.16, .22), (0, .04), (.16, .22), (.42, .22), (0, -.24)]), outline=.045, shadow=.05, shade=.9)
+
+
 FLAME = points((.02, .46), ((.0, .28), (-.16, .12)), ((-.32, -.04), (-.28, -.22)), ((-.22, -.44), (.02, -.44)), ((.28, -.42), (.30, -.16)), ((.30, .0), (.19, .12)), ((.19, .02), (.12, -.02)), ((.18, .24), (.02, .46)))
 FLAME_HOLE = points((.02, -.38), ((-.14, -.36), (-.13, -.22)), ((-.11, -.12), (.0, -.03)), ((.02, -.14), (.08, -.16)), ((.16, -.34), (.02, -.38)))
 SHIELD = points((0, .45), ((.16, .36), (.35, .35)), ((.38, -.22), (0, -.45)), ((-.38, -.22), (-.35, .35)), ((-.16, .36), (0, .45)))
@@ -495,6 +500,7 @@ def build():
     for name, turn in (("turn_keep", "keep"), ("turn", "side"), ("turn_sharp", "sharp")):
         made.update({name + "_right": turn_arrow(turn), name + "_left": turn_arrow(turn, True)})
     made["marker"] = marker()
+    made["chevron"] = chevron()
     made.update({"icon_" + name: texture(draw(), outline=.03, shade=.95) for name, draw in ICONS.items()})
     made.update({"icon_" + name: texture(shrunk(draw()), outline=.055, shadow=.03, shade=.95) for name, draw in BLIPS.items()})
     return made

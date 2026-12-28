@@ -100,6 +100,9 @@ namespace RivalCars.Heat
         /// <summary>Rivals of the race by place, first to last, without those out of it.</summary>
         public IReadOnlyList<RivalRow> Standings { get; private set; } = Array.Empty<RivalRow>();
 
+        /// <summary>Rivals still racing, and how far the player is ahead of each, m; below 0 behind.</summary>
+        public IReadOnlyList<(Rival Rival, float Lead)> Leads { get; private set; } = Array.Empty<(Rival, float)>();
+
         /// <summary>The next fork, close enough to show; null for none.</summary>
         public Fork? Fork { get; private set; }
 
@@ -373,6 +376,7 @@ namespace RivalCars.Heat
             RaceEnd end = race.Update(dt, own, route.Away(at), field, player.Speed > LeastAgainst && IsAgainst(at, facing));
             Standings = RivalRow.Order(own.Left, Enumerable.Range(0, rivals.Count).Where(i => !field[i].Out || race.IsDone(i))
                 .Select(i => (rivals[i].Name, rivals[i].CarName, field[i].Left, race.IsDone(i))));
+            Leads = Enumerable.Range(0, rivals.Count).Where(i => !field[i].Out && !race.IsDone(i)).Select(i => (rivals[i], field[i].Left - own.Left)).ToList();
             return end;
         }
 
@@ -433,6 +437,7 @@ namespace RivalCars.Heat
             rivals.Clear();
             waiting.Clear();
             Standings = Array.Empty<RivalRow>();
+            Leads = Array.Empty<(Rival, float)>();
             WayLine = Array.Empty<Vector3>();
             race = null;
             Fork = null;

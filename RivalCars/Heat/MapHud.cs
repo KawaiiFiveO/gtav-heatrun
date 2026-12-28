@@ -50,6 +50,8 @@ namespace RivalCars.Heat
             Money = Color.FromArgb(246, 236, 84), Red = Color.FromArgb(255, 70, 70), Blue = Color.FromArgb(80, 150, 255), Orange = Color.FromArgb(255, 128, 0), Own = Color.FromArgb(186, 104, 255), Grey = Color.FromArgb(200, 202, 208), Soft = Color.FromArgb(205, 210, 222);
         /// <summary>The car's health stands this far over the map.</summary>
         const float HealthOver = 24f;
+        /// <summary>Street and area, under the map, and the height of the area's letters.</summary>
+        const float StreetRow = 22f, AreaRow = 41f, AreaLetters = 10.9f;
 
         /// <summary>Its middle, 0 to 1 across the screen; farther in where a narrow screen would cut it off.</summary>
         public static float MiddleX(HeatConfig config)
@@ -62,9 +64,12 @@ namespace RivalCars.Heat
         /// <summary>From the map's middle to the car's health over it.</summary>
         public static float HealthAt(HeatConfig config) => -config.MapRadius * (1f + MapTiles.RingBand) - HealthOver;
 
+        /// <summary>From the map's middle to the bottom of the text under it.</summary>
+        public static float BottomAt(HeatConfig config) => config.MapRadius * (1f + MapTiles.RingBand) + AreaRow + AreaLetters / 2f;
+
         public static void Show(HeatConfig config, MapScene scene)
         {
-            const float WayWide = 7f, PlayerSize = 34f, StreetRow = 22f, AreaRow = 41f, StreetLetters = 15.5f, AreaLetters = 10.9f;
+            const float WayWide = 7f, PlayerSize = 34f, StreetLetters = 15.5f;
             HudDraw draw = HeatHud.Draw;
             float radius = config.MapRadius, size = radius * 2f;
             var view = new MapView(scene.Player, config.MapRotate ? scene.View : 0f, radius, scene.Range);

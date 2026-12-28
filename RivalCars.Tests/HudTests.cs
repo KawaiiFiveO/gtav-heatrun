@@ -88,6 +88,7 @@ namespace RivalCars.Tests
                 }
                 HeatHud.DrawCar(config, new RunRules(RunMode.Yolo, 3), 0.64f, 0.8f, draw.HasMap);
                 HeatHud.DrawPursuit(config, pursuit, 6, heli, 0f);
+                HeatHud.DrawArrows(config, new[] { Arrow("Sonoshee", 0.1f, 86f) }, true);
                 HeatHud.DrawMessages(config, messages, 2000);
             });
             return draw;
@@ -212,8 +213,8 @@ namespace RivalCars.Tests
                 foreach (RecordingDraw draw in new[] { Busy(new Size(width, height), textured), Caught(new Size(width, height), textured) })
                 {
                     Assert.NotEmpty(draw.Items);
-                    // Bands fade out toward their ends.
-                    Assert.All(draw.Items.Where(i => i.Name != "band"), i => Assert.True(i.X - i.Width / 2f >= 0f && i.X + i.Width / 2f <= 1f && i.Y - i.Height / 2f >= 0f && i.Y + i.Height / 2f <= 1f, i.Name + " " + i.Text + " " + i.X + " " + i.Y));
+                    // Bands fade out toward their ends, and a chevron's texture has room around it.
+                    Assert.All(draw.Items.Where(i => i.Name != "band" && i.Name != "chevron"), i => Assert.True(i.X - i.Width / 2f >= 0f && i.X + i.Width / 2f <= 1f && i.Y - i.Height / 2f >= 0f && i.Y + i.Height / 2f <= 1f, i.Name + " " + i.Text + " " + i.X + " " + i.Y));
                 }
             }
         }
@@ -255,6 +256,93 @@ namespace RivalCars.Tests
             var draw = new RecordingDraw(config, Usual, true);
             Show(draw, () => HeatHud.DrawGps(config, view, Vector3.Zero, 0f));
             Assert.Equal(90f, Assert.Single(draw.Items, i => i.Name == "turn_straight").Turn, 2);
+        }
+
+        static EdgeArrow Arrow(string name, float across, float distance, bool leading = true)
+        {
+            var arrow = new EdgeArrow { Name = name, Leading = leading };
+            arrow.Update(1f, across, distance, 100f);
+            return arrow;
+        }
+
+        /// <summary>A race with no police and rivals behind.</summary>
+        static RecordingDraw Trailed(params EdgeArrow[] arrows)
+        {
+            HeatConfig config = HeatSettings.From("");
+            var draw = new RecordingDraw(config, Usual, true);
+            Show(draw, () =>
+            {
+                HeatHud.DrawRivals(config, 0.02f, 0.16f, RivalRow.Order(3400f, new[] { ("Sonoshee", "RX-7", 3412f, false), ("Mercer", "NSX", 3445f, false), ("Nelly", "F40", 3520f, false) }), true);
+                HeatHud.DrawRace(config, 1, 4, 3400f, null);
+                HeatHud.DrawScore(config, BarOf(new HeatMeter(config)), new RunScore(config, 0));
+                DrawMap(config, true);
+                HeatHud.DrawCar(config, new RunRules(RunMode.Endless, 0), 0.9f, 1f, true);
+                HeatHud.DrawArrows(config, arrows, false);
+                HeatHud.DrawName(config, "Sonoshee", 0.365f, 0.33f, 0.45f, 1f);
+                HeatHud.DrawName(config, "Mercer", 0.3f, 0.36f, 0.36f, 0.6f);
+            });
+            return draw;
+        }
+
+        static RecordingDraw Trailed() => Trailed(Arrow("Sonoshee", 0.12f, 12f), Arrow("Mercer", -0.3f, 45f), Arrow("Nelly", -0.78f, 105f));
+
+        [Theory]
+        [InlineData(0.5f, 5f)]
+        [InlineData(0.32f, 100f)]
+        public void NamesOverCarsAreAsOnArrows(float size, float distance)
+        {
+            HeatConfig config = HeatSettings.From("[Map]\nOn = false\n");
+            RecordingDraw over = new RecordingDraw(config, Usual, true), arrow = new RecordingDraw(config, Usual, true);
+            Show(over, () => HeatHud.DrawName(config, "Mercer", 0.5f, 0.5f, size, 0.5f));
+            Show(arrow, () => HeatHud.DrawArrows(config, new[] { Arrow("Mercer", 0f, distance) }, false));
+            List<RecordingDraw.Item> letters = arrow.Items.Where(i => i.Name != "chevron").ToList();
+            Assert.Equal(letters.Select(i => (i.Name, i.U1)), over.Items.Select(i => (i.Name, i.U1)));
+            Assert.InRange(over.Items[0].Height / letters[0].Height, 0.97f, 1.03f);
+            Assert.All(over.Items, i => Assert.Equal(127, i.Color.A));
+            Assert.All(over.Items, i => Assert.True(i.Y < 0.5f));
+        }
+
+        [Fact]
+        public void ArrowsReachBothSidesUnderTheMap()
+        {
+            foreach (Size screen in new[] { Usual, new Size(3440, 1440), new Size(1280, 1024) })
+            {
+                HeatConfig config = HeatSettings.From("");
+                var draw = new RecordingDraw(config, screen, true);
+                Show(draw, () => HeatHud.DrawArrows(config, new[] { Arrow("Sonoshee", -1f, 5f), Arrow("Nelly", 1f, 5f) }, false));
+                List<RecordingDraw.Item> chevrons = draw.Items.Where(i => i.Name == "chevron").ToList();
+                float bottom = config.MapY + MapHud.BottomAt(config) / 1080f;
+                Assert.All(chevrons, i => Assert.True(i.Y + 0.29f * i.Height <= 1f && i.Y - 0.22f * i.Height > bottom, screen + " " + i.Y + " " + bottom));
+                Assert.InRange(chevrons.Min(i => i.X - 0.42f * i.Width), 0f, 0.02f);
+                Assert.InRange(chevrons.Max(i => i.X + 0.42f * i.Width), 0.98f, 1f);
+                var map = new RecordingDraw(config, screen, true);
+                Show(map, () => DrawMap(config, true));
+                Assert.All(draw.Items.Except(chevrons), i => Assert.DoesNotContain(map.Items, m => Math.Abs(m.X - i.X) < (m.Width + i.Width) / 2f && Math.Abs(m.Y - i.Y) < (m.Height + i.Height) / 2f));
+            }
+        }
+
+        [Theory]
+        [InlineData(5f, 0f, false, true)]
+        [InlineData(5f, 0f, true, false)]
+        [InlineData(5f, 1f, true, true)]
+        [InlineData(100f, 0f, true, true)]
+        public void NamesStayOffTheLineOfTheChase(float distance, float across, bool chase, bool named)
+        {
+            HeatConfig config = HeatSettings.From("");
+            var draw = new RecordingDraw(config, Usual, true);
+            Show(draw, () => HeatHud.DrawArrows(config, new[] { Arrow("Mercer", across, distance) }, chase));
+            Assert.Single(draw.Items, i => i.Name == "chevron");
+            Assert.Equal(named, draw.Items.Count > 1);
+        }
+
+        [Fact]
+        public void OfArrowsInOnePlaceTheClosestHasItsName()
+        {
+            RecordingDraw apart = Trailed(Arrow("Mercer", -0.5f, 10f), Arrow("Mercer", 0.5f, 10f)), close = Trailed(Arrow("Mercer", 0f, 10f), Arrow("Mercer", 0.05f, 100f));
+            Assert.Equal(new[] { 2, 2 }, new[] { apart, close }.Select(d => d.Items.Count(i => i.Name == "chevron")));
+            Assert.True(close.Items.Count < apart.Items.Count);
+            // The closest is over the other one.
+            Assert.True(close.Items.Last(i => i.Name == "chevron").Width > close.Items.First(i => i.Name == "chevron").Width);
         }
 
         static RecordingDraw OffRoad()
@@ -740,7 +828,7 @@ namespace RivalCars.Tests
         {
             string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "hud");
             Directory.CreateDirectory(folder);
-            foreach ((string name, RecordingDraw draw) in new[] { ("chase", Busy(Usual, true)), ("busted", Caught(Usual, true)), ("search", Search()), ("ramp", Ramp()), ("free-roam", FreeRoaming()), ("off-road", OffRoad()), ("plain", Busy(Usual, false)), ("game-font", Busy(Usual, true, "[Hud]\nFont = Game\n")), ("no-health", Busy(Usual, true, "[Hud]\nCarHealth = Never\n")) })
+            foreach ((string name, RecordingDraw draw) in new[] { ("chase", Busy(Usual, true)), ("busted", Caught(Usual, true)), ("search", Search()), ("ramp", Ramp()), ("free-roam", FreeRoaming()), ("off-road", OffRoad()), ("arrows", Trailed()), ("plain", Busy(Usual, false)), ("game-font", Busy(Usual, true, "[Hud]\nFont = Game\n")), ("no-health", Busy(Usual, true, "[Hud]\nCarHealth = Never\n")) })
             {
                 string[] rows = draw.Items.Select(i => string.Join("\t", new object[] { i.Name, i.X, i.Y, i.Width, i.Height, i.U1, i.V1, i.U2, i.V2, i.Color.R, i.Color.G, i.Color.B, i.Color.A, i.Layer, i.Text, i.Turn }
                     .Select(v => Convert.ToString(v, CultureInfo.InvariantCulture)))).ToArray();

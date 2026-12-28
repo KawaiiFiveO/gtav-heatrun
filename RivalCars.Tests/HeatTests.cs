@@ -59,9 +59,10 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { 50f / 100f, 93.7f / 100f, 1.6f / 100f, 77.6f / 100f, 1f }, new[] { c.ChaseX, c.ChaseY, c.CarX, c.CarY, c.HudScale });
                 Assert.False(c.GameFont);
                 Assert.True(c.SolidRivals);
+                Assert.Equal(new[] { 1f, 100f }, new[] { c.RivalArrows, c.RivalArrowRange });
                 Assert.Equal((CarHealthShown.Always, 4f), (c.CarHealth, c.CarHealthTime));
                 Assert.True(c.ShowMap && c.MapRotate && c.MapAlone && c.MapSway);
-                Assert.Equal(new[] { 9.6f / 100f, 80.9f / 100f, 112f, 200f, 450f, 1f, 1f, 50f }, new[] { c.MapX, c.MapY, c.MapRadius, c.MapNear, c.MapFar, c.MapSwayAmount, c.MapFadeIn, c.HeatBarSpeed });
+                Assert.Equal(new[] { 11.6f / 100f, 78.9f / 100f, 112f, 200f, 450f, 1f, 1f, 50f }, new[] { c.MapX, c.MapY, c.MapRadius, c.MapNear, c.MapFar, c.MapSwayAmount, c.MapFadeIn, c.HeatBarSpeed });
                 Assert.Equal(RunSounds.Defaults.OrderBy(s => s.Key), c.Sounds.OrderBy(s => s.Key));
                 Assert.Equal(5, c.Spots);
                 Assert.Equal(180f, c.SpotsMove);
