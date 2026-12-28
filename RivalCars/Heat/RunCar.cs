@@ -158,7 +158,7 @@ namespace RivalCars.Heat
             claimed = false;
         }
 
-        /// <summary>No burst tires, bent or lost wheels, lost parts, engine wear, fires, or leaks.</summary>
+        /// <summary>No burst tires, bent or lost wheels, lost parts, broken lights, engine wear, fires, or leaks.</summary>
         void KeepRunning(Vehicle car, bool on)
         {
             int handle = car.Handle;
@@ -167,6 +167,7 @@ namespace RivalCars.Heat
             Function.Call(Hash.SET_VEHICLE_CAN_DEFORM_WHEELS, handle, !on);
             Function.Call(Hash.SET_VEHICLE_HAS_STRONG_AXLES, handle, on);
             Function.Call(Hash.SET_VEHICLE_CAN_BREAK, handle, !on);
+            Function.Call(Hash.SET_VEHICLE_HAS_UNBREAKABLE_LIGHTS, handle, on);
             Function.Call(Hash.SET_VEHICLE_ENGINE_CAN_DEGRADE, handle, !on);
             Function.Call(Hash.SET_DISABLE_VEHICLE_ENGINE_FIRES, handle, on);
             Function.Call(Hash.SET_DISABLE_VEHICLE_PETROL_TANK_DAMAGE, handle, on);

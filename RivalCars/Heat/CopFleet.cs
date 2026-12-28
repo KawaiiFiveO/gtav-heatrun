@@ -698,7 +698,7 @@ namespace RivalCars.Heat
             const int MapAndObjects = 17;
             cop.NextLook = now + LookMs;
             bool chasing = state == Pursuit.Chase && cop.Knows(now, config.LostAfter);
-            bool reaches = CopSight.Reaches(cop.Body.Position, cop.Body.ForwardVector, target.Position, config.View[heat], chasing);
+            bool reaches = CopSight.Reaches(cop.Body.Position, cop.Body.ForwardVector, target.Position, config.View[heat], config.RearView, chasing);
             cop.Look(now, reaches
                 && (Function.Call<bool>(Hash.HAS_ENTITY_CLEAR_LOS_TO_ENTITY, cop.Body.Handle, target.Handle, MapAndObjects)
                     || GameApi.MapClear(cop.Body.Position + Vector3.WorldUp * Eyes, target.Position + Vector3.WorldUp * Eyes)));

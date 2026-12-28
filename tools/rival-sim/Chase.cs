@@ -133,7 +133,7 @@ namespace RivalCars
                 foreach (Chaser cop in line)
                 {
                     float distance = cop.Position.DistanceTo(leader.Position);
-                    bool sees = CopSight.Reaches(cop.Position, cop.Forward, leader.Position, config.View[heat], cop.Unseen < config.LostAfter);
+                    bool sees = CopSight.Reaches(cop.Position, cop.Forward, leader.Position, config.View[heat], config.RearView, cop.Unseen < config.LostAfter);
                     cop.Unseen = sees ? 0f : cop.Unseen + Dt;
                     Vector3 gap = leader.Position - cop.Position;
                     bool front = Vector3.Dot(gap, cop.Forward) < -0.7f * distance;

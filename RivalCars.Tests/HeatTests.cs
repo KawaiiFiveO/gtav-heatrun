@@ -61,6 +61,7 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { 20f, 20f, 15f, 3f, 0f }, new[] { c.PressureTime, c.PressureFade, c.SlipRange, c.SlipFactor, c.SlipBoost });
                 Assert.Equal(new[] { 12f, 0.6f, 0.9f, 0.5f, 3f, 15f }, new[] { c.RattledTime, c.RattledSpin, c.RattledGrip, c.RattledFallBack, c.FallBackTime, c.BumpSpeed });
                 Assert.Equal(250, c.RivalMistake);
+                Assert.Equal(12f, c.RearView);
                 Assert.Equal(25, c.LeastShown);
                 Assert.True(c.Drift && c.AirTime && c.NearMiss);
                 Assert.Equal(new[] { 10f, 15f, 8f, 0.3f, 10f, 1f, 10f, 0.5f }, new[] { c.StuntPoints, c.DriftAngle, c.DriftSpeed, c.AirMinTime, c.AirSpeed, c.NearMissGap, c.NearMissSpeed, c.NearMissTime });
@@ -342,8 +343,9 @@ namespace RivalCars.Tests
             }
             (Heat.Message message, float shown) = Assert.Single(bar.Rows(9000));
             Assert.Equal(("+9000", 1f), (message.Value, shown));
-            Assert.Single(bar.Rows(12700));
-            Assert.Empty(bar.Rows(13000));
+            bar.Add(9000, "Takedown", "+200", MessageKind.Points);
+            Assert.Equal(2, bar.Rows(11000).Count());
+            Assert.Equal("Takedown", Assert.Single(bar.Rows(11400)).Message.Text);
         }
 
         [Fact]

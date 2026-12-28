@@ -11,20 +11,22 @@ namespace RivalCars.Heat
         public string Text, Value, Extra;
         public MessageKind Kind;
         public int At;
+        /// <summary>Time shown, ms.</summary>
+        public int Lasts;
     }
 
     /// <summary>Messages of a run, in place of the game's notifications: the latest few, each for a short time. No game calls.</summary>
     sealed class MessageBar
     {
         public const int MostRows = 3;
-        /// <summary>Time shown, and of fading in and out, ms.</summary>
-        const int ShownMs = 4000, FadeMs = 200;
+        /// <summary>Time shown, for one with a changing value from its last change, and of fading in and out, ms.</summary>
+        const int ShownMs = 4000, HeldMs = 2400, FadeMs = 200;
 
         readonly List<Message> messages = new List<Message>();
 
         public void Add(int now, string text, string value, MessageKind kind, string extra = "")
         {
-            messages.Add(new Message { Text = text, Value = value, Extra = extra, Kind = kind, At = now });
+            messages.Add(new Message { Text = text, Value = value, Extra = extra, Kind = kind, At = now, Lasts = ShownMs });
             if (messages.Count > MostRows)
             {
                 messages.RemoveAt(0);
@@ -38,7 +40,9 @@ namespace RivalCars.Heat
             if (held == null || !messages.Contains(held))
             {
                 Add(now, text, value, kind);
-                return messages[messages.Count - 1];
+                held = messages[messages.Count - 1];
+                held.Lasts = HeldMs;
+                return held;
             }
             held.Value = value;
             held.At = Math.Max(held.At, now - FadeMs);
@@ -49,11 +53,11 @@ namespace RivalCars.Heat
         public IEnumerable<(Message Message, float Shown)> Rows(int now)
         {
             // The game's time starts over when a save is loaded.
-            messages.RemoveAll(m => now - m.At >= ShownMs || now < m.At);
+            messages.RemoveAll(m => now - m.At >= m.Lasts || now < m.At);
             foreach (Message message in messages)
             {
                 int age = now - message.At;
-                yield return (message, Math.Min(1f, Math.Min((age + 1f) / FadeMs, (ShownMs - age) / (float)FadeMs)));
+                yield return (message, Math.Min(1f, Math.Min((age + 1f) / FadeMs, (message.Lasts - age) / (float)FadeMs)));
             }
         }
     }

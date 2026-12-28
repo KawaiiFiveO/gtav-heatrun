@@ -411,7 +411,7 @@ namespace RivalCars.Tests
     {
         static readonly Vector3 North = new Vector3(0f, 1f, 0f);
 
-        // Range 100 m to the front, 40 to the sides, and half more in a chase.
+        // Range 100 m to the front, 40 to the sides, half more in a chase, and 12 all around.
         [Theory]
         [InlineData(0f, 95f, false, true)]
         [InlineData(0f, 120f, false, false)]
@@ -420,12 +420,13 @@ namespace RivalCars.Tests
         [InlineData(35f, 0f, false, true)]
         [InlineData(60f, 0f, false, false)]
         [InlineData(55f, 0f, true, true)]
-        [InlineData(0f, -5f, false, false)]
+        [InlineData(0f, -8f, false, true)]
+        [InlineData(0f, -14f, false, false)]
         [InlineData(0f, -30f, true, false)]
         [InlineData(10f, -40f, true, false)]
         [InlineData(0f, -8f, true, true)]
-        public void SeesTheFrontMostAndNothingBehind(float x, float y, bool chasing, bool sees) =>
-            Assert.Equal(sees, CopSight.Reaches(Vector3.Zero, North, new Vector3(x, y, 0f), 100f, chasing));
+        public void SeesTheFrontMostAndOnlyNearBehind(float x, float y, bool chasing, bool sees) =>
+            Assert.Equal(sees, CopSight.Reaches(Vector3.Zero, North, new Vector3(x, y, 0f), 100f, 12f, chasing));
     }
 
     public class HeliShiftTests

@@ -68,6 +68,8 @@ namespace RivalCars.Heat
         /// car, as shares; how far they see to the front, m; time to escape, s.
         /// </summary>
         public float[] Damage, CopPower, CatchPower, CopTop, View, EscapeTime;
+        /// <summary>Police see the player this close all around, m.</summary>
+        public float RearView;
         /// <summary>Police cars sent ahead of the player in a chase.</summary>
         public int[] Ahead;
         /// <summary>Least top speed of police cars, before the differences between models, m/s.</summary>
@@ -333,6 +335,7 @@ namespace RivalCars.Heat
                 CopLeastTop = Clamp(ini.GetValue("Police", "CopLeastTop", 200f), 100f, 400f) / 3.6f,
                 Ahead = Levels(ini, "Ahead", 0f, 12f, 0, 1, 1, 2, 2, 3).Select(n => (int)n).ToArray(),
                 View = Levels(ini, "View", 20f, 500f, 80, 90, 100, 110, 120, 140),
+                RearView = Clamp(ini.GetValue("Police", "RearView", 12f), 0f, 100f),
                 EscapeTime = Levels(ini, "EscapeTime", 1f, 300f, 6, 6, 6.5f, 7, 7.5f, 8),
                 Attackers = Levels(ini, "Attackers", 0f, 12f, 1, 1, 1, 2, 2, 3).Select(n => (int)n).ToArray(),
                 AttackEvery = Levels(ini, "AttackEvery", 0.5f, 60f, 8, 7, 6, 5, 4, 3),
