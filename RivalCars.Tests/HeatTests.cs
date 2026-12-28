@@ -37,6 +37,7 @@ namespace RivalCars.Tests
                 Assert.Equal(RaceGuide.Route, c.Guide);
                 Assert.Equal(20, c.GuideWidth);
                 Assert.Equal(new[] { 6f, 20f, 10f }, new[] { c.RaceForfeit, c.RaceLast, c.HeliDelay });
+                Assert.Equal(Keys.None, c.Intro);
                 Assert.Equal(new[] { 0.5f, 2500f, 0.5f, 200f, 120f }, new[] { c.JoinChance, c.JoinUntil, c.DuelChance, c.DuelLead, c.DuelTime });
                 Assert.Equal(new[] { 1, 1, 2, 2, 3, 3 }, c.RoadPatrol);
                 Assert.Equal(new[] { 6000f, 5000f, 4000f, 4000f, 3000f, 3000f }, c.RoadPatrolEvery);

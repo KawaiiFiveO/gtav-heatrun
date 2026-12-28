@@ -26,6 +26,8 @@ namespace RivalCars.Heat
         public Keys Start;
         /// <summary>Debug: calls rivals for a race.</summary>
         public Keys Race;
+        /// <summary>Debug: shows the start animation of a 1v1 race.</summary>
+        public Keys Intro;
         /// <summary>Debug: ends a run at once, in a chase, too, with the stakes lost.</summary>
         public Keys EndRun;
         /// <summary>For the next run, switched by a key; and repairs in a Yolo run.</summary>
@@ -237,6 +239,7 @@ namespace RivalCars.Heat
                 On = ini.GetValue("HeatRun", "On", true),
                 Start = KeyName.TryParse(ini.GetValue("HeatRun", "Start", "F8"), out Keys start) ? start : Keys.None,
                 Race = KeyName.TryParse(ini.GetValue("Debug", "Race", "None"), out Keys race) ? race : Keys.None,
+                Intro = KeyName.TryParse(ini.GetValue("Debug", "Intro", "None"), out Keys intro) ? intro : Keys.None,
                 EndRun = KeyName.TryParse(ini.GetValue("Debug", "EndRun", "None"), out Keys end) ? end : Keys.None,
                 Mode = Enum.TryParse(ini.GetValue("HeatRun", "Mode", "Endless").Trim(), true, out RunMode mode) && Enum.IsDefined(typeof(RunMode), mode) ? mode : RunMode.Endless,
                 SwitchMode = KeyName.TryParse(ini.GetValue("HeatRun", "SwitchMode", "Ctrl+F8"), out Keys change) ? change : Keys.None,

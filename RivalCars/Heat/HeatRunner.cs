@@ -13,7 +13,7 @@ namespace RivalCars.Heat
 {
     /// <summary>
     /// HeatRun: a run, from the Start key to the next, with Heat, points, and its own police in place of the game's. Reads
-    /// HeatRun.ini at load and at each start; best_scores.txt, stations.csv, and race_spots.csv are in scripts/RivalCars/.
+    /// HeatRun.ini at load and at each start; best_scores.txt, 1v1_records.txt, stations.csv, and race_spots.csv are in scripts/RivalCars/.
     /// </summary>
     sealed class HeatRunner : IDisposable
     {
@@ -38,6 +38,7 @@ namespace RivalCars.Heat
         readonly CopFleet police;
         readonly StationList stations;
         readonly BestScores bests;
+        readonly DuelRecords records;
         readonly RunVoices voices;
         readonly RunGps gps;
         readonly RunMap map;
@@ -53,6 +54,7 @@ namespace RivalCars.Heat
         readonly PlaceBlips stationBlips = new PlaceBlips(), spotBlips = new PlaceBlips();
         readonly Fleet fleet;
         readonly HeatRace race;
+        readonly IntroScene intro;
         /// <summary>By rival, game time the player last hit them, ms.</summary>
         readonly Dictionary<int, int> rivalHits = new Dictionary<int, int>();
         readonly DriveByWatch driveBy;
@@ -89,6 +91,7 @@ namespace RivalCars.Heat
             spots = RaceSpots.Load(Path.Combine(dir, "race_spots.csv"));
             scene = new ResetScene(message, OnHidden);
             race = new HeatRace(fleet, spawner, spots, log.Event);
+            intro = new IntroScene(fleet, log.Event);
             driveBy = new DriveByWatch(log.Event);
             guard = new PlayerGuard(log.Event);
             voices = new RunVoices(dir, fleet.Random, police, log.Event);
@@ -98,13 +101,14 @@ namespace RivalCars.Heat
             config = HeatConfig.Load(iniPath);
             bests = new BestScores(Path.Combine(dir, "best_scores.txt"));
             bests.Load();
+            records = new DuelRecords(Path.Combine(dir, "1v1_records.txt"));
         }
 
         /// <summary>A run is on.</summary>
         public bool On => car != null;
 
         /// <summary>No rivals of Rival Cars' own come meanwhile.</summary>
-        public bool Racing => race.Busy;
+        public bool Racing => race.Busy || intro.On;
 
         /// <summary>True when the key is HeatRun's.</summary>
         public bool KeyDown(Keys key)
@@ -112,6 +116,11 @@ namespace RivalCars.Heat
             if (On && config.Race != Keys.None && key == config.Race)
             {
                 Guard("race key", CallRace);
+                return true;
+            }
+            if (On && config.Intro != Keys.None && key == config.Intro)
+            {
+                Guard("intro key", CallIntro);
                 return true;
             }
             if (On && config.EndRun != Keys.None && key == config.EndRun)
@@ -375,7 +384,17 @@ namespace RivalCars.Heat
             TakeClocks();
             UpdatePursuit(dt, player, target);
             UpdateRivals(target);
-            UpdateRace(dt, player.CurrentVehicle);
+            if (intro.On)
+            {
+                if (intro.Update(now, dt, out string failed) && failed != null)
+                {
+                    Deny(failed);
+                }
+            }
+            else
+            {
+                UpdateRace(dt, player.CurrentVehicle);
+            }
             UseStation(player);
             float bustLevel = bust.Level;
             bool busted = bust.Update(dt, target.Speed * ToKmh, pursuit.State == Pursuit.Chase ? police.Nearest(target.Position) : float.MaxValue, config);
@@ -621,6 +640,7 @@ namespace RivalCars.Heat
             heat = new HeatMeter(config);
             rules = new RunRules(config.Mode, config.Repairs);
             bests.Load();
+            records.Load();
             score = new RunScore(config, bests[rules.Mode]);
             pursuit.End();
             bust.Clear();
@@ -729,6 +749,25 @@ namespace RivalCars.Heat
             Say("Rivals are on their way", MessageKind.Info, RunSound.Start);
         }
 
+        /// <summary>Debug: the start animation alone.</summary>
+        void CallIntro()
+        {
+            const float Crash = 150f;
+            Ped player = Game.Player.Character;
+            Vehicle ride = player.CurrentVehicle;
+            if (scene.On || intro.On || race.Busy || ride == null || ride != car.Car)
+            {
+                Deny("Not now");
+                return;
+            }
+            string why = pursuit.State == Pursuit.Chase && police.Nearest(ride.Position) < Crash ? "Police too close" : intro.Call(now, ride);
+            if (why != null)
+            {
+                log.Event("intro: not started, " + why);
+                Deny(why);
+            }
+        }
+
         void UpdateRace(float dt, Vehicle ride)
         {
             onFoot = ride == null ? onFoot + dt : 0f;
@@ -737,6 +776,7 @@ namespace RivalCars.Heat
                 if (race.On && onFoot > MostOnFoot)
                 {
                     log.Event("race over: on foot");
+                    Record(false);
                     race.End();
                     Say("Race lost", MessageKind.Bad, RunSound.RaceLost);
                 }
@@ -767,6 +807,7 @@ namespace RivalCars.Heat
             int place = race.Place;
             bool hot = race.Hot, alone = race.Duel != null;
             log.Event(I($"race over: {end}, place {place} of {race.Field}"));
+            Record(end == RaceEnd.Finished);
             race.End();
             if (end != RaceEnd.Finished)
             {
@@ -780,6 +821,19 @@ namespace RivalCars.Heat
             {
                 Say(Race.Ordinal(place) + " place", MessageKind.Info, RunSound.RacePlaced);
             }
+        }
+
+        /// <summary>Counts a 1v1 race that's over for the record against its rival. Call before the race's End.</summary>
+        void Record(bool won)
+        {
+            string name = race.DuelRival;
+            if (name.Length == 0)
+            {
+                return;
+            }
+            bool saved = records.Add(name, won);
+            (int wins, int losses) = records.Against(name);
+            log.Event(I($"1v1 record against {name}: {wins} - {losses}{(saved ? "" : ", not saved yet")}"));
         }
 
         /// <summary>Points for rivals wrecked soon after the player hit them.</summary>
@@ -879,6 +933,7 @@ namespace RivalCars.Heat
                 () => fleet.RunSettings = null,
                 readSettings,
                 () => fleet.Messages = null,
+                () => intro.End("run over"),
                 race.End,
                 GameHud.Show,
                 map.LogScripts,
@@ -1000,6 +1055,7 @@ namespace RivalCars.Heat
         void Reset(Ped player, bool busted)
         {
             int lost = score.Lose();
+            intro.End("reset");
             race.End();
             voices.Lose(now, busted);
             Vector3 at = player.Position;

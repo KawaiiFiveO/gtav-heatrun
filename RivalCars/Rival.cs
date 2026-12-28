@@ -42,11 +42,6 @@ namespace RivalCars
         /// sooner.
         /// </summary>
         const float CrashLoss = 14f, RearEndLoss = 24f, WreckLoss = 42f, PoliceWreckLoss = 28f, CrashTime = 3f;
-        /// <summary>Turns the body to the road, with the lean wanted, at this share of the gap per s, with this much of it per s
-        /// on all wheels, where the suspension does the rest, and off them.</summary>
-        const float UprightRate = 6f, OnWheels = 2f, OffWheels = 12f;
-        /// <summary>Added to the game's gravity in the air, m/s².</summary>
-        const float AirGravity = 10f;
         /// <summary>A contact within this time before a sudden stop makes it a crash; with none, it's a hold.</summary>
         const int ContactMs = 150;
         const string Solid = "something solid";
@@ -140,6 +135,22 @@ namespace RivalCars
         /// <summary>Why the run ended early; null while the rival drives.</summary>
         public string Wreck { get; private set; }
 
+        /// <summary>The start animation drives the car; after it, its driver starts over from there.</summary>
+        public bool Led
+        {
+            get => led;
+            set
+            {
+                led = value;
+                Road = null;
+                nextDrive = 0;
+                wanted = Vector3.Zero;
+                lastPosition = Car.Position;
+            }
+        }
+
+        bool led;
+
         /// <summary>scale is the speed of every rival, 1 for as it is; seed makes its own lines and mistakes; limits are the car's, with no scale.</summary>
         public Rival(int id, string name, Vehicle car, Ped driver, Style setup, HumanRoads human, RoadMap map, float scale, int seed, CarLimits limits, Action<string> log)
         {
@@ -215,6 +226,11 @@ namespace RivalCars
             if (Wreck != null)
             {
                 log("ended: " + Wreck);
+                return;
+            }
+            if (Led)
+            {
+                Measure(now, dt);
                 return;
             }
             Vector3 position = Car.Position;
@@ -505,20 +521,14 @@ namespace RivalCars
             Motion m = Road.Step(time, dt, position, velocity, forward, Pushing);
             LimitKmh = Road.Limit * ToKmh;
             YawRate = m.YawRate;
-            // With every wheel down, the road's slope; otherwise extra gravity, to come down sooner.
-            bool down = Car.IsOnAllWheels;
-            float climb = !down ? velocity.Z - AirGravity * dt : velocity.Z + (m.Climb - velocity.Z) * Math.Min(1f, 8f * dt);
+            float climb = CarMotion.ClimbOf(velocity.Z, m, Car.IsOnAllWheels, dt);
             if (Bumps.Lift(position, Flatland.Flat(m.Velocity)) is float steeper)
             {
                 climb = m.Climb + steeper * m.Velocity.Length();
             }
             Car.Velocity = new Vector3(m.Velocity.X, m.Velocity.Y, climb);
             wanted = m.Velocity;
-            Vector3 right = Car.RightVector, up = Car.UpVector, local = Car.LocalRotationVelocity;
-            Vector3 spin = right * local.X + forward * local.Y + up * local.Z;
-            spin.Z = m.YawRate;
-            spin += Upright(position, up, forward, m.Lean, spin) * Math.Min(1f, (down ? OnWheels : OffWheels) * dt);
-            Car.LocalRotationVelocity = new Vector3(Vector3.Dot(spin, right), Vector3.Dot(spin, forward), Vector3.Dot(spin, up));
+            CarMotion.Turn(Car, m, dt, out Tilt);
             Car.SteeringAngle = m.Steering;
             Car.ThrottlePower = m.Accel > -1f ? Math.Min(1f, 0.35f + Math.Max(0f, m.Accel) / 6f) : 0f;
             Car.BrakePower = m.Accel < -2f ? Math.Min(0.3f, -m.Accel / 30f) : 0f;
@@ -528,22 +538,6 @@ namespace RivalCars
             }
             Function.Call(Hash.SET_VEHICLE_BRAKE_LIGHTS, Car.Handle, now < brakeLightsUntil);
             PushAside(dt);
-        }
-
-        /// <summary>The change of spin, rad/s, that turns the body to the road under it, leaning by lean, rad to the right; none about the up axis.</summary>
-        Vector3 Upright(Vector3 position, Vector3 up, Vector3 forward, float lean, Vector3 spin)
-        {
-            var z = new OutputArgument();
-            var normal = new OutputArgument();
-            Vector3 road = Function.Call<bool>(Hash.GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD, position.X, position.Y, position.Z + 0.5f, z, normal)
-                ? normal.GetResult<Vector3>() : Vector3.WorldUp;
-            // A wall or a curb isn't the road.
-            road = road.Z > 0.8f ? road : Vector3.WorldUp;
-            Vector3 target = Vector3.Normalize(road + Vector3.Cross(forward, road) * lean);
-            Vector3 turn = Vector3.Cross(up, target);
-            Tilt = (float)(Math.Asin(Math.Min(1f, Vector3.Cross(up, road).Length())) * 180.0 / Math.PI);
-            Vector3 change = turn * UprightRate - spin;
-            return change - up * Vector3.Dot(change, up);
         }
 
         /// <summary>

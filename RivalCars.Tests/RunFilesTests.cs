@@ -5,6 +5,75 @@ using Xunit;
 
 namespace RivalCars.Tests
 {
+    public class DuelRecordsTests
+    {
+        static DuelRecords Loaded(TempDir dir)
+        {
+            var records = new DuelRecords(dir.File("1v1_records.txt"));
+            records.Load();
+            return records;
+        }
+
+        [Fact]
+        public void CountsWinsAndLossesByName()
+        {
+            using (var dir = new TempDir())
+            {
+                DuelRecords records = Loaded(dir);
+                Assert.Equal((0, 0), records.Against("Keisuke"));
+                Assert.True(records.Add("Keisuke", true) && records.Add("Keisuke", false) && records.Add("keisuke", true) && records.Add("Bunta", false));
+                foreach (DuelRecords each in new[] { records, Loaded(dir) })
+                {
+                    Assert.Equal((2, 1), each.Against("Keisuke"));
+                    Assert.Equal((0, 1), each.Against("Bunta"));
+                }
+                Assert.Equal("Keisuke = 2 - 1\nBunta = 0 - 1\n", File.ReadAllText(dir.File("1v1_records.txt")));
+            }
+        }
+
+        [Fact]
+        public void ARivalWithNoNameHasNoRecord()
+        {
+            using (var dir = new TempDir())
+            {
+                Assert.True(Loaded(dir).Add("", true));
+                Assert.False(File.Exists(dir.File("1v1_records.txt")));
+            }
+        }
+
+        [Fact]
+        public void RacesCountLaterWhenTheFileWasLocked()
+        {
+            using (var dir = new TempDir())
+            {
+                string path = dir.File("1v1_records.txt", "Keisuke = 5 - 2\n");
+                DuelRecords records;
+                using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                {
+                    records = Loaded(dir);
+                    Assert.False(records.Add("Keisuke", true));
+                }
+                Assert.True(records.Add("Keisuke", false));
+                Assert.Equal((6, 3), records.Against("Keisuke"));
+                Assert.Equal((6, 3), Loaded(dir).Against("Keisuke"));
+            }
+        }
+
+        [Fact]
+        public void ChangesByHandCountAndOtherLinesStay()
+        {
+            using (var dir = new TempDir())
+            {
+                DuelRecords records = Loaded(dir);
+                records.Add("Keisuke", true);
+                dir.File("1v1_records.txt", "my note\nKeisuke = 7-0\nBunta = many\n");
+                Assert.True(records.Add("Keisuke", true));
+                Assert.Equal((8, 0), records.Against("Keisuke"));
+                Assert.Equal("my note\nBunta = many\nKeisuke = 8 - 0\n", File.ReadAllText(dir.File("1v1_records.txt")));
+            }
+        }
+    }
+
     public class BestScoresTests
     {
         static FileStream Lock(string path) => new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);

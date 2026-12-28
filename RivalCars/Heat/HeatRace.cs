@@ -90,6 +90,9 @@ namespace RivalCars.Heat
         /// <summary>A 1v1 race with no goal; null for others.</summary>
         public Duel Duel => duel;
 
+        /// <summary>Name of the rival in a 1v1 race; empty for none.</summary>
+        public string DuelRival => duel != null ? rivals[0].Name : "";
+
         /// <summary>Null with no race on, and for a 1v1 race.</summary>
         public Vector3? Goal => On && duel == null ? route.Goal : (Vector3?)null;
         /// <summary>The player's; null with no race on.</summary>
