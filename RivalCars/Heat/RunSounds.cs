@@ -5,7 +5,7 @@ using System.Linq;
 namespace RivalCars.Heat
 {
     /// <summary>Events with a sound, least important first: of those at the same time, the last one here plays first.</summary>
-    enum RunSound { None, Points, Denied, Repair, Start, Takedown, SpeedTrap, Race, Roadblock, Reinforcements, Helicopter, Chase, HeatUp, Escaped, RaceLost, RacePlaced, RaceWon, CashOut, BustedTick }
+    enum RunSound { None, Points, Denied, Repair, Start, Takedown, SpeedTrap, Race, Countdown, Roadblock, Reinforcements, Helicopter, Chase, HeatUp, Escaped, RaceLost, RacePlaced, RaceWon, CashOut, BustedTick }
 
     /// <summary>Which sound plays, for events that come together. No game calls.</summary>
     sealed class RunSounds
@@ -26,6 +26,7 @@ namespace RivalCars.Heat
             [RunSound.Repair] = "PURCHASE, HUD_LIQUOR_STORE_SOUNDSET",
             [RunSound.Start] = "CONFIRM_BEEP, HUD_MINI_GAME_SOUNDSET",
             [RunSound.Race] = "GO, HUD_MINI_GAME_SOUNDSET",
+            [RunSound.Countdown] = "3_2_1, HUD_MINI_GAME_SOUNDSET",
             [RunSound.Takedown] = "CHECKPOINT_PERFECT, HUD_MINI_GAME_SOUNDSET",
             [RunSound.SpeedTrap] = "ScreenFlash, WastedSounds",
             [RunSound.Roadblock] = "CHECKPOINT_AHEAD, HUD_MINI_GAME_SOUNDSET",

@@ -36,14 +36,16 @@ namespace RivalCars.Tests
                 Assert.True(c.SpeedingAnyHeat && c.StationBlips && c.ShowCompass);
                 Assert.Equal(RaceGuide.Route, c.Guide);
                 Assert.Equal(20, c.GuideWidth);
-                Assert.Equal(new[] { 6f, 20f, 10f }, new[] { c.RaceForfeit, c.RaceLast, c.HeliDelay });
+                Assert.Equal(new[] { 1500f, 6f, 20f, 10f }, new[] { c.RaceBehind, c.RaceForfeit, c.RaceLast, c.HeliDelay });
                 Assert.Equal(Keys.None, c.Intro);
+                Assert.True(c.DuelIntro);
+                Assert.Equal(0.25f, c.DuelVolume);
                 Assert.Equal(new[] { 0.5f, 2500f, 0.5f, 300f, 200f, 120f }, new[] { c.JoinChance, c.JoinUntil, c.DuelChance, c.DuelEvery, c.DuelLead, c.DuelTime });
                 Assert.Equal(new[] { 1, 1, 2, 2, 3, 3 }, c.RoadPatrol);
                 Assert.Equal(new[] { 6000f, 5000f, 4000f, 4000f, 3000f, 3000f }, c.RoadPatrolEvery);
                 Assert.Equal(new[] { 1.5f, 0.05f }, new[] { c.FlipAfter, c.MostDent });
                 Assert.Equal(new[] { 50f, 30f, 20f }, c.HeatRaces);
-                Assert.Equal(RunMode.Endless, c.Mode);
+                Assert.Equal(RunMode.Yolo, c.Mode);
                 Assert.Equal(Keys.Control | Keys.F8, c.SwitchMode);
                 Assert.Equal(new[] { 5, 4 }, new[] { c.Repairs, c.HeliFrom });
                 Assert.Equal(new[] { 5, 150 }, new[] { c.RoadblockFrom, c.Roadblock });
@@ -150,8 +152,8 @@ namespace RivalCars.Tests
         [InlineData("YOLO", RunMode.Yolo)]
         [InlineData(" yolo ", RunMode.Yolo)]
         [InlineData("Endless", RunMode.Endless)]
-        [InlineData("7", RunMode.Endless)]
-        [InlineData("other", RunMode.Endless)]
+        [InlineData("7", RunMode.Yolo)]
+        [InlineData("other", RunMode.Yolo)]
         public void ReadsTheMode(string text, object mode) => Assert.Equal((RunMode)mode, HeatSettings.From("[HeatRun]\nMode = " + text + "\n").Mode);
 
         [Theory]

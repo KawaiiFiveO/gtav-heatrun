@@ -10,18 +10,18 @@ using RadarDetector;
 namespace RivalCars.Heat
 {
     /// <summary>
-    /// The start animation of a duel: the camera goes back along the rival's car with the player's behind it, then both cars are
-    /// held at the same speed and distance. Both are driven along the road until it ends.
+    /// The start animation of a duel: the camera goes back along the car in front with the other behind it, then both cars are held
+    /// at the same speed and distance. Both are driven along the road until it ends.
     /// </summary>
     sealed class IntroScene
     {
-        /// <summary>Camera and hold, s; and the player's place behind the rival, m.</summary>
-        const float MoveTime = 3.5f, HoldTime = 3f, Gap = 20f;
+        /// <summary>Camera and hold, s; and the farthest from one car to the other, m.</summary>
+        public const float MoveTime = 3.5f, HoldTime = 3f;
+        const float Gap = IntroCamera.FirstGap;
         /// <summary>Speed of both cars, m/s, and how fast the player's gets there, m/s².</summary>
         const float Slowest = 100f / 3.6f, Fastest = 180f / 3.6f, Accel = 12f;
         /// <summary>Road needed after the end, and cleared of vehicles, m; and half the width cleared, beside the way and with the camera's side, m.</summary>
         const float After = 200f, Cleared = 150f, HalfWidth = 2.7f, CameraWidth = 5.5f;
-        const float Fov = 48f;
         const int LoadMs = 10000, ClearMs = 150;
         /// <summary>Of the camera's way that's checked for walls ahead of it, s.</summary>
         const float WallAhead = 0.4f;
@@ -38,8 +38,11 @@ namespace RivalCars.Heat
         Rival rival;
         IntroPath path;
         Model model;
-        float time, speed, wanted, ownAlong, rivalAlong, ownOff, rivalOff, most, ownFrom;
+        /// <summary>height is the front car's middle over the road, m.</summary>
+        float time, speed, height, wanted, ownAlong, rivalAlong, ownOff, rivalOff, most, ownFrom;
         int side, cam, loadUntil, nextClear, taken, removed;
+        /// <summary>The player is in front.</summary>
+        bool ahead;
 
         public IntroScene(Fleet fleet, Action<string> log)
         {
@@ -52,6 +55,25 @@ namespace RivalCars.Heat
         /// <summary>The camera isn't the game's.</summary>
         public bool Shows => stage == Stage.Move;
 
+        /// <summary>From the start, s.</summary>
+        public float Time => time;
+
+        /// <summary>To the end while both cars are held, s; null before.</summary>
+        public float? Left => stage == Stage.Hold ? MoveTime + HoldTime - time : (float?)null;
+
+        /// <summary>m/s.</summary>
+        public float Speed => speed;
+
+        public Rival Rival => rival;
+
+        /// <summary>From the player to the road 1.5 km ahead or so.</summary>
+        public Vector3 Way { get; private set; }
+
+        /// <summary>Of the car in front, m.</summary>
+        float FrontAlong => Math.Max(ownAlong, rivalAlong);
+
+        Vehicle Front => ahead ? own : rival.Car;
+
         /// <summary>Debug: starts with the closest rival, or a new one. Gives why it can't, null when it does.</summary>
         public string Call(int now, Vehicle player)
         {
@@ -60,7 +82,7 @@ namespace RivalCars.Heat
             Rival near = fleet.Nearest(player.Position);
             if (near != null && near.Wreck == null && near.Car.Exists() && near.Car.Position.DistanceTo(player.Position) < Near)
             {
-                return Start(player, near, RouteFrom(player));
+                return Start(player, near, RouteFrom(player), IsAhead(player, near.Car));
             }
             model = fleet.RideModel();
             loadUntil = now + LoadMs;
@@ -70,27 +92,39 @@ namespace RivalCars.Heat
 
         RaceRoute RouteFrom(Vehicle player) => RaceRoute.Make(fleet.Map, player.Position, CopDriver.WayOf(player), 3000f, fleet.Random);
 
-        /// <summary>The first frame. Gives why it can't start, null when it does.</summary>
-        public string Start(Vehicle player, Rival other, RaceRoute route)
+        public static bool IsAhead(Vehicle player, Vehicle other) => Vector3.Dot(player.Position - other.Position, CopDriver.WayOf(player)) > 0f;
+
+        /// <summary>The first frame. inFront is for the player in front of the rival. Gives why it can't start, null when it does.</summary>
+        public string Start(Vehicle player, Rival other, RaceRoute route, bool inFront)
         {
             stage = Stage.None;
+            ahead = inFront;
             Vector3 at = player.Position, way = CopDriver.WayOf(player);
             if (route == null || !fleet.Map.Find(at, way, RaceRoute.Join, out MapRoad road, out float along))
             {
                 return "Not on a freeway";
             }
-            Func<float, RoadNode?> ahead = route.Ahead(at, way);
-            path = ahead == null ? null : IntroPath.Make(d => d < 0f ? fleet.Map.NodeBehind(road, along, -d) : ahead(d), at, Gap + (MoveTime + HoldTime) * Fastest + After);
+            Func<float, RoadNode?> nodes = route.Ahead(at, way);
+            path = nodes == null ? null : IntroPath.Make(d => d < 0f ? fleet.Map.NodeBehind(road, along, -d) : nodes(d), at, Gap + (MoveTime + HoldTime) * Fastest + After);
             if (path == null)
             {
                 return "No road ahead";
             }
+            if (ahead && path.Start < Gap)
+            {
+                return "No road behind";
+            }
+            const float Farther = 1500f;
+            Way = ((nodes(Farther) ?? nodes(Farther / 3f))?.Position ?? at + way) - at;
+            ownAlong = path.Start;
+            rivalAlong = RivalAlong(0f, ownAlong);
             wanted = path.SpeedFor(Math.Max(Slowest, Math.Min(Fastest, player.Speed)), MoveTime + HoldTime, Gap);
-            Vector3 size = Rival.SizeOf(other.Car);
-            side = new[] { 1, -1 }.FirstOrDefault(s => WallAt(s, size) == null);
+            Vector3 size = Rival.SizeOf(ahead ? player : other.Car);
+            int first = fleet.Random.Next(2) * 2 - 1;
+            side = new[] { first, -first }.FirstOrDefault(s => WallAt(s, size) == null);
             if (side == 0)
             {
-                return "No room for the camera: " + WallAt(1, size);
+                return "No room for the camera: " + WallAt(first, size);
             }
             if (CarWall() is float wall)
             {
@@ -101,19 +135,20 @@ namespace RivalCars.Heat
             time = most = 0f;
             taken = removed = nextClear = 0;
             speed = player.Speed;
+            height = Math.Max(0.2f, Math.Min(1.2f, Front.HeightAboveGround));
             ownFrom = path.Start;
-            ownAlong = path.Start;
-            rivalAlong = path.Start + Gap;
             Clear(true);
             PlaceRival();
+            // With the debug key, its challenge would go on, and start a duel right after.
+            rival.Challenger?.Cancel();
             rival.Led = true;
-            cam = Function.Call<int>(Hash.CREATE_CAM_WITH_PARAMS, "DEFAULT_SCRIPTED_CAMERA", at.X, at.Y, at.Z, 0f, 0f, 0f, Fov, false, 2);
+            cam = Function.Call<int>(Hash.CREATE_CAM_WITH_PARAMS, "DEFAULT_SCRIPTED_CAMERA", at.X, at.Y, at.Z, 0f, 0f, 0f, IntroCamera.Fov, false, 2);
             Function.Call(Hash.DISPLAY_HUD, false);
             stage = Stage.Move;
             Aim(0f);
             Show();
             taken = 0;
-            log(I($"intro: with {rival.Label}, {wanted * Rival.ToKmh:0} km/h, player {speed * Rival.ToKmh:0} km/h, {path.Locate(at).Side:0.0} m beside the lane, camera on the {(side > 0 ? "right" : "left")}, {removed} vehicles removed, camera {cam}"));
+            log(I($"intro: with {rival.Label}, {wanted * Rival.ToKmh:0} km/h, player {speed * Rival.ToKmh:0} km/h, {path.Locate(at).Side:0.0} m beside the lane, {(ahead ? "player" : "rival")} in front, camera on the {(side > 0 ? "right" : "left")}, {removed} vehicles removed, camera {cam}"));
             return null;
         }
 
@@ -148,8 +183,12 @@ namespace RivalCars.Heat
             time += dt;
             TakeControls();
             speed += Math.Max(-Accel * dt, Math.Min(Accel * dt, wanted - speed));
-            Drive(own, ref ownAlong, dt, ref ownOff);
-            Drive(rival.Car, ref rivalAlong, dt, ref rivalOff);
+            ownOff = Drive(own, ownAlong, speed, dt);
+            ownAlong += speed * dt;
+            // The rival makes the distance between both; the player's speed is even.
+            float next = RivalAlong(time + dt, ownAlong);
+            rivalOff = Drive(rival.Car, rivalAlong, (next - rivalAlong) / dt, dt);
+            rivalAlong = next;
             if (time > Settled)
             {
                 most = Math.Max(most, Math.Max(ownOff, rivalOff));
@@ -164,7 +203,7 @@ namespace RivalCars.Heat
             {
                 Function.Call(Hash.HIDE_HUD_AND_RADAR_THIS_FRAME);
                 bool skipped = Function.Call<bool>(Hash.IS_DISABLED_CONTROL_JUST_PRESSED, 0, (int)Control.VehicleHandbrake), wall = !Clear(time);
-                Aim(time / MoveTime);
+                Aim(time);
                 Show();
                 if (time >= MoveTime || skipped || wall)
                 {
@@ -210,23 +249,26 @@ namespace RivalCars.Heat
                 return true;
             }
             RivalName name = fleet.PickName(Array.Empty<RivalName>());
-            failed = Start(own, fleet.Add(car, driver, fleet.Fast, name), route);
+            failed = Start(own, fleet.Add(car, driver, fleet.Fast, name), route, false);
             return failed != null;
         }
 
-        void Drive(Vehicle car, ref float along, float dt, ref float off)
+        /// <summary>The rival's place with the player's at along, m.</summary>
+        float RivalAlong(float at, float along) => along + (ahead ? -1f : 1f) * IntroCamera.GapAt(at, HoldTime);
+
+        /// <summary>One frame of a car whose place is along, m, at a speed, m/s. Gives how far off it was, m.</summary>
+        float Drive(Vehicle car, float along, float at, float dt)
         {
             Vector3 position = car.Position;
-            off = Vector3.Distance2D(position, path.At(along));
-            CarMotion.Apply(car, path.Step(along, speed, dt, position, car.ForwardVector), dt);
-            along += speed * dt;
+            CarMotion.Apply(car, path.Step(along, at, dt, position, car.ForwardVector), dt);
+            return Vector3.Distance2D(position, path.At(along));
         }
 
-        /// <summary>The pause menu stays.</summary>
+        /// <summary>The pause menu stays, and buttons that DriftPhysicsV can have for shifts.</summary>
         static void TakeControls()
         {
             Function.Call(Hash.DISABLE_ALL_CONTROL_ACTIONS, 0);
-            foreach (Control control in new[] { Control.FrontendPause, Control.FrontendPauseAlternate })
+            foreach (Control control in new[] { Control.FrontendPause, Control.FrontendPauseAlternate, Control.ScriptPadUp, Control.ScriptPadDown })
             {
                 Function.Call(Hash.ENABLE_CONTROL_ACTION, 0, (int)control, true);
             }
@@ -258,7 +300,7 @@ namespace RivalCars.Heat
         {
             Spot at = path.Locate(v.Position);
             float right = side > 0 && stage != Stage.Hold ? CameraWidth : HalfWidth, left = side < 0 && stage != Stage.Hold ? CameraWidth : HalfWidth;
-            return at.Along > ownAlong - 12f && at.Along < end && at.Side < right && at.Side > -left && Math.Abs(v.Position.Z - path.At(at.Along).Z) < 5f;
+            return at.Along > Math.Min(ownAlong, rivalAlong) - 12f && at.Along < end && at.Side < right && at.Side > -left && Math.Abs(v.Position.Z - path.At(at.Along).Z) < 5f;
         }
 
         /// <summary>What can't be removed, such as police and other rivals, or is on the screen, doesn't hit the cars.</summary>
@@ -283,11 +325,11 @@ namespace RivalCars.Heat
         }
 
         /// <summary>Attached to the car, for no lag at speed.</summary>
-        void Aim(float part)
+        void Aim(float at)
         {
-            Vector3 place = IntroCamera.PlaceAt(part, side, Rival.SizeOf(rival.Car)), aim = IntroCamera.AimAt(part, Gap);
-            Function.Call(Hash.ATTACH_CAM_TO_ENTITY, cam, rival.Car.Handle, place.X, place.Y, place.Z, true);
-            Function.Call(Hash.POINT_CAM_AT_ENTITY, cam, rival.Car.Handle, aim.X, aim.Y, aim.Z, true);
+            Vector3 size = Rival.SizeOf(Front), middle = Vector3.WorldUp * height, place = IntroCamera.PlaceAt(at, side, size) - middle, aim = IntroCamera.AimAt(at, side, size) - middle;
+            Function.Call(Hash.ATTACH_CAM_TO_ENTITY, cam, Front.Handle, place.X, place.Y, place.Z, true);
+            Function.Call(Hash.POINT_CAM_AT_ENTITY, cam, Front.Handle, aim.X, aim.Y, aim.Z, true);
         }
 
         /// <summary>DriftPhysicsV turns off every script camera once as its own gives way.</summary>
@@ -319,16 +361,16 @@ namespace RivalCars.Heat
         /// <summary>No wall soon on the camera's way.</summary>
         bool Clear(float at)
         {
-            Vector3 size = Rival.SizeOf(rival.Car);
+            Vector3 size = Rival.SizeOf(Front);
             float next = Math.Min(MoveTime, at + WallAhead);
-            return GameApi.MapClear(PlaceAt(at, rivalAlong, size, side), PlaceAt(next, rivalAlong + (next - at) * speed, size, side));
+            return GameApi.MapClear(PlaceAt(at, FrontAlong, size, side), PlaceAt(next, FrontAlong + (next - at) * speed, size, side));
         }
 
         /// <summary>How far ahead of the player the cars' way meets a wall, m, as where a ramp joins; null for nowhere.</summary>
         float? CarWall()
         {
             const float Step = 10f, Half = 1f, High = 0.9f;
-            for (float d = 0f; d < Gap + (MoveTime + HoldTime) * wanted; d += Step)
+            for (float d = Math.Min(0f, rivalAlong - ownAlong); d < Gap + (MoveTime + HoldTime) * wanted; d += Step)
             {
                 foreach (float beside in new[] { -Half, Half })
                 {
@@ -349,7 +391,7 @@ namespace RivalCars.Heat
             Vector3? before = null;
             for (float t = 0f; t <= MoveTime; t += Step)
             {
-                float along = path.Start + Gap + t * wanted;
+                float along = path.Start + t * wanted + (ahead ? 0f : IntroCamera.GapAt(t, HoldTime));
                 Vector3 place = PlaceAt(t, along, size, on), car = path.At(along) + Vector3.WorldUp;
                 if (!GameApi.MapClear(car, place) || (before is Vector3 last && !GameApi.MapClear(last, place)))
                 {
@@ -360,13 +402,11 @@ namespace RivalCars.Heat
             return null;
         }
 
-        /// <summary>The camera's place in the world after t, s, with the rival's car at along, m.</summary>
+        /// <summary>The camera's place in the world after t, s, with the car in front at along, m.</summary>
         Vector3 PlaceAt(float t, float along, Vector3 size, int on)
         {
-            // The car's middle over the road.
-            const float Middle = 0.6f;
-            Vector3 way = path.WayAt(along), place = IntroCamera.PlaceAt(t / MoveTime, on, size);
-            return path.At(along + place.Y) + Flatland.Right(way) * place.X + Vector3.WorldUp * (Middle + place.Z);
+            Vector3 way = path.WayAt(along), place = IntroCamera.PlaceAt(t, on, size);
+            return path.At(along + place.Y) + Flatland.Right(way) * place.X + Vector3.WorldUp * place.Z;
         }
 
         /// <summary>Gives both cars back, and the game's camera and HUD.</summary>
@@ -388,7 +428,7 @@ namespace RivalCars.Heat
                 rival.Led = false;
             }
             float apart = own.Exists() && rival.Car.Exists() ? own.Position.DistanceTo(rival.Car.Position) : 0f;
-            log(I($"intro: over, {why}, {time:0.0} s, {ownAlong - ownFrom:0} m, {speed * Rival.ToKmh:0} km/h, {apart:0.0} m apart, wanted {Gap:0}; most off the way after {Settled} s {most:0.00} m, last {ownOff:0.00} and {rivalOff:0.00} m; {removed} vehicles removed"));
+            log(I($"intro: over, {why}, {time:0.0} s, {ownAlong - ownFrom:0} m, {speed * Rival.ToKmh:0} km/h, {apart:0.0} m apart, wanted {IntroCamera.LastGap:0}; most off the way after {Settled} s {most:0.00} m, last {ownOff:0.00} and {rivalOff:0.00} m; {removed} vehicles removed"));
         }
 
         static string I(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);

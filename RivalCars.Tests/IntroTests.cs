@@ -107,25 +107,139 @@ namespace RivalCars.Tests
         [Fact]
         public void NoPathWhereTheRoadEnds() => Assert.Null(IntroPath.Make(d => d > 100f ? (RoadNode?)null : new RoadNode(new Vector3(0f, d, 0f), new Vector3(0f, 1f, 0f), 0), Vector3.Zero, 300f));
 
-        [Theory]
-        [InlineData(1)]
-        [InlineData(-1)]
-        public void TheCameraStaysOutOfTheCarAndMovesEvenly(int side)
+        [Fact]
+        public void SaysWhereAndWhen()
         {
-            var size = new Vector3(2f, 4.6f, 1.2f);
-            Vector3 before = IntroCamera.PlaceAt(0f, side, size);
-            Assert.True(before.Y > size.Y / 2f + 3f);
-            for (float t = 0f; t <= 1f; t += 0.01f)
+            Assert.Equal(new[] { "Northbound", "Southbound", "Eastbound", "Westbound" }, new[] { new Vector3(300f, 900f, 0f), new Vector3(-300f, -900f, 5f), new Vector3(900f, 300f, 0f), new Vector3(-900f, 300f, 0f) }.Select(IntroText.DirectionOf));
+            Assert.Equal(new[] { "Night", "Dawn", "Day", "Day", "Dusk", "Night" }, new[] { 4.9, 5.0, 7.0, 18.9, 19.0, 21.0 }.Select(h => IntroText.TimeOf((int)(h * 60))));
+            Assert.Equal(new[] { "Dry", "Rain" }, new[] { 0f, 0.4f }.Select(IntroText.WeatherOf));
+        }
+
+        static readonly Vector3 Car = new Vector3(1.76f, 4.28f, 1.23f);
+
+        [Theory]
+        [InlineData(1, 1.76f, 4.28f, 1.23f)]
+        [InlineData(-1, 2.05f, 4.9f, 1.1f)]
+        [InlineData(1, 1.7f, 3.9f, 1.4f)]
+        public void TheCameraStaysOutOfTheCarAndMovesEvenly(int side, float wide, float length, float high)
+        {
+            var size = new Vector3(wide, length, high);
+            Vector3 before = IntroCamera.PlaceAt(0f, side, size), step = Vector3.Zero;
+            for (float t = 0.02f; t <= 3.5f; t += 0.02f)
             {
-                Vector3 at = IntroCamera.PlaceAt(t, side, size);
-                Assert.True(Math.Abs(at.X) > size.X / 2f + 0.5f || at.Y > size.Y / 2f + 0.8f, $"{t}: {at}");
-                Assert.InRange(at.DistanceTo(before), 0f, 0.2f);
-                before = at;
+                Vector3 at = IntroCamera.PlaceAt(t, side, size), now = at - before;
+                Assert.True(Math.Abs(at.X) > wide / 2f + 0.5f || at.Y > length / 2f + 0.5f, $"{t}: {at}");
+                // Up to 5 m/s, with no jerks.
+                Assert.True(now.Length() < 0.1f && (step == Vector3.Zero || (now - step).Length() < 0.01f), $"{t}: {now.Length()} {(now - step).Length()}");
+                (before, step) = (at, now);
             }
-            Assert.True(before.X * side > 0f && before.Y < 0f);
-            // The other car behind at the end, and this one at the start.
-            Assert.Equal(0f, IntroCamera.AimAt(0f, 20f).Y);
-            Assert.Equal(-20f, IntroCamera.AimAt(1f, 20f).Y);
+        }
+
+        [Fact]
+        public void TheCameraCrossesInFrontAndGoesBackAlongEitherSide()
+        {
+            foreach (int side in new[] { 1, -1 })
+            {
+                Vector3 first = IntroCamera.PlaceAt(0f, side, Car), last = IntroCamera.PlaceAt(3.5f, side, Car);
+                Assert.True(first.X * side < -0.5f && first.Y > 6f);
+                Assert.True(last.X * side > 1.5f && last.Y < 0.5f);
+                Vector3 other = IntroCamera.PlaceAt(2f, -side, Car), same = IntroCamera.PlaceAt(2f, side, Car);
+                Assert.Equal(new[] { -other.X, other.Y, other.Z }, new[] { same.X, same.Y, same.Z });
+            }
+        }
+
+        [Fact]
+        public void TheOtherCarClosesInAndDropsBackEvenly()
+        {
+            Assert.Equal(new[] { 26f, 11f, 20f }, new[] { 0f, 3.5f, 6.5f }.Select(t => IntroCamera.GapAt(t, 3f)));
+            for (float t = 0f; t < 6.5f; t += 0.02f)
+            {
+                Assert.InRange(IntroCamera.GapAt(t + 0.02f, 3f) - IntroCamera.GapAt(t, 3f), -0.21f, 0.1f);
+            }
+        }
+
+        /// <summary>Across the picture, 0 to 1, of a place on the road ahead of the first car's middle and to its right, m. The video's camera is on its left.</summary>
+        static float Across(float time, float ahead, float right)
+        {
+            Vector3 at = IntroCamera.PlaceAt(time, -1, Car), way = IntroCamera.AimAt(time, -1, Car) - at, to = new Vector3(right, ahead, 0f) - at;
+            Vector3 flat = Flatland.Flat(way);
+            float deep = Vector3.Dot(to, flat), aside = Vector3.Dot(to, Flatland.Right(flat));
+            return 0.5f + aside / deep / 2f / ((float)Math.Tan(IntroCamera.Fov / 2.0 * Math.PI / 180.0) * 16f / 9f);
+        }
+
+        /// <summary>The first car's front and rear wheels, 1.2 m from its middle, as measured in the video's frames.</summary>
+        [Theory]
+        [InlineData(1.8f, 1.2f, 0.3f)]
+        [InlineData(1.8f, -1.2f, 0.475f)]
+        [InlineData(2.3f, 1.2f, 0.083f)]
+        [InlineData(2.3f, -1.2f, 0.44f)]
+        [InlineData(2.97f, -1.2f, 0.383f)]
+        [InlineData(3.47f, -1.2f, 0.34f)]
+        public void TheFirstCarIsWhereItIsInTheVideo(float time, float wheel, float across) => Assert.InRange(Across(time, wheel, -0.8f), across - 0.06f, across + 0.06f);
+
+        /// <summary>For references/hud/intro.py, which draws it next to the video.</summary>
+        [Fact]
+        public void WritesTheCamerasWay()
+        {
+            string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "hud");
+            Directory.CreateDirectory(folder);
+            File.WriteAllLines(Path.Combine(folder, "intro-camera.csv"), Enumerable.Range(0, 176).Select(i => i * 0.02f).Select(t =>
+            {
+                Vector3 at = IntroCamera.PlaceAt(t, -1, Car), aim = IntroCamera.AimAt(t, -1, Car);
+                return FormattableString.Invariant($"{t:0.00},{at.X},{at.Y},{at.Z},{aim.X},{aim.Y},{aim.Z},{IntroCamera.GapAt(t, 3f)}");
+            }));
+        }
+    }
+
+    public class GearSenseTests
+    {
+        static readonly float[] Tops = { 20f, 32f, 45f, 58f, 72f };
+
+        /// <summary>Has driven in some gears, up to full revs.</summary>
+        static GearSense Driven(params int[] gears)
+        {
+            var sense = new GearSense();
+            foreach (int gear in gears)
+            {
+                for (float revs = 0.3f; revs < 1f; revs += 0.005f)
+                {
+                    sense.Learn(0.02f, gear, Tops[gear - 1] * revs, revs);
+                }
+            }
+            return sense;
+        }
+
+        static string Advice(GearSense sense, int gear, float speed) => sense.Advice(gear, Tops.Length, speed, Math.Min(1f, speed / Tops[gear - 1]));
+
+        [Theory]
+        [InlineData(2, 40f, "Shift to 3")]
+        [InlineData(5, 40f, "Shift to 3")]
+        [InlineData(3, 40f, null)]
+        [InlineData(1, 60f, "Shift to 5")]
+        [InlineData(4, 10f, "Shift to 1")]
+        [InlineData(5, 71f, null)]
+        public void TellsTheGearThatPullsBest(int gear, float speed, string advice) => Assert.Equal(advice, Advice(Driven(1, 2, 3, 4, 5), gear, speed));
+
+        [Fact]
+        public void WithGearsNotDrivenYetTellsOnlyTheWay()
+        {
+            Assert.Equal("Shift up", Advice(Driven(2), 2, 40f));
+            Assert.Equal("Shift up", Advice(Driven(2, 4), 2, 40f));
+            Assert.Equal("Shift up", Advice(new GearSense(), 1, 40f));
+            Assert.Equal("Shift down", Advice(new GearSense(), 5, 20f));
+            Assert.Null(Advice(new GearSense(), 3, 30f));
+            Assert.Null(Advice(new GearSense(), 5, 72f));
+        }
+
+        [Fact]
+        public void ReadingsDuringAShiftDoNotCount()
+        {
+            var sense = new GearSense();
+            for (int i = 0; i < 200; i++)
+            {
+                sense.Learn(0.02f, 1 + i / 10 % 2, 30f, 0.8f);
+            }
+            Assert.Null(sense.Advice(1, 5, 30f, 0.8f));
         }
     }
 }

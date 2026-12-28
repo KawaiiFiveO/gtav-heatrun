@@ -351,10 +351,10 @@ namespace RivalCars.Heat
         }
 
         /// <summary>Place and distance to the goal, under Heat and points; in red with the time until the race ends for the player, s, null for none.</summary>
-        public static void DrawRace(HeatConfig config, int place, int field, float left, float? forfeitIn = null, float? lastIn = null)
+        public static void DrawRace(HeatConfig config, int place, int field, float left, float? forfeitIn = null, float? lastIn = null, float? behindIn = null)
         {
             const float Letters = 17.4f, Least = 420f, Around = 190f;
-            string ends = forfeitIn.HasValue ? I($"   WRONG WAY, ENDS IN {Math.Ceiling(forfeitIn.Value):0} s") : lastIn.HasValue ? I($"   ENDS IN {Math.Ceiling(lastIn.Value):0} s") : "";
+            string ends = forfeitIn.HasValue ? I($"   WRONG WAY, ENDS IN {Math.Ceiling(forfeitIn.Value):0} s") : behindIn.HasValue ? I($"   TOO FAR BEHIND, ENDS IN {Math.Ceiling(behindIn.Value):0} s") : lastIn.HasValue ? I($"   ENDS IN {Math.Ceiling(lastIn.Value):0} s") : "";
             string text = I($"{Race.Ordinal(place).ToUpperInvariant()} / {field}   {Compass.Distance(left)}{ends}");
             Draw.At(config.CompassX, config.CompassY, config.HudScale);
             Draw.Band(0f, RaceRow, Math.Max(Least, Draw.WidthOf(text, Letters) + Around), 34f, Color.FromArgb(190, ends.Length > 0 ? BadBand : PlainBand));

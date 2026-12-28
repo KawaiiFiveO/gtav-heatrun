@@ -56,6 +56,15 @@ namespace RivalCars.Heat
         readonly Fleet fleet;
         readonly HeatRace race;
         readonly IntroScene intro;
+        readonly GearSense gears = new GearSense();
+        /// <summary>For the start animation's own sound.</summary>
+        readonly ScriptAudio audio;
+        readonly string driftIni;
+        SoundVoice introSound;
+        IntroText introText = new IntroText();
+        int counted, goAt = -1;
+        /// <summary>DriftPhysicsV's manual transmission is on.</summary>
+        bool manual;
         /// <summary>By rival, game time the player last hit them, ms.</summary>
         readonly Dictionary<int, int> rivalHits = new Dictionary<int, int>();
         readonly DriveByWatch driveBy;
@@ -93,6 +102,8 @@ namespace RivalCars.Heat
             scene = new ResetScene(message, OnHidden);
             race = new HeatRace(fleet, spawner, spots, log.Event);
             intro = new IntroScene(fleet, log.Event);
+            audio = new ScriptAudio(dir);
+            driftIni = Path.Combine(Path.GetDirectoryName(iniPath), "DriftPhysicsV.ini");
             driveBy = new DriveByWatch(log.Event);
             guard = new PlayerGuard(log.Event);
             voices = new RunVoices(dir, fleet.Random, police, log.Event);
@@ -236,6 +247,7 @@ namespace RivalCars.Heat
             Stop("script stop");
             freeHud.Stop();
             HeatHud.Draw.Release();
+            audio.Dispose();
             log.Dispose();
         }
 
@@ -379,25 +391,31 @@ namespace RivalCars.Heat
                 Take(kind);
             }
             Entity target = (Entity)player.CurrentVehicle ?? player;
-            if (police.UpdateRoadblock(now, dt, target, pursuit.State, race.Route, config, heat.Level))
+            if (!intro.On && police.UpdateRoadblock(now, dt, target, pursuit.State, race.Route, config, heat.Level))
             {
                 Gain("Roadblock", score.Roadblock(), false, RunSound.Points);
                 voices.Want(now, police.BlockHit ? CopLine.RoadblockHit : CopLine.RoadblockPassed);
             }
-            police.UpdateRoadPatrols(now, dt, target, pursuit.State, race.Route, race.Goal.HasValue ? race.Left : (float?)null, config, heat.Level);
+            if (!intro.On)
+            {
+                police.UpdateRoadPatrols(now, dt, target, pursuit.State, race.Route, race.Goal.HasValue ? race.Left : (float?)null, config, heat.Level);
+            }
             TakeClocks();
             UpdatePursuit(dt, player, target);
             UpdateRivals(target);
             if (intro.On)
             {
-                if (intro.Update(now, dt, out string failed) && failed != null)
-                {
-                    Deny(failed);
-                }
+                UpdateIntro(dt, player.CurrentVehicle);
             }
             else
             {
+                LearnGears(dt, player);
                 UpdateRace(dt, player.CurrentVehicle);
+            }
+            if (goAt >= 0)
+            {
+                IntroHud.DrawCount(config, (goAt - now) / 1000f, null);
+                goAt = now - goAt > 2000 ? -1 : goAt;
             }
             UseStation(player);
             float bustLevel = bust.Level;
@@ -473,7 +491,7 @@ namespace RivalCars.Heat
                 }
                 else
                 {
-                    HeatHud.DrawRace(config, race.Place, race.Field, race.Left, race.ForfeitIn, race.LastIn);
+                    HeatHud.DrawRace(config, race.Place, race.Field, race.Left, race.ForfeitIn, race.LastIn, race.BehindIn);
                 }
             }
             DrawWay(target);
@@ -668,6 +686,8 @@ namespace RivalCars.Heat
             stations.Reset();
             spots.Reset();
             duels.Reset(config.DuelEvery);
+            gears.Reset();
+            goAt = -1;
             rivalHits.Clear();
             if (config.StationBlips)
             {
@@ -758,7 +778,6 @@ namespace RivalCars.Heat
         /// <summary>Debug: the start animation alone.</summary>
         void CallIntro()
         {
-            const float Crash = 150f;
             Ped player = Game.Player.Character;
             Vehicle ride = player.CurrentVehicle;
             if (scene.On || intro.On || race.Busy || ride == null || ride != car.Car)
@@ -766,12 +785,141 @@ namespace RivalCars.Heat
                 Deny("Not now");
                 return;
             }
-            string why = pursuit.State == Pursuit.Chase && police.Nearest(ride.Position) < Crash ? "Police too close" : intro.Call(now, ride);
+            string why = InWay(ride) ?? intro.Call(now, ride);
             if (why != null)
             {
                 log.Event("intro: not started, " + why);
                 Deny(why);
             }
+            else if (intro.Shows)
+            {
+                BeginIntro(ride);
+            }
+        }
+
+        /// <summary>Police or a roadblock too close for the start animation; null for none.</summary>
+        string InWay(Vehicle ride)
+        {
+            const float Crash = 150f;
+            return pursuit.State != Pursuit.Patrol && police.Nearest(ride.Position) < Crash ? "Police too close" : police.RoadblockPlace.HasValue ? "Roadblock ahead" : null;
+        }
+
+        /// <summary>In the first frame of the start animation: what it says, and its sound.</summary>
+        void BeginIntro(Vehicle ride)
+        {
+            Rival rival = intro.Rival;
+            (int won, int lost) = records.Against(rival.Name);
+            string street = GameApi.StreetName(ride.Position);
+            GameApi.Clock(out _, out _, out _, out int minute);
+            introText = new IntroText
+            {
+                Name = rival.Name,
+                Car = rival.CarName,
+                Won = won,
+                Lost = lost,
+                Place = street.Length > 0 ? street : GameApi.AreaName(ride.Position),
+                Direction = IntroText.DirectionOf(intro.Way),
+                Weather = IntroText.WeatherOf(Function.Call<float>(Hash.GET_RAIN_LEVEL)),
+                Time = IntroText.TimeOf(minute),
+            };
+            counted = 0;
+            goAt = -1;
+            manual = File.Exists(driftIni) && IniFile.Load(driftIni).GetValue("Transmission", "Mode", "Auto").Trim().Equals("Manual", StringComparison.OrdinalIgnoreCase);
+            introSound = config.DuelVolume > 0f ? audio.Play(audio.Load("duel_start"), false, config.DuelVolume) : null;
+            LogAudio();
+        }
+
+        void LogAudio()
+        {
+            foreach (string problem in audio.Messages)
+            {
+                log.Event("duel sound: " + problem);
+            }
+            audio.Messages.Clear();
+        }
+
+        /// <summary>One frame of the start animation; the duel starts at its end.</summary>
+        void UpdateIntro(float dt, Vehicle ride)
+        {
+            const float FadeTime = 0.3f;
+            bool loading = !intro.Shows && !intro.Left.HasValue, over = intro.Update(now, dt, out string failed);
+            if (failed != null)
+            {
+                Deny(failed);
+                return;
+            }
+            if (loading && intro.Shows)
+            {
+                BeginIntro(ride);
+            }
+            audio.Update();
+            LogAudio();
+            if (over)
+            {
+                goAt = now;
+                if (race.Duel != null)
+                {
+                    race.Go(now);
+                    SayRace();
+                }
+                else
+                {
+                    sounds.Want(now, RunSound.Race);
+                }
+                return;
+            }
+            if (intro.Rival != null)
+            {
+                police.HoldBack(dt, new[] { ride.Position, intro.Rival.Car.Position }, intro.Speed);
+            }
+            if (intro.Shows)
+            {
+                IntroHud.Show(config, introText, intro.Time, IntroScene.MoveTime);
+            }
+            else if (intro.Left is float left)
+            {
+                int second = (int)Math.Ceiling(left);
+                if (second != counted)
+                {
+                    counted = second;
+                    sounds.Want(now, RunSound.Countdown);
+                    audio.Stop(introSound, FadeTime);
+                }
+                IntroHud.DrawCount(config, left, manual ? gears.Advice(ride.CurrentGear, ride.HighGear, ride.Speed, ride.CurrentRPM) : null);
+            }
+        }
+
+        void LearnGears(float dt, Ped player)
+        {
+            Vehicle ride = player.CurrentVehicle;
+            if (ride != null && ride == car.Car && ride.IsOnAllWheels)
+            {
+                gears.Learn(dt, ride.CurrentGear, Vector3.Dot(ride.Velocity, ride.ForwardVector), ride.CurrentRPM);
+            }
+        }
+
+        /// <summary>A race's start.</summary>
+        void SayRace()
+        {
+            string kind = race.Duel != null ? "Duel" : "Race";
+            Say(race.Hot ? "Hot " + kind.ToLowerInvariant() : kind, MessageKind.Info, RunSound.Race, race.Duel != null ? I($"{race.Duel.Win:0} m ahead wins") : Compass.Distance(race.Left));
+        }
+
+        /// <summary>The start animation of a duel; false when there's none, and it starts at once.</summary>
+        bool StartsWithIntro(Vehicle ride)
+        {
+            if (race.Duel == null || !config.DuelIntro)
+            {
+                return false;
+            }
+            string why = InWay(ride) ?? intro.Start(ride, race.Opponent, race.FullRoute, IntroScene.IsAhead(ride, race.Opponent.Car));
+            if (why != null)
+            {
+                log.Event("intro: left out, " + why);
+                return false;
+            }
+            BeginIntro(ride);
+            return true;
         }
 
         void UpdateRace(float dt, Vehicle ride)
@@ -801,8 +949,11 @@ namespace RivalCars.Heat
             }
             if (race.Look(now, dt, ride, config, !pursuit.Free))
             {
-                string kind = race.Duel != null ? "Duel" : "Race";
-                Say(race.Hot ? "Hot " + kind.ToLowerInvariant() : kind, MessageKind.Info, RunSound.Race, race.Duel != null ? I($"{race.Duel.Win:0} m ahead wins") : Compass.Distance(race.Left));
+                if (StartsWithIntro(ride))
+                {
+                    return;
+                }
+                SayRace();
             }
             if (!race.On)
             {
@@ -824,7 +975,7 @@ namespace RivalCars.Heat
             race.End();
             if (end != RaceEnd.Finished)
             {
-                Say(end == RaceEnd.Forfeit ? "Race forfeited" : alone ? "Duel lost" : "Race lost", MessageKind.Bad, RunSound.RaceLost);
+                Say(end == RaceEnd.Forfeit || end == RaceEnd.Behind ? "Race forfeited" : alone ? "Duel lost" : "Race lost", MessageKind.Bad, RunSound.RaceLost);
             }
             else if (place <= config.Races.Length)
             {
@@ -1069,6 +1220,7 @@ namespace RivalCars.Heat
         {
             int lost = score.Lose();
             intro.End("reset");
+            goAt = -1;
             race.End();
             voices.Lose(now, busted);
             Vector3 at = player.Position;

@@ -17,9 +17,9 @@ mods/update/update.rpf/x64/textures/script_txds.rpf/
 
 These files are required for the custom HUD to function.
 
-Optional: Download and install voices.zip in the scripts/RivalCars/ directory for alternate police
-voiceovers. If not present, standard GTA V police voices will be used. Also install voices-addon.zip
-if you are using add-on cars and want make/model-specific callouts for them.
+Optional: Download and place voices.zip (don't extract it) in the scripts/RivalCars/ directory for
+alternate police voiceovers. If not present, standard GTA V police voices will be used. Also install
+voices-addon.zip in the folder if you are using add-on cars and want make/model-specific callouts.
 
 Optional: Compatible with DriftPhysicsV for nitro, speedometer, manual transmission, ReShade, etc.
 
@@ -38,7 +38,7 @@ Rivals spawn continuously on the freeways, while cops drive much faster and more
 They also take increased damage, so slam them into the walls, and keep driving nonstop!
 
 Sometimes, a single rival comes for a Duel, a 1v1 race with no goal: get 200 m ahead to win. After 2
-minutes, whoever is ahead wins.
+minutes, whoever is ahead wins. The handbrake skips the animation at its start.
 
 The GPS at the top right lists your next turns, by shortest time: to the goal in a race, to your
 waypoint if you set one, to a Gas Station when your car is damaged or your stake is high, or to the
@@ -46,8 +46,8 @@ nearest race. Shift+F8 to switch destinations, or turn it off. Configure under [
 
 Ctrl+F8 to switch between the two game modes:
 
+YOLO (default) - Getting Busted or Wasted ends your run. You have 5 repairs max.
 Endless - Getting Busted or Wasted respawns you at the nearest gas station.
-YOLO - Getting Busted or Wasted ends your run. You have 5 repairs max.
 
 
 Warning

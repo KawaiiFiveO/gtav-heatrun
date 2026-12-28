@@ -173,8 +173,14 @@ namespace RivalCars.Heat
 
         /// <summary>Longest time between duels, s; 0 for only those by a challenge.</summary>
         public float DuelEvery;
+
+        /// <summary>Duels start with an animation; and volume of its sound, 0 to 1.</summary>
+        public bool DuelIntro;
+        public float DuelVolume;
         /// <summary>A race ends for a player who goes the wrong way this long, and with everyone else at the goal this long, s; 0 for never.</summary>
         public float RaceForfeit, RaceLast;
+        /// <summary>Distance behind the last racer that forfeits a race, m; 0 for none.</summary>
+        public float RaceBehind;
 
         /// <summary>Race spots active at once, 0 for none; and time until one of them moves, s, 0 for never.</summary>
         public int Spots;
@@ -244,7 +250,7 @@ namespace RivalCars.Heat
                 Race = KeyName.TryParse(ini.GetValue("Debug", "Race", "None"), out Keys race) ? race : Keys.None,
                 Intro = KeyName.TryParse(ini.GetValue("Debug", "Intro", "None"), out Keys intro) ? intro : Keys.None,
                 EndRun = KeyName.TryParse(ini.GetValue("Debug", "EndRun", "None"), out Keys end) ? end : Keys.None,
-                Mode = Enum.TryParse(ini.GetValue("HeatRun", "Mode", "Endless").Trim(), true, out RunMode mode) && Enum.IsDefined(typeof(RunMode), mode) ? mode : RunMode.Endless,
+                Mode = Enum.TryParse(ini.GetValue("HeatRun", "Mode", "YOLO").Trim(), true, out RunMode mode) && Enum.IsDefined(typeof(RunMode), mode) ? mode : RunMode.Yolo,
                 SwitchMode = KeyName.TryParse(ini.GetValue("HeatRun", "SwitchMode", "Ctrl+F8"), out Keys change) ? change : Keys.None,
                 Repairs = (int)Clamp(ini.GetValue("HeatRun", "Repairs", 5f), 0f, 100f),
                 FlipAfter = Clamp(ini.GetValue("HeatRun", "FlipAfter", 1.5f), 0f, 60f),
@@ -359,9 +365,12 @@ namespace RivalCars.Heat
                 JoinUntil = Clamp(ini.GetValue("Race", "JoinUntil", 2.5f), 0f, 20f) * 1000f,
                 DuelChance = Percent(ini, "Race", "DuelChance", 50f) / 100f,
                 DuelEvery = Clamp(ini.GetValue("Race", "DuelEvery", 300f), 0f, 7200f),
+                DuelIntro = ini.GetValue("Race", "DuelIntro", true),
+                DuelVolume = Percent(ini, "Race", "DuelVolume", 25f) / 100f,
                 DuelLead = Clamp(ini.GetValue("Race", "DuelLead", 200f), 50f, 400f),
                 DuelTime = Clamp(ini.GetValue("Race", "DuelTime", 120f), 20f, 1800f),
                 RaceForfeit = Clamp(ini.GetValue("Race", "RaceForfeit", 6f), 0f, 60f),
+                RaceBehind = Clamp(ini.GetValue("Race", "RaceBehind", 1500f), 0f, 20000f),
                 RaceLast = Clamp(ini.GetValue("Race", "RaceLast", 20f), 0f, 300f),
                 Spots = (int)Clamp(ini.GetValue("Race", "Spots", 5f), 0f, 50f),
                 SpotsMove = Clamp(ini.GetValue("Race", "SpotsMove", 180f), 0f, 3600f),

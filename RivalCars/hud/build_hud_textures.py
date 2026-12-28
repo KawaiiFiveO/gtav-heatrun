@@ -178,6 +178,32 @@ def chevron():
     return texture(mask(128, [(-.42, .22), (-.16, .22), (0, .04), (.16, .22), (.42, .22), (0, -.24)]), outline=.045, shadow=.05, shade=.9)
 
 
+# Nameplate of a duel's start, pixels of a screen 1080 high: its size, the lower part's height, width, and diagonal, and room
+# around it. IntroHud.cs has the same
+PLATE, STEP, TAB, SLANT, PLATE_ROOM = (600, 92), 34, 250, 34, (24, 32, 3)
+
+
+def plate():
+    """A panel whose bottom steps down at the right, with slanted ends; for the band on it, too."""
+    w, h, (wide, high), full = 1024, 256, PLATE, PLATE[1] + STEP
+    left, right, over = PLATE_ROOM
+    shift = lambda x, y: (x + .32 * (full - y) - .32 * STEP, y)
+    path = [shift(0, 0), shift(wide, 0), shift(wide, full), (wide - TAB + SLANT, full), (wide - TAB, high), shift(0, high)]
+    m = Image.new("L", (w * SCALE, h * SCALE), 0)
+    ImageDraw.Draw(m).polygon([((x + left) / (left + wide + right) * w * SCALE, (y + over) / (full + 2 * over) * h * SCALE) for x, y in path], fill=255)
+    return np.dstack([np.full((h, w, 3), 255, dtype=np.uint8), np.asarray(m.resize((w, h), Image.LANCZOS))])
+
+
+def word(text, size, capitals):
+    """Bold letters in the middle; capitals is their height, share of the texture's."""
+    w, h = size
+    font = ImageFont.truetype(BOLD, 1000)
+    font = ImageFont.truetype(BOLD, round(capitals * h * SCALE * 1000 / -font.getbbox("H", anchor="ls")[1]))
+    m = Image.new("L", (w * SCALE, h * SCALE), 0)
+    ImageDraw.Draw(m).text((w * SCALE / 2, h * SCALE * (1 + capitals) / 2), text, font=font, fill=255, anchor="ms")
+    return texture(m, outline=.035, shadow=.05, shade=.92)
+
+
 FLAME = points((.02, .46), ((.0, .28), (-.16, .12)), ((-.32, -.04), (-.28, -.22)), ((-.22, -.44), (.02, -.44)), ((.28, -.42), (.30, -.16)), ((.30, .0), (.19, .12)), ((.19, .02), (.12, -.02)), ((.18, .24), (.02, .46)))
 FLAME_HOLE = points((.02, -.38), ((-.14, -.36), (-.13, -.22)), ((-.11, -.12), (.0, -.03)), ((.02, -.14), (.08, -.16)), ((.16, -.34), (.02, -.38)))
 SHIELD = points((0, .45), ((.16, .36), (.35, .35)), ((.38, -.22), (0, -.45)), ((-.38, -.22), (-.35, .35)), ((-.16, .36), (0, .45)))
@@ -501,13 +527,16 @@ def build():
         made.update({name + "_right": turn_arrow(turn), name + "_left": turn_arrow(turn, True)})
     made["marker"] = marker()
     made["chevron"] = chevron()
+    made["plate"] = plate()
+    made.update({"vs_v": word("V", (128, 128), .6), "vs_s": word("S", (128, 128), .6), "count_go": word("GO", (512, 256), .62)})
+    made.update({f"count_{i}": word(str(i), (256, 256), .62) for i in (1, 2, 3)})
     made.update({"icon_" + name: texture(draw(), outline=.03, shade=.95) for name, draw in ICONS.items()})
     made.update({"icon_" + name: texture(shrunk(draw()), outline=.055, shadow=.03, shade=.95) for name, draw in BLIPS.items()})
     return made
 
 
 def preview(made, path):
-    sheet = Image.new("RGB", (2068, 1460), (70, 84, 100))
+    sheet = Image.new("RGB", (2068, 2000), (70, 84, 100))
     x, y, high = 10, 10, 0
     for name, pixels in made.items():
         image = Image.fromarray(pixels)

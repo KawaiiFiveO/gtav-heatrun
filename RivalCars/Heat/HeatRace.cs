@@ -100,6 +100,19 @@ namespace RivalCars.Heat
         /// <summary>Name of the rival in a duel; empty for none.</summary>
         public string DuelRival => duel != null ? rivals[0].Name : "";
 
+        /// <summary>The rival in a duel.</summary>
+        public Rival Opponent => duel != null ? rivals[0] : null;
+
+        /// <summary>The race's own, also with the player off it.</summary>
+        public RaceRoute FullRoute => route;
+
+        /// <summary>The start animation is over, and both cars are in place.</summary>
+        public void Go(int now)
+        {
+            waiting.Clear();
+            nextDuelLog = now + DuelLogMs;
+        }
+
         /// <summary>Null with no race on, and for a duel.</summary>
         public Vector3? Goal => On && duel == null ? route.Goal : (Vector3?)null;
         /// <summary>The player's; null with no race on.</summary>
@@ -110,6 +123,7 @@ namespace RivalCars.Heat
         /// <summary>As Race's.</summary>
         public float? ForfeitIn => race.ForfeitIn;
         public float? LastIn => race.LastIn;
+        public float? BehindIn => race.BehindIn;
 
         /// <summary>The player's way to the goal, over the road; empty with no race on.</summary>
         public IReadOnlyList<Vector3> WayLine { get; private set; } = Array.Empty<Vector3>();

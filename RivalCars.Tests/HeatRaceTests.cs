@@ -566,6 +566,34 @@ namespace RivalCars.Tests
         }
 
         [Fact]
+        public void TooFarBehindTheLastRacerForfeits()
+        {
+            var race = new Race(Config, 3, false);
+            // Behind the last one still driving; one at the goal and one out don't count.
+            Racer[] rivals = { At(5f), At(2000f), At(4400f, true) };
+            Assert.Equal(RaceEnd.None, race.Update(1f, At(3499f), 0f, rivals));
+            Assert.Null(race.BehindIn);
+            Assert.Equal(RaceEnd.None, race.Update(1f, At(3500f), 0f, rivals));
+            Assert.Equal(4f, race.BehindIn.Value, 3);
+            // Closer again, it's made up for, twice as fast.
+            race.Update(2f, At(3600f), 0f, rivals);
+            race.Update(1f, At(3400f), 0f, rivals);
+            Assert.Equal(4f, race.BehindIn.Value, 3);
+            Assert.Equal(RaceEnd.None, race.Update(3f, At(3600f), 0f, rivals));
+            Assert.Equal(RaceEnd.Behind, race.Update(1f, At(3600f), 0f, rivals));
+        }
+
+        [Fact]
+        public void BeingFarBehindCountsOnlyWithTheSettingAndSomeoneDriving()
+        {
+            var never = new Race(HeatSettings.From("[Race]\nRaceBehind = 0\n"), 1, false);
+            Assert.Equal(RaceEnd.None, never.Update(20f, At(5000f), 0f, new[] { At(500f) }));
+            var alone = new Race(Config, 1, false);
+            Assert.Equal(RaceEnd.None, alone.Update(10f, At(5000f), 0f, new[] { At(5f) }));
+            Assert.Null(alone.BehindIn);
+        }
+
+        [Fact]
         public void ARivalThatJoinsCounts()
         {
             var race = new Race(Config, 1, false);
@@ -640,9 +668,9 @@ namespace RivalCars.Tests
             var race = new Race(Config, 3, false);
             Racer wrecked = At(900f, true);
             // One at the goal, one wrecked, and one still driving.
-            Assert.Equal(RaceEnd.None, race.Update(30f, At(2000f), 0f, new[] { At(0f), wrecked, At(400f) }));
+            Assert.Equal(RaceEnd.None, race.Update(30f, At(1800f), 0f, new[] { At(0f), wrecked, At(400f) }));
             Assert.Null(race.LastIn);
-            Assert.Equal(RaceEnd.None, race.Update(1f, At(1900f), 0f, new[] { At(-300f), wrecked, At(0f) }));
+            Assert.Equal(RaceEnd.None, race.Update(1f, At(1700f), 0f, new[] { At(-300f), wrecked, At(0f) }));
             Assert.Equal(19f, race.LastIn.Value, 2);
             Assert.Equal(RaceEnd.None, race.Update(18f, At(500f), 0f, new[] { At(-900f, true), wrecked, At(-300f) }));
             Assert.Equal(RaceEnd.Last, race.Update(1.5f, At(400f), 0f, new[] { At(-900f, true), wrecked, At(-400f) }));

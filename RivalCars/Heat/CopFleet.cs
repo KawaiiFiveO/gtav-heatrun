@@ -174,6 +174,20 @@ namespace RivalCars.Heat
         /// <summary>Distance to the nearest that can arrest the player, m; not those after rivals.</summary>
         public float Nearest(Vector3 player) => Active.Where(c => c.Prey == null).Select(c => c.Body.Position.DistanceTo(player)).DefaultIfEmpty(float.MaxValue).Min();
 
+        /// <summary>Keeps police that come up from behind off cars in a duel's start animation, which go at a speed, m/s.</summary>
+        public void HoldBack(float dt, IReadOnlyList<Vector3> places, float speed)
+        {
+            const float Range = 130f, Slower = 4f, Decel = 15f;
+            foreach (Cop cop in Active.Where(c => places.Any(p => c.Car.Position.DistanceTo(p) < Range)))
+            {
+                float fast = cop.Car.Speed, most = Math.Max(0f, speed - Slower);
+                if (fast > most)
+                {
+                    cop.Car.Velocity *= Math.Max(most, fast - Decel * dt) / fast;
+                }
+            }
+        }
+
         /// <summary>racing are the rivals of a race. Returns the takedowns since the last frame.</summary>
         public List<TakedownKind> Update(int now, float dt, Ped player, Pursuit state, IReadOnlyList<Rival> racing, HeatConfig config, int heat)
         {

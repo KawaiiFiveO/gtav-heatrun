@@ -286,6 +286,90 @@ namespace RivalCars.Tests
 
         static RecordingDraw Trailed() => Trailed(Arrow("Sonoshee", 0.12f, 12f), Arrow("Mercer", -0.3f, 45f), Arrow("Nelly", -0.78f, 105f));
 
+        static IntroText Intro(int won, int lost) => new IntroText { Name = "Keisuke", Car = "RX-7", Won = won, Lost = lost, Place = "Los Santos Fwy", Direction = "Southbound", Weather = "Dry", Time = "Night" };
+
+        /// <summary>The start animation of a duel after a time, s.</summary>
+        static RecordingDraw Starting(float time, IntroText text = null, Size? screen = null, bool textured = true)
+        {
+            HeatConfig config = HeatSettings.From("");
+            var draw = new RecordingDraw(config, screen ?? Usual, textured);
+            Show(draw, () => IntroHud.Show(config, text ?? Intro(3, 4), time, 3.5f));
+            return draw;
+        }
+
+        static RecordingDraw Counting(float left, string shift)
+        {
+            HeatConfig config = HeatSettings.From("");
+            var draw = new RecordingDraw(config, Usual, true);
+            Show(draw, () => IntroHud.DrawCount(config, left, shift));
+            return draw;
+        }
+
+        [Fact]
+        public void TheNameplateAndTitleAreOnTheScreen()
+        {
+            foreach (Size screen in new[] { Usual, new Size(3440, 1440), new Size(1280, 1024) })
+            {
+                foreach (bool textured in new[] { true, false })
+                {
+                    IntroText wide = Intro(12, 10);
+                    wide.Name = "Wolfgang Amadeus Mozart the Third";
+                    wide.Car = "Trans Am 20000 Special Edition";
+                    RecordingDraw draw = Starting(2f, wide, screen, textured);
+                    Assert.All(draw.Items.Where(i => i.Name != "band"), i => Assert.True(i.X - i.Width / 2f >= 0f && i.X + i.Width / 2f <= 1f && i.Y - i.Height / 2f >= 0f && i.Y + i.Height / 2f <= 1f, i.Name + " " + i.Text + " " + i.X + " " + i.Y));
+                    Assert.InRange(draw.Items.Count, 10, 70);
+                }
+            }
+        }
+
+        [Theory]
+        [InlineData(3, 4, "RIVAL  |3|WINS|-|4")]
+        [InlineData(1, 0, "RIVAL  |1|WIN|-|0")]
+        [InlineData(0, 2, "RIVAL  |0|WINS|-|2")]
+        [InlineData(0, 0, "NEW RIVAL")]
+        public void TheNameplateHasTheRecord(int won, int lost, string text) =>
+            Assert.Equal(new[] { "LOS SANTOS FWY", "SOUTHBOUND", "DRY", "NIGHT", "KEISUKE", "RX-7" }.Concat(text.Split('|')), Starting(2f, Intro(won, lost), null, false).Items.Where(i => i.Name == "text" && i.Color.A > 0).Select(i => i.Text));
+
+        [Fact]
+        public void TheNameplateComesInAndFadesOut()
+        {
+            Assert.DoesNotContain(Starting(0.2f).Items, i => i.Name == "plate");
+            RecordingDraw early = Starting(0.4f), there = Starting(1.5f), late = Starting(3.4f);
+            float Right(RecordingDraw d) => d.Items.First(i => i.Name == "plate").X;
+            Assert.True(Right(early) > Right(there) + 0.02f);
+            // The flash, over the panel.
+            Assert.InRange(Starting(0.65f).Items.Last(i => i.Name == "plate").Color.A, 150, 255);
+            Assert.Equal(0, there.Items.Last(i => i.Name == "plate").Color.A);
+            Assert.True(late.Items.First(i => i.Name == "plate").Color.A < there.Items.First(i => i.Name == "plate").Color.A / 2);
+            // V and S meet.
+            float Apart(RecordingDraw d) => d.Items.Single(i => i.Name == "vs_s").X - d.Items.Single(i => i.Name == "vs_v").X;
+            Assert.True(Apart(Starting(0.05f)) > 5f * Apart(there));
+        }
+
+        [Fact]
+        public void CountsDownToGo()
+        {
+            Assert.Equal(new[] { "count_3", "count_2", "count_1", "count_go" }, new[] { 2.6f, 1.6f, 0.6f, -0.3f }.Select(l => Assert.Single(Counting(l, null).Items).Name));
+            Assert.Empty(Counting(-1f, null).Items);
+            Assert.True(Counting(1.5f, "Shift to 3").Items.Count > 2);
+            Assert.Single(Counting(-0.3f, "Shift to 3").Items);
+        }
+
+        [Fact]
+        public void TheRaceTellsWhyItEndsSoon()
+        {
+            string Text(float? wrong, float? last, float? behind)
+            {
+                var draw = new RecordingDraw(HeatSettings.From(""), Usual, false);
+                Show(draw, () => HeatHud.DrawRace(HeatSettings.From(""), 4, 4, 3400f, wrong, last, behind));
+                return draw.Items.Single(i => i.Name == "text").Text;
+            }
+            Assert.EndsWith("TOO FAR BEHIND, ENDS IN 5 s", Text(null, null, 4.2f));
+            Assert.EndsWith("WRONG WAY, ENDS IN 3 s", Text(2.5f, null, 4.2f));
+            Assert.EndsWith("   ENDS IN 9 s", Text(null, 8.5f, null));
+            Assert.EndsWith("3.4 km", Text(null, null, null));
+        }
+
         /// <summary>A duel, ahead of the rival.</summary>
         static RecordingDraw Dueling(float lead, bool textured = true)
         {
@@ -882,7 +966,7 @@ namespace RivalCars.Tests
         {
             string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "hud");
             Directory.CreateDirectory(folder);
-            foreach ((string name, RecordingDraw draw) in new[] { ("chase", Busy(Usual, true)), ("busted", Caught(Usual, true)), ("search", Search()), ("ramp", Ramp()), ("free-roam", FreeRoaming()), ("off-road", OffRoad()), ("arrows", Trailed()), ("duel", Dueling(85f)), ("duel-behind", Dueling(-120f)), ("plain", Busy(Usual, false)), ("game-font", Busy(Usual, true, "[Hud]\nFont = Game\n")), ("no-health", Busy(Usual, true, "[Hud]\nCarHealth = Never\n")) })
+            foreach ((string name, RecordingDraw draw) in new[] { ("chase", Busy(Usual, true)), ("busted", Caught(Usual, true)), ("search", Search()), ("ramp", Ramp()), ("free-roam", FreeRoaming()), ("off-road", OffRoad()), ("arrows", Trailed()), ("duel", Dueling(85f)), ("duel-behind", Dueling(-120f)), ("start-1", Starting(0.12f)), ("start-2", Starting(0.42f)), ("start-3", Starting(0.72f)), ("start-4", Starting(2f)), ("count-3", Counting(2.6f, "Shift to 3")), ("count-go", Counting(-0.3f, null)), ("plain", Busy(Usual, false)), ("game-font", Busy(Usual, true, "[Hud]\nFont = Game\n")), ("no-health", Busy(Usual, true, "[Hud]\nCarHealth = Never\n")) })
             {
                 string[] rows = draw.Items.Select(i => string.Join("\t", new object[] { i.Name, i.X, i.Y, i.Width, i.Height, i.U1, i.V1, i.U2, i.V2, i.Color.R, i.Color.G, i.Color.B, i.Color.A, i.Layer, i.Text, i.Turn }
                     .Select(v => Convert.ToString(v, CultureInfo.InvariantCulture)))).ToArray();

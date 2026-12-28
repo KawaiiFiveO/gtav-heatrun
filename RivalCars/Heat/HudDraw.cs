@@ -173,6 +173,19 @@ namespace RivalCars.Heat
             }
         }
 
+        /// <summary>A part of a texture from one height to another, 0 to 1, around its middle, behind text.</summary>
+        public void Cut(string name, float x, float y, float width, float height, float from, float to, Color color)
+        {
+            if (Textured)
+            {
+                Put(name, originX + x * scale, originY + y * scale, width * scale, height * scale, 0f, from, 1f, to, color, Behind);
+            }
+            else
+            {
+                Fill(x - width / 2f, y - height / 2f, width, height, color);
+            }
+        }
+
         /// <summary>A texture of the round map around its middle, turned to the right by turn, deg.</summary>
         public void MapPart(string name, float x, float y, float width, float height, float turn, Color color, bool front) =>
             Put(name, originX + x * scale, originY + y * scale, width * scale, height * scale, 0f, 0f, 1f, 1f, color, front ? Front : Behind, Map, turn);
