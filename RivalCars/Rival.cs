@@ -129,6 +129,8 @@ namespace RivalCars
         public bool Pushing;
         /// <summary>Turning now, rad/s, positive left.</summary>
         public float YawRate { get; private set; }
+        /// <summary>Share of the car's grip used to turn.</summary>
+        public float GripUsed => Math.Abs(YawRate) * Car.Speed / Limits.Grip;
         public readonly CarLimits Limits;
         /// <summary>Null while there's no route, and the game drives.</summary>
         public RoadDriver Road { get; private set; }
@@ -463,16 +465,15 @@ namespace RivalCars
             }
         }
 
-        bool PlayerBehind()
+        bool PlayerBehind() => Game.Player.Character.CurrentVehicle is Vehicle player && IsFollowedBy(player, out _, out _);
+
+        /// <summary>The player is close behind, going the same way. back and side, to the right, are between the cars' middles, m.</summary>
+        public bool IsFollowedBy(Vehicle player, out float back, out float side)
         {
-            Vehicle player = Game.Player.Character.CurrentVehicle;
-            if (player == null || player.Speed < PressedSpeed)
-            {
-                return false;
-            }
             Vector3 gap = player.Position - Car.Position, way = Flatland.Flat(Car.ForwardVector);
-            float ahead = Vector3.Dot(gap, way);
-            return ahead < 0f && ahead > -PressedRange && Math.Abs(Vector3.Dot(gap, Flatland.Right(way))) < PressedSide
+            back = -Vector3.Dot(gap, way);
+            side = Vector3.Dot(gap, Flatland.Right(way));
+            return player.Speed >= PressedSpeed && back > 0f && back < PressedRange && Math.Abs(side) < PressedSide
                 && Vector3.Dot(way, Flatland.Flat(player.ForwardVector)) > 0.5f;
         }
 
@@ -677,8 +678,8 @@ namespace RivalCars
             }
         }
 
-        /// <summary>Spins to the inside of the curve, left to the game's physics for a time, s.</summary>
-        public void SpinOut(float seconds)
+        /// <summary>Spins, left to the game's physics for a time, s: to the left with turn over 0, to the right under it, and otherwise to the inside of the curve.</summary>
+        public void SpinOut(float seconds, int turn = 0)
         {
             const float Rate = 3.5f;
             if (Road == null || crashed > 0f)
@@ -687,7 +688,7 @@ namespace RivalCars
             }
             log(string.Format(CultureInfo.InvariantCulture, "spins out at {0:0} km/h", Kmh));
             Vector3 spin = Car.LocalRotationVelocity;
-            Car.LocalRotationVelocity = new Vector3(spin.X, spin.Y, YawRate < 0f ? -Rate : Rate);
+            Car.LocalRotationVelocity = new Vector3(spin.X, spin.Y, (turn != 0 ? turn : YawRate) < 0f ? -Rate : Rate);
             Knock(seconds);
         }
 

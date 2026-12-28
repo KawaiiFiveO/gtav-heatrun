@@ -59,6 +59,8 @@ namespace RivalCars.Heat
         readonly List<Rival> rivals = new List<Rival>();
         /// <summary>By their Id: rivals that were in a race, and those logged.</summary>
         readonly HashSet<int> raced = new HashSet<int>(), known = new HashSet<int>(), unraced = new HashSet<int>();
+        /// <summary>By their Id: rivals out of a race by pressure, also after it.</summary>
+        readonly HashSet<int> takenOut = new HashSet<int>();
         /// <summary>By their Id: rivals ahead that wait for the player at the start.</summary>
         readonly HashSet<int> waiting = new HashSet<int>();
         /// <summary>The race's, and the player's way to its goal, another one after a missed fork.</summary>
@@ -143,8 +145,22 @@ namespace RivalCars.Heat
         /// <summary>The next fork, close enough to show; null for none.</summary>
         public Fork? Fork { get; private set; }
 
-        /// <summary>Those still driving; none with no race on.</summary>
-        public IReadOnlyList<Rival> Rivals => rivals.Where(IsDriving).ToList();
+        /// <summary>Those still in the race; none with no race on.</summary>
+        public IReadOnlyList<Rival> Rivals => rivals.Where(IsRacing).ToList();
+
+        /// <summary>The rival is out of a race by pressure, on or over.</summary>
+        public bool IsTakenOut(Rival rival) => takenOut.Contains(rival.Id);
+
+        /// <summary>Puts a rival out of the race, and leaves it to drive on slowly.</summary>
+        public void TakeOut(Rival rival)
+        {
+            const float Pace = 0.6f;
+            takenOut.Add(rival.Id);
+            waiting.Remove(rival.Id);
+            rival.RaceRoads = null;
+            rival.ChallengeCap = float.MaxValue;
+            rival.SlowTo = rival.Cruise * Pace * Rival.ToKmh;
+        }
 
         /// <summary>Has rivals come from behind for a race. False off the freeway, or with one on.</summary>
         public bool Call(int now, Ped player)
@@ -449,7 +465,7 @@ namespace RivalCars.Heat
             }
             foreach (Rival rival in rivals)
             {
-                bool gone = !IsDriving(rival);
+                bool gone = !IsRacing(rival);
                 Racer racer = gone ? new Racer { Left = float.MaxValue, ToGoal = float.MaxValue, Out = true } : Of(route, rival.Car.Position, CopDriver.WayOf(rival.Car));
                 racer.Out |= racer.Left - own.Left > fleet.Config.Range;
                 field.Add(racer);
@@ -632,6 +648,8 @@ namespace RivalCars.Heat
             }
             guided = false;
         }
+
+        bool IsRacing(Rival rival) => IsDriving(rival) && !IsTakenOut(rival);
 
         bool IsDriving(Rival rival) => rival.Car.Exists() && rival.Wreck == null && fleet.Rivals.Contains(rival);
 

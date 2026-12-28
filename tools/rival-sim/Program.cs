@@ -7,7 +7,7 @@ using RivalCars.Heat;
 
 namespace RivalCars
 {
-    /// <summary>Drives RoadDriver on made-up roads with walls and traffic, and prints speed, hits, and stops. Arguments: v for each hit, quick for fewer runs, blind for a driver that sees no traffic; loop <roads file> for laps of the recorded loop; cars <roads file> <name:top km/h:accel:brake:grip>... for lap times; map <folder of roads.csv and roadmap.csv> <vehicles per km> <runs> <minutes> for drives over the road map, and unplanned to take the nearest recorded road, not the route's; follow <folder> [<gap, m>...] for rivals after a leader; chase <folder with HeatRun.ini> [<runs> <minutes> <leader's top km/h>] for police after a leader; block <folder with HeatRun.ini> [<length, m> <width, m>] for rivals and police at roadblocks, of cars that size; shortcuts <folder> for drives over each shortcut, with cross traffic and people; learn <folder> <km> <vehicles per km> [<value>...] for what's learned of profiles from watching them; learnlaps <folder> <folder of recordings> <cars.csv> for what's learned from recorded laps; learndrive <folder> <player.csv> <cars.csv> [<learning.txt> <output folder>] for what's learned from the game's recording of the player, and with the game's learning.txt, that file with curves from the recording, and its profiles/player.ini, locked.</summary>
+    /// <summary>Drives RoadDriver on made-up roads with walls and traffic, and prints speed, hits, and stops. Arguments: v for each hit, quick for fewer runs, blind for a driver that sees no traffic; loop <roads file> for laps of the recorded loop; cars <roads file> <name:top km/h:accel:brake:grip>... for lap times; map <folder of roads.csv and roadmap.csv> <vehicles per km> <runs> <minutes> for drives over the road map, and unplanned to take the nearest recorded road, not the route's; follow <folder> [<gap, m>...] for rivals after a leader; chase <folder with HeatRun.ini> [<runs> <minutes> <leader's top km/h>] for police after a leader; block <folder with HeatRun.ini> [<length, m> <width, m>] for rivals and police at roadblocks, of cars that size; pressure <folder with HeatRun.ini> [<runs> <minutes> <rival's top km/h>] for how often each profile, once rattled, comes to a hard curve, and is out of the race; shortcuts <folder> for drives over each shortcut, with cross traffic and people; learn <folder> <km> <vehicles per km> [<value>...] for what's learned of profiles from watching them; learnlaps <folder> <folder of recordings> <cars.csv> for what's learned from recorded laps; learndrive <folder> <player.csv> <cars.csv> [<learning.txt> <output folder>] for what's learned from the game's recording of the player, and with the game's learning.txt, that file with curves from the recording, and its profiles/player.ini, locked.</summary>
     static partial class Program
     {
         sealed class Car
@@ -290,15 +290,20 @@ namespace RivalCars
                 Blocks(RoadMap.Load(System.IO.Path.Combine(folder, "roadmap.csv"), human), HeatConfig.Load(System.IO.Path.Combine(folder, "HeatRun.ini")), new CarSize(Size(2, RoadblockPlan.Usual.Length), Size(3, RoadblockPlan.Usual.Width)));
                 return;
             }
-            if (args.Contains("chase") || args.Contains("follow") || args.Contains("shortcuts"))
+            string onMap = new[] { "chase", "follow", "pressure", "shortcuts" }.FirstOrDefault(args.Contains);
+            if (onMap != null)
             {
-                int at = Math.Max(Array.IndexOf(args, "chase"), Math.Max(Array.IndexOf(args, "follow"), Array.IndexOf(args, "shortcuts")));
+                int at = Array.IndexOf(args, onMap);
+                float Value(int i, float usual) => args.Length > at + i ? float.Parse(args[at + i], CultureInfo.InvariantCulture) : usual;
                 human = HumanRoads.Load(System.IO.Path.Combine(args[at + 1], "roads.csv"), System.IO.Path.Combine(args[at + 1], "shortcuts.csv"));
                 RoadMap map = RoadMap.Load(System.IO.Path.Combine(args[at + 1], "roadmap.csv"), human);
                 if (args[at] == "chase")
                 {
-                    float Value(int i, float usual) => args.Length > at + i ? float.Parse(args[at + i], CultureInfo.InvariantCulture) : usual;
                     Chase(map, HeatConfig.Load(System.IO.Path.Combine(args[at + 1], "HeatRun.ini")), (int)Value(2, 8f), Value(3, 1.5f), Value(4, 270f));
+                }
+                else if (args[at] == "pressure")
+                {
+                    Pressure(map, HeatConfig.Load(System.IO.Path.Combine(args[at + 1], "HeatRun.ini")), (int)Value(2, 6f), Value(3, 5f), Value(4, 300f));
                 }
                 else if (args[at] == "follow")
                 {

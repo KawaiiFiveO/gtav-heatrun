@@ -61,6 +61,9 @@ namespace RivalCars.Heat
 
         public int RivalWreck(int heat) => Add(config.RivalWreck, heat);
 
+        /// <summary>A rival out of a race by pressure.</summary>
+        public int RivalOut(int heat) => Add(config.RivalOut, heat);
+
         /// <summary>Heat gained past a full meter at the highest level, %: whole points, with what's left kept for the next, and no Heat bonus.</summary>
         public int ExcessHeat(float percent)
         {

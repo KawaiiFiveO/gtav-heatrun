@@ -107,7 +107,7 @@ namespace RivalCars
             {
                 return false;
             }
-            style = new Style { Name = "code", Random = 0f, Detector = 1f };
+            style = new Style { Name = "code", Random = 0f, Detector = 1f, Composure = Style.PlayerComposure };
             int at = VersionBits;
             foreach (Field field in Fields)
             {

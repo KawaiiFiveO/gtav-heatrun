@@ -324,6 +324,7 @@ namespace RivalCars
             {
                 Name = "player",
                 Random = 0f,
+                Composure = RivalCars.Style.PlayerComposure,
                 Pace = Within(Pace(), 0.3f, 1.1f),
                 Cornering = Within((float)Math.Exp(curve[0]), 0.3f, 1.5f),
                 LeftCurves = Within(1f + (float)curve[1] / 2f, 0.5f, 1.3f),

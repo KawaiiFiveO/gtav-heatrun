@@ -14,7 +14,7 @@ namespace RivalCars.Heat
     static class HeatHud
     {
         static readonly Color Plain = Color.White, Soft = Color.FromArgb(205, 210, 222), Dark = Color.FromArgb(12, 12, 20), Unlit = Color.FromArgb(200, 90, 94, 110),
-            Hot = Color.FromArgb(255, 30, 112), Safe = Color.FromArgb(60, 235, 205), Pink = Color.FromArgb(255, 110, 160), Money = Color.FromArgb(246, 236, 84), Bad = Color.FromArgb(255, 50, 50), Hurt = Color.FromArgb(255, 92, 92), Guide = Color.FromArgb(0, 138, 78), Own = Color.FromArgb(186, 104, 255), Warning = Color.FromArgb(255, 200, 0), Badge = Color.FromArgb(255, 70, 70);
+            Hot = Color.FromArgb(255, 30, 112), Safe = Color.FromArgb(60, 235, 205), Pink = Color.FromArgb(255, 110, 160), Money = Color.FromArgb(246, 236, 84), Bad = Color.FromArgb(255, 50, 50), Hurt = Color.FromArgb(255, 92, 92), Guide = Color.FromArgb(0, 138, 78), Own = Color.FromArgb(186, 104, 255), Warning = Color.FromArgb(255, 200, 0), Badge = Color.FromArgb(255, 70, 70), Calm = Color.FromArgb(70, 150, 255);
         /// <summary>Of bands.</summary>
         static readonly Color Shade = Color.FromArgb(165, Dark), HotBand = Color.FromArgb(190, 8, 78), SafeBand = Color.FromArgb(0, 112, 100), PlainBand = Color.FromArgb(62, 48, 255), BadBand = Color.FromArgb(176, 10, 22), MoneyBand = Color.FromArgb(104, 88, 0);
         /// <summary>Health shows in red under this.</summary>
@@ -89,6 +89,27 @@ namespace RivalCars.Heat
             float high = Capitals * size;
             Draw.At(x, y, config.HudScale);
             Draw.Text(name.ToUpperInvariant(), 0f, -Over - high / 2f, high, Color.FromArgb((int)(255f * shown), Plain), Align.Center);
+        }
+
+        /// <summary>A rival's gauge under its name, as long as its composure: blue, yellow, then red, and flashing while it's rattled. Takes the same as DrawName.</summary>
+        public static void DrawPressure(HeatConfig config, PressureGauge gauge, int now, float x, float y, float size, float shown)
+        {
+            // Colors change at these levels, over a short part of the gauge.
+            const float ToYellow = 0.35f, ToRed = 0.7f, Change = 0.08f, Wide = 130f, High = 12f, Dim = 0.3f;
+            const int FlashMs = 250;
+            float Past(float level) => Math.Max(0f, Math.Min(1f, (gauge.Level - level) / Change));
+            float wide = Wide * size * gauge.Composure;
+            Color color = Mix(Mix(Calm, Warning, Past(ToYellow)), Bad, Past(ToRed));
+            Draw.At(x, y, config.HudScale);
+            Draw.Opacity = shown * (gauge.IsRattled && now / FlashMs % 2 == 1 ? Dim : 1f);
+            Draw.SmallBar(-wide / 2f, 0f, wide, High * size, gauge.Level, color);
+            Draw.Opacity = 1f;
+        }
+
+        static Color Mix(Color from, Color to, float share)
+        {
+            int Of(int a, int b) => (int)(a + (b - a) * share);
+            return Color.FromArgb(Of(from.R, to.R), Of(from.G, to.G), Of(from.B, to.B));
         }
 
         /// <summary>Rivals out of view, along the bottom of the screen: colors as in the list, and the closest on top. Names stay off the map and the line of a chase.</summary>

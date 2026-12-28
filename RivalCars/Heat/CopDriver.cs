@@ -66,7 +66,7 @@ namespace RivalCars.Heat
             driver.InLineWith = tactics.Aim is float aim ? player.Position + Flatland.Right(WayOf(player)) * aim : (Vector3?)null;
             driver.Update(now, dt);
             Push(player);
-            if (spins.Update(driver.Car.Speed * dt, Math.Abs(driver.YawRate) * driver.Car.Speed / driver.Limits.Grip))
+            if (spins.Update(driver.Car.Speed * dt, driver.GripUsed))
             {
                 driver.SpinOut(SpinTime);
             }

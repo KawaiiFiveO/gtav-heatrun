@@ -14,7 +14,7 @@ namespace RivalCars.Tests
         static float[] Values(Style s) => new[]
         {
             s.Pace, s.Cornering, s.Braking, s.Clearance, s.Weaving, s.Oncoming, s.Drift, s.Wander, s.CarHits, s.WallHits,
-            s.Lane, s.LeftCurves, s.RightCurves, s.Throttle, s.TurnIn, s.Consistency, s.Pressure, s.Radar, s.Detector,
+            s.Lane, s.LeftCurves, s.RightCurves, s.Throttle, s.TurnIn, s.Consistency, s.Pressure, s.Radar, s.Detector, s.Composure,
         };
 
         [Fact]
@@ -40,7 +40,7 @@ namespace RivalCars.Tests
             Assert.All(Shipped().Where(n => n.Profile.Length > 0), n => Assert.Equal(n.Profile, n.Pick(Style.Presets).Name));
             var counts = Enumerable.Range(0, 6500).GroupBy(i => new RivalName("Rival " + i, "").Pick(Style.Presets).Name).Select(g => g.Count()).ToList();
             Assert.Equal(Style.Presets.Length - 1, counts.Count);
-            Assert.All(counts, c => Assert.InRange(c, 400, 600));
+            Assert.All(counts, c => Assert.InRange(c, 6500 / counts.Count * 0.8, 6500 / counts.Count * 1.2));
         }
 
         [Fact]
@@ -95,6 +95,7 @@ namespace RivalCars.Tests
                 Assert.InRange(own.Pace, 0.98f, 1.02f);
                 Assert.InRange(own.Throttle, 0.92f, 1f);
                 Assert.InRange(own.Lane, -0.2f, 0.2f);
+                Assert.InRange(own.Composure, 0.85f, 1.15f);
                 Assert.Equal(0f, smooth.For(name.Name).Oncoming);
                 Assert.Equal(0f, smooth.For(name.Name).CarHits);
             }

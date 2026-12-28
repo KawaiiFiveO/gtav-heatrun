@@ -84,6 +84,10 @@ namespace RivalCars
         public float Consistency = 1f;
         /// <summary>With the player close behind: drives harder up to 1, or slower and with more mistakes down to -1.</summary>
         public float Pressure;
+        /// <summary>That of players' own profiles and codes, which don't have it, and the highest.</summary>
+        public const float PlayerComposure = 2f;
+        /// <summary>How long it stands the player following it in a race of HeatRun, 1 for usual.</summary>
+        public float Composure = 1f;
         /// <summary>Share of the road where it's on the computed racing line alone, 0 to 1; 0 for a mix with the recorded laps.</summary>
         public float RacingLine;
         /// <summary>Share of radar alerts it slows for, 0 to 1.</summary>
@@ -141,6 +145,7 @@ namespace RivalCars
             new Key("TurnIn", "How early it turns into curves, -1 for late to 1 for early.", -1f, 1f, 0.2f, false, s => s.TurnIn, (s, v) => s.TurnIn = v),
             new Key("Consistency", "How evenly it drives from curve to curve, 0 to 1.", 0f, 1f, 0.15f, false, s => s.Consistency, (s, v) => s.Consistency = v),
             new Key("Pressure", "With you close behind: 1 drives harder; -1 slower, with more mistakes.", -1f, 1f, 0.2f, false, s => s.Pressure, (s, v) => s.Pressure = v),
+            new Key("Composure", "In HeatRun's races, how long it stands you following it before it's rattled; 1 is usual.", 0.4f, PlayerComposure, 0.15f, true, s => s.Composure, (s, v) => s.Composure = v),
             new Key("RacingLine", "Share of the road on the computed racing line alone, 0 to 1.", 0f, 1f, 0f, false, s => s.RacingLine, (s, v) => s.RacingLine = v),
             new Key("Radar", "With a radar detector: share of alerts it slows for, 0 to 1.", 0f, 1f, 0f, false, s => s.Radar, (s, v) => s.Radar = v),
             new Key("Detector", "1 always has a radar detector; 0 by DetectorChance in RivalCars.ini.", 0f, 1f, 0f, false, s => s.Detector, (s, v) => s.Detector = v),
@@ -155,22 +160,26 @@ namespace RivalCars
             Reckless("reckless"),
             Drifter("drifter"),
             // Keeps right, and is gentle out of curves.
-            Smooth("smooth-right", s => { s.Lane = 0.8f; s.Throttle = 0.5f; s.TurnIn = 0.3f; }),
+            Smooth("smooth-right", s => { s.Lane = 0.8f; s.Throttle = 0.5f; s.TurnIn = 0.3f; s.Composure = 1.4f; }),
             // Fast where it's straight, careful where it isn't.
-            Smooth("smooth-straights", s => { s.Pace = 0.98f; s.Cornering = 0.68f; s.Pressure = -0.4f; }),
-            new Style { Name = "fast-straights", Pace = 1.05f, Cornering = 0.88f, Braking = 0.75f, Lane = -0.4f },
-            new Style { Name = "fast-curves", Pace = 0.95f, Cornering = 1.12f, Braking = 1f, TurnIn = 0.6f, Pressure = 0.3f },
+            Smooth("smooth-straights", s => { s.Pace = 0.98f; s.Cornering = 0.68f; s.Pressure = -0.4f; s.Composure = 1f; }),
+            new Style { Name = "fast-straights", Pace = 1.05f, Cornering = 0.88f, Braking = 0.75f, Lane = -0.4f, Composure = 0.9f },
+            new Style { Name = "fast-curves", Pace = 0.95f, Cornering = 1.12f, Braking = 1f, TurnIn = 0.6f, Pressure = 0.3f, Composure = 1.1f },
             // Weak in left curves.
-            new Style { Name = "fast-right", LeftCurves = 0.75f, RightCurves = 1.08f, Lane = 0.4f, Consistency = 0.8f },
+            new Style { Name = "fast-right", LeftCurves = 0.75f, RightCurves = 1.08f, Lane = 0.4f, Consistency = 0.8f, Composure = 0.9f },
             Reckless("reckless-left", s => { s.Lane = -0.8f; s.LeftCurves = 1.08f; s.RightCurves = 0.85f; s.Pressure = 0.8f; }),
             // Cracks with the player behind.
-            Reckless("reckless-nervous", s => { s.Consistency = 0.3f; s.Pressure = -0.9f; s.TurnIn = 0.5f; }),
+            Reckless("reckless-nervous", s => { s.Consistency = 0.3f; s.Pressure = -0.9f; s.TurnIn = 0.5f; s.Composure = 0.5f; }),
             Drifter("drifter-late", s => { s.TurnIn = -0.8f; s.Throttle = 0.7f; s.Braking = 0.95f; }),
-            Drifter("drifter-wild", s => { s.Consistency = 0.4f; s.Cornering = 1.03f; s.Oncoming = 0.7f; s.Pressure = 0.5f; }),
+            Drifter("drifter-wild", s => { s.Consistency = 0.4f; s.Cornering = 1.03f; s.Oncoming = 0.7f; s.Pressure = 0.5f; s.Composure = 0.7f; }),
+            new Style { Name = "fast-calm", CarHits = 0.1f, WallHits = 0f, Composure = 1.7f },
+            new Style { Name = "fast-nervous", Pace = 1.03f, Consistency = 0.5f, Pressure = -0.6f, Composure = 0.6f },
+            Smooth("smooth-nervous", s => { s.Consistency = 0.6f; s.Pressure = -0.7f; s.Composure = 0.7f; }),
+            Drifter("drifter-calm", s => { s.CarHits = 0.3f; s.WallHits = 0.3f; s.Pressure = 0.4f; s.Composure = 1.5f; }),
             // The racing line, the car's limits, and no mistakes.
             new Style
             {
-                Name = "perfect", Cornering = 1.1f, Braking = 1f, Clearance = 0.5f, Oncoming = 0f, Drift = 0f, Wander = 0f, CarHits = 0f, WallHits = 0f, RacingLine = 1f, Random = 0f,
+                Name = "perfect", Cornering = 1.1f, Braking = 1f, Clearance = 0.5f, Oncoming = 0f, Drift = 0f, Wander = 0f, CarHits = 0f, WallHits = 0f, RacingLine = 1f, Random = 0f, Composure = 2f,
             },
         };
 
@@ -187,17 +196,17 @@ namespace RivalCars
 
         static Style Smooth(string name, Action<Style> change = null) => Changed(change, new Style
         {
-            Name = name, Pace = 0.88f, Cornering = 0.75f, Braking = 0.6f, Clearance = 1.2f, Weaving = 0.15f, Oncoming = 0f, Drift = 0f, CarHits = 0f, WallHits = 0f,
+            Name = name, Pace = 0.88f, Cornering = 0.75f, Braking = 0.6f, Clearance = 1.2f, Weaving = 0.15f, Oncoming = 0f, Drift = 0f, CarHits = 0f, WallHits = 0f, Composure = 1.3f,
         });
 
         static Style Reckless(string name, Action<Style> change = null) => Changed(change, new Style
         {
-            Name = name, Pace = 1.03f, Cornering = 1.15f, Braking = 1f, Clearance = 0.3f, Weaving = 1f, Oncoming = 1f, Drift = 0.4f, CarHits = 2f, WallHits = 0.8f,
+            Name = name, Pace = 1.03f, Cornering = 1.15f, Braking = 1f, Clearance = 0.3f, Weaving = 1f, Oncoming = 1f, Drift = 0.4f, CarHits = 2f, WallHits = 0.8f, Composure = 0.7f,
         });
 
         static Style Drifter(string name, Action<Style> change = null) => Changed(change, new Style
         {
-            Name = name, Pace = 0.97f, Cornering = 0.95f, Braking = 0.8f, Clearance = 0.6f, Weaving = 0.5f, Oncoming = 0.4f, Drift = 1f, CarHits = 0.8f, WallHits = 0.8f,
+            Name = name, Pace = 0.97f, Cornering = 0.95f, Braking = 0.8f, Clearance = 0.6f, Weaving = 0.5f, Oncoming = 0.4f, Drift = 1f, CarHits = 0.8f, WallHits = 0.8f, Composure = 0.9f,
         });
 
         static Style Changed(Action<Style> change, Style style)
@@ -232,9 +241,12 @@ namespace RivalCars
             return copy;
         }
 
+        /// <summary>Files from before Composure have that of the preset with their name, or of a player for player.ini.</summary>
         public static Style Load(string path)
         {
-            var style = new Style { Name = Path.GetFileNameWithoutExtension(path) };
+            string name = Path.GetFileNameWithoutExtension(path);
+            bool Named(string other) => name.Equals(other, StringComparison.OrdinalIgnoreCase);
+            var style = new Style { Name = name, Composure = Presets.FirstOrDefault(p => Named(p.Name))?.Composure ?? (Named("player") ? PlayerComposure : 1f) };
             foreach (string line in File.ReadAllLines(path))
             {
                 string[] parts = line.Split(new[] { '=' }, 2);

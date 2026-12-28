@@ -55,6 +55,7 @@ namespace RivalCars.Heat
         readonly PlaceBlips stationBlips = new PlaceBlips(), spotBlips = new PlaceBlips();
         readonly Fleet fleet;
         readonly HeatRace race;
+        readonly RivalPressure pressure;
         readonly IntroScene intro;
         readonly GearSense gears = new GearSense();
         /// <summary>For the start animation's own sound.</summary>
@@ -103,6 +104,7 @@ namespace RivalCars.Heat
             spots = RaceSpots.Load(Path.Combine(dir, "race_spots.csv"));
             scene = new ResetScene(message, OnHidden);
             race = new HeatRace(fleet, spawner, spots, log.Event);
+            pressure = new RivalPressure(fleet.Random);
             intro = new IntroScene(fleet, log.Event);
             audio = new ScriptAudio(dir);
             driftIni = Path.Combine(Path.GetDirectoryName(iniPath), "DriftPhysicsV.ini");
@@ -413,6 +415,7 @@ namespace RivalCars.Heat
             {
                 LearnGears(dt, player);
                 UpdateRace(dt, player.CurrentVehicle);
+                UpdatePressure(dt, player.CurrentVehicle);
                 UpdateStunts(dt, player);
             }
             if (goAt >= 0)
@@ -566,8 +569,18 @@ namespace RivalCars.Heat
             HeatHud.DrawRivals(config, fleet.Config.AdvantageX, fleet.Config.AdvantageY, RivalRow.Shown(race.Standings, near, Most), race.On);
         }
 
-        /// <summary>A rival's name over its car, in the HUD's style.</summary>
-        public void DrawName(string name, float x, float y, float size, float shown) => HeatHud.DrawName(config, name, x, y, size, shown);
+        /// <summary>A rival's name over its car, in the HUD's style, with its gauge.</summary>
+        public void DrawName(Rival rival, float x, float y, float size, float shown)
+        {
+            if (rival.Name.Length > 0)
+            {
+                HeatHud.DrawName(config, rival.Name, x, y, size, shown);
+            }
+            if (rival == pressure.Shown && race.On)
+            {
+                HeatHud.DrawPressure(config, pressure.Gauge, now, x, y, size, shown);
+            }
+        }
 
         /// <summary>For the compass; null for none.</summary>
         Vector3? NearestSpot(Vector3 at)
@@ -1018,7 +1031,37 @@ namespace RivalCars.Heat
                 if (rival.Wreck != null && rivalHits.TryGetValue(rival.Id, out int hit) && now - hit < RivalHitMs)
                 {
                     rivalHits.Remove(rival.Id);
+                    if (race.IsTakenOut(rival))
+                    {
+                        continue;
+                    }
                     Gain("Rival wrecked", score.RivalWreck(heat.Level), false, RunSound.Takedown);
+                }
+            }
+        }
+
+        /// <summary>Rivals of a race that the player follows, with none in duels, and the slipstream.</summary>
+        void UpdatePressure(float dt, Vehicle ride)
+        {
+            if (!config.Pressure || !race.On || ride == null)
+            {
+                pressure.Clear();
+                return;
+            }
+            List<Rival> racing = race.Leads.Select(l => l.Rival).Where(r => r.Car.Exists()).ToList();
+            pressure.Boost(dt, ride, racing, config);
+            if (race.Duel != null)
+            {
+                pressure.Clear();
+                return;
+            }
+            foreach ((Rival rival, PressureChange change) in pressure.Update(dt, ride, racing, config))
+            {
+                log.Event(I($"pressure: {rival.Label}, {rival.Setup.Name}, composure {rival.Setup.Composure:0.00}: {change} at {rival.Kmh:0} km/h, grip {rival.GripUsed * 100f:0}%"));
+                if (change == PressureChange.SpinsOut || change == PressureChange.GivesUp)
+                {
+                    race.TakeOut(rival);
+                    Gain((rival.Name.Length > 0 ? rival.Name : "A rival") + (change == PressureChange.GivesUp ? " gave up" : " spun out"), score.RivalOut(heat.Level), false, RunSound.Takedown);
                 }
             }
         }

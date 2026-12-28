@@ -51,8 +51,8 @@ namespace RivalCars.Tests
     {
         static readonly Size Usual = new Size(2560, 1440);
 
-        /// <summary>A run with a race, a chase, a roadblock, and all else that shows.</summary>
-        static RecordingDraw Busy(Size screen, bool textured, string settings = "")
+        /// <summary>A run with a race, a chase, a roadblock, and all else that shows: with the player going the wrong way, or following a rival, whose gauge shows.</summary>
+        static RecordingDraw Busy(Size screen, bool textured, string settings = "", bool follows = false)
         {
             HeatConfig config = HeatSettings.From("[Score]\nRace1 = 5135\nRace2 = 17140\n[Heat]\nHeatTakedown = 100\n" + settings);
             var heat = new HeatMeter(config);
@@ -76,7 +76,7 @@ namespace RivalCars.Tests
             {
                 HeatHud.DrawRivals(config, 0.02f, 0.16f, RivalRow.Shown(racing, new[] { near }, 4), true);
                 HeatHud.DrawCompass(config, Stations(), 0, Vector3.Zero, 20f, new Vector3(-800f, 3300f, 0f));
-                HeatHud.DrawRace(config, 2, 3, 3400f, 4.2f);
+                HeatHud.DrawRace(config, 2, 3, 3400f, follows ? (float?)null : 4.2f);
                 HeatHud.DrawWay(config, new Fork { Side = -1, Distance = 450f }, "ROADBLOCK, GAP ", true);
                 HeatHud.DrawGps(config, Way(GpsAim.Goal, 3400f, Row(TurnKind.KeepLeft, 450f, "Los Santos Fwy"), Row(TurnKind.KeepRight, 1200f, "Olympic Fwy"), Row(TurnKind.Straight, 2900f, "Elysian Fields Fwy"), Row(TurnKind.KeepLeft, 3100f, "Del Perro Fwy")));
                 HeatHud.DrawMark(config, 0.22f, 0.45f, 0.7f, 1f);
@@ -89,6 +89,10 @@ namespace RivalCars.Tests
                 HeatHud.DrawCar(config, new RunRules(RunMode.Yolo, 3), 0.64f, 0.8f, draw.HasMap);
                 HeatHud.DrawPursuit(config, pursuit, 6, heli, 0f);
                 HeatHud.DrawArrows(config, new[] { Arrow("Sonoshee", 0.1f, 86f) }, true);
+                if (follows)
+                {
+                    HeatHud.DrawPressure(config, Gauge(1f, 0.6f), 0, 0.4f, 0.4f, 0.45f, 1f);
+                }
                 HeatHud.DrawMessages(config, messages, 2000);
             });
             return draw;
@@ -226,6 +230,7 @@ namespace RivalCars.Tests
             Assert.Equal(busy.Items.Count, busy.Count);
             // DriftPhysicsV's gauge takes about 250 of the 450 or so that the game draws; here is more than shows at once.
             Assert.InRange(busy.Count, 60, 225);
+            Assert.InRange(Busy(Usual, true, "", true).Count, 60, 225);
             Assert.InRange(busy.Counted(true), 10, 60);
             Assert.InRange(Busy(Usual, true, "[Hud]\nFont = Game\n").Items.Count(i => i.Name != "text" && !i.Name.StartsWith("map_", StringComparison.Ordinal)), 30, 80);
         }
@@ -285,6 +290,49 @@ namespace RivalCars.Tests
         }
 
         static RecordingDraw Trailed() => Trailed(Arrow("Sonoshee", 0.12f, 12f), Arrow("Mercer", -0.3f, 45f), Arrow("Nelly", -0.78f, 105f));
+
+        /// <summary>A gauge filled to a level, 0 to 1.</summary>
+        static PressureGauge Gauge(float composure, float level)
+        {
+            HeatConfig config = HeatSettings.From("[Pressure]\nPressureTime = 10\n");
+            var gauge = new PressureGauge(config, new Random(1), composure);
+            gauge.Update(10f * composure * level, new PressureView { Behind = true, Gap = 40f });
+            return gauge;
+        }
+
+        /// <summary>Rivals with gauges at all stages; the game shows only the closest one's.</summary>
+        static RecordingDraw Pressed()
+        {
+            HeatConfig config = HeatSettings.From("");
+            var draw = new RecordingDraw(config, Usual, true);
+            Show(draw, () =>
+            {
+                foreach ((string name, float x, float size, float composure, float level) in new[] { ("Sonoshee", 0.3f, 0.5f, 1f, 0.25f), ("Bunta", 0.4f, 0.5f, 2f, 0.5f), ("Mercer", 0.5f, 0.5f, 0.7f, 0.8f), ("Nelly", 0.6f, 0.4f, 1f, 1f) })
+                {
+                    HeatHud.DrawName(config, name, x, 0.4f, size, 1f);
+                    HeatHud.DrawPressure(config, Gauge(composure, level), 0, x, 0.4f, size, 1f);
+                }
+            });
+            return draw;
+        }
+
+        [Fact]
+        public void TheGaugeIsAsLongAsComposureAndFlashesWhenFull()
+        {
+            HeatConfig config = HeatSettings.From("");
+            RecordingDraw.Item[] Bar(float composure, float level, int now)
+            {
+                var draw = new RecordingDraw(config, Usual, true);
+                Show(draw, () => HeatHud.DrawPressure(config, Gauge(composure, level), now, 0.5f, 0.5f, 0.5f, 1f));
+                Assert.Equal(new[] { "bar_track", "bar" }, draw.Items.Select(i => i.Name));
+                return draw.Items.ToArray();
+            }
+            Assert.Equal(2f, Bar(2f, 0.5f, 0)[0].Width / Bar(1f, 0.5f, 0)[0].Width, 2);
+            Color start = Bar(1f, 0.05f, 0)[1].Color, middle = Bar(1f, 0.5f, 0)[1].Color, end = Bar(1f, 0.95f, 0)[1].Color;
+            Assert.True(start.B > start.R && middle.R > middle.B && middle.G > middle.B && end.R > 2 * end.G, $"{start}, {middle}, {end}");
+            Assert.Equal(255, Bar(1f, 0.95f, 300)[1].Color.A);
+            Assert.Equal(new[] { true, false }, new[] { 0, 300 }.Select(t => Bar(1f, 1f, t)[1].Color.A == 255));
+        }
 
         static IntroText Intro(int won, int lost) => new IntroText { Name = "Keisuke", Car = "RX-7", Won = won, Lost = lost, Place = "Los Santos Fwy", Direction = "Southbound", Weather = "Dry", Time = "Night" };
 
@@ -966,7 +1014,7 @@ namespace RivalCars.Tests
         {
             string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "hud");
             Directory.CreateDirectory(folder);
-            foreach ((string name, RecordingDraw draw) in new[] { ("chase", Busy(Usual, true)), ("busted", Caught(Usual, true)), ("search", Search()), ("ramp", Ramp()), ("free-roam", FreeRoaming()), ("off-road", OffRoad()), ("arrows", Trailed()), ("duel", Dueling(85f)), ("duel-behind", Dueling(-120f)), ("start-1", Starting(0.12f)), ("start-2", Starting(0.42f)), ("start-3", Starting(0.72f)), ("start-4", Starting(2f)), ("count-3", Counting(2.6f, "Shift to 3")), ("count-go", Counting(-0.3f, null)), ("plain", Busy(Usual, false)), ("game-font", Busy(Usual, true, "[Hud]\nFont = Game\n")), ("no-health", Busy(Usual, true, "[Hud]\nCarHealth = Never\n")) })
+            foreach ((string name, RecordingDraw draw) in new[] { ("chase", Busy(Usual, true)), ("busted", Caught(Usual, true)), ("search", Search()), ("ramp", Ramp()), ("free-roam", FreeRoaming()), ("off-road", OffRoad()), ("arrows", Trailed()), ("pressure", Pressed()), ("duel", Dueling(85f)), ("duel-behind", Dueling(-120f)), ("start-1", Starting(0.12f)), ("start-2", Starting(0.42f)), ("start-3", Starting(0.72f)), ("start-4", Starting(2f)), ("count-3", Counting(2.6f, "Shift to 3")), ("count-go", Counting(-0.3f, null)), ("plain", Busy(Usual, false)), ("game-font", Busy(Usual, true, "[Hud]\nFont = Game\n")), ("no-health", Busy(Usual, true, "[Hud]\nCarHealth = Never\n")) })
             {
                 string[] rows = draw.Items.Select(i => string.Join("\t", new object[] { i.Name, i.X, i.Y, i.Width, i.Height, i.U1, i.V1, i.U2, i.V2, i.Color.R, i.Color.G, i.Color.B, i.Color.A, i.Layer, i.Text, i.Turn }
                     .Select(v => Convert.ToString(v, CultureInfo.InvariantCulture)))).ToArray();

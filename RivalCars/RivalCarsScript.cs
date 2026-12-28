@@ -490,7 +490,7 @@ namespace RivalCars
                 {
                     advantage.Draw(fleet.Config);
                 }
-                Action<string, float, float, float, float> name = heat.On ? heat.DrawName : (Action<string, float, float, float, float>)PlayerView.DrawTextOver;
+                Action<Rival, float, float, float, float> name = heat.On ? heat.DrawName : (Action<Rival, float, float, float, float>)DrawName;
                 foreach (Rival rival in fleet.Rivals)
                 {
                     rival.Tag.Draw(rival, now, Game.LastFrameTime, player.Position, fleet.Config.NameTags, name);
@@ -502,6 +502,14 @@ namespace RivalCars
                 {
                     DebugView.DrawLines(rival);
                 }
+            }
+        }
+
+        static void DrawName(Rival rival, float x, float y, float size, float shown)
+        {
+            if (rival.Name.Length > 0)
+            {
+                PlayerView.DrawTextOver(rival.Name, x, y, size, shown);
             }
         }
 

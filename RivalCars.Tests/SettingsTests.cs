@@ -235,6 +235,26 @@ namespace RivalCars.Tests
         }
 
         [Fact]
+        public void FilesWithNoComposureHaveThatOfTheirPreset()
+        {
+            using (var dir = new TempDir())
+            {
+                foreach ((string name, string text, float composure) in new[] { ("Reckless", "Pace = 0.9\n", 0.7f), ("reckless-left", "Composure = 1.6\n", 1.6f), ("friend", "Pace = 0.9\n", 1f), ("player", "Pace = 0.9\n", 2f), ("Player", "Composure = 1.2\n", 1.2f) })
+                {
+                    Assert.Equal(composure, Style.Load(dir.File(name + ".ini", text)).Composure);
+                }
+            }
+        }
+
+        [Fact]
+        public void PlayersHaveTheMostComposure()
+        {
+            Style code = Style.Find(Style.Presets, "7AV0-ZYS9-HYZY-QPRT");
+            Assert.Equal(new[] { 2f, 2f, 2f }, new[] { code.Composure, code.For("Kat").Composure, new Learner().Style().Composure });
+            Assert.Equal(2f, Style.Presets.Max(s => s.Composure));
+        }
+
+        [Fact]
         public void FindsAProfileByNameOrCode()
         {
             Assert.Equal("reckless", Style.Find(Style.Presets, "Reckless").Name);
