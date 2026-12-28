@@ -43,6 +43,7 @@ namespace RivalCars.Heat
         readonly Action<string> log;
         readonly GpsGuide guide = new GpsGuide();
         readonly GpsChoice choice = new GpsChoice();
+        readonly TurnKeeper keeper = new TurnKeeper();
         readonly Dictionary<uint, string> names = new Dictionary<uint, string>();
         float offRace;
 
@@ -83,7 +84,7 @@ namespace RivalCars.Heat
 
         /// <summary>The next turn, once it's close enough to show in the middle; null for none, and with no way to show.</summary>
         public GpsRow? NextTurn(float speed, HeatConfig config) =>
-            config.ForkArrow > 0f && !View.Join.HasValue && View.Aim != GpsAim.None && View.Turns.Count > 0 && View.Turns[0].Distance < HeatRace.ForkRange(speed, config) ? View.Turns[0] : (GpsRow?)null;
+            keeper.Next(config.ForkArrow > 0f && !View.Join.HasValue && View.Aim != GpsAim.None && View.Turns.Count > 0 ? View.Turns[0] : (GpsRow?)null, HeatRace.ForkRange(speed, config));
 
         /// <summary>Call each frame. needs has what the run knows; the rest is added here.</summary>
         public void Update(int now, float dt, Entity target, GpsNeeds needs, HeatConfig config)
@@ -92,6 +93,10 @@ namespace RivalCars.Heat
             Vector3 at = target.Position, way = Flatland.Flat(target is Vehicle car ? CopDriver.WayOf(car) : target.ForwardVector);
             List<GpsTurn> onRace = race.On ? race.Turns(at, way, config.GpsTurns) : null;
             offRace = race.On && onRace == null ? offRace + dt : 0f;
+            if (!race.On)
+            {
+                keeper.Forget();
+            }
             if (!(target is Vehicle))
             {
                 // On foot.
@@ -119,7 +124,7 @@ namespace RivalCars.Heat
             {
                 guide.Clear();
                 Line = race.WayLine;
-                View = new GpsView { Aim = aim, Left = race.Left, Turns = Rows(onRace ?? new List<GpsTurn>()) };
+                View = new GpsView { Aim = aim, Left = race.Left, Turns = Rows(keeper.Keep(onRace, target.Speed * dt)) };
                 return;
             }
             if (guide.Update(now, dt, fleet.Streets, at, way, target.Speed, Goals(aim, now, config)))

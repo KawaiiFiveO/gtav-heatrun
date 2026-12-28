@@ -417,6 +417,61 @@ namespace RivalCars.Tests
             Assert.Equal(new Vector3(0f, 1300f, 0f), guide.Join);
         }
 
+        /// <summary>The arrow went from one half of the way to the other in each frame.</summary>
+        [Fact]
+        public void AWayBackAlongTheSameRoadHasOneTurnAtATime()
+        {
+            // North to a dead end, back south, and east.
+            Vector3[] places = { Vector3.Zero, new Vector3(0f, 600f, 0f), new Vector3(800f, 0f, 0f) };
+            StreetMap map = GpsMap.Of(places, (0, 1, StreetKind.Street, 20f), (0, 2, StreetKind.Street, 20f));
+            StreetArc[] roads = { map.Arcs.First(a => a.From == 0 && a.To == 1), map.Arcs.First(a => a.From == 1 && a.To == 0), map.Arcs.First(a => a.From == 0 && a.To == 2) };
+            var route = new StreetRoute(map, roads, 100f, 700f, GpsMap.At(places[2]), false, 0f);
+            float at = route.Start;
+            var random = new Random(1);
+            for (float y = 100f; y < 560f; y += 0.5f)
+            {
+                at = route.Follow(new Vector3((float)random.NextDouble() * 6f - 3f, y, 0f), at, GpsMap.North, out float off, out _);
+                Assert.InRange(at, y - 1f, y + 1f);
+                Assert.InRange(off, 0f, 3.1f);
+            }
+            at = 640f;
+            for (float y = 560f; y > 50f; y -= 0.5f)
+            {
+                at = route.Follow(new Vector3((float)random.NextDouble() * 6f - 3f, y, 0f), at, -GpsMap.North, out _, out _);
+                Assert.InRange(at, 1200f - y - 1f, 1200f - y + 1f);
+            }
+        }
+
+        /// <summary>It said to turn around, and that it looked for another way, by turns.</summary>
+        [Fact]
+        public void SaysToTurnAroundUntilThePlayerDoes()
+        {
+            StreetMap map = GpsMap.Of(new[] { Vector3.Zero, new Vector3(0f, 6000f, 0f) }, (0, 1, StreetKind.Street, 30f));
+            GpsGoal[] goal = { GpsMap.At(new Vector3(0f, 100f, 0f)) };
+            var guide = new GpsGuide(false);
+            var random = new Random(1);
+            int now = 1000;
+            float y = 1000f;
+            void Go(Vector3 way, float speed)
+            {
+                y += way.Y * speed / 60f;
+                guide.Update(now += 17, 1f / 60f, map, new Vector3((float)random.NextDouble() * 0.2f, y, 0f), way, speed, goal);
+            }
+            for (int i = 0; i < 1200; i++)
+            {
+                // Standing still at first.
+                Go(GpsMap.North, i < 300 ? 0f : 40f);
+                Assert.False(guide.Lost);
+                Assert.Equal(TurnKind.UTurn, guide.Turns(3).Single().Kind);
+            }
+            for (int i = 0; i < 300; i++)
+            {
+                Go(-GpsMap.North, 20f);
+                Assert.False(guide.Lost);
+                Assert.Empty(guide.Turns(3));
+            }
+        }
+
         [Fact]
         public void EveryPlaceOnTheMapHasARoadToGetTo()
         {
@@ -473,6 +528,39 @@ namespace RivalCars.Tests
             // What was looked for before a change is left out.
             Assert.True(System.Threading.SpinWait.SpinUntil(() => guide.Update(1010, 0.01f, GpsMap.Game, at, way, 0f, second), 20000));
             Assert.Equal(5, guide.Route.Goal.Id);
+        }
+    }
+
+    public class TurnKeeperTests
+    {
+        static GpsTurn Turn(float distance, float left) => new GpsTurn { Distance = distance, Left = left, Kind = TurnKind.KeepLeft };
+
+        static GpsRow Row(float distance, float left) => new GpsRow { Distance = distance, Left = left, Kind = TurnKind.Left };
+
+        [Fact]
+        public void ATurnThatShowsStaysAsThePlayerBrakes()
+        {
+            var keeper = new TurnKeeper();
+            Assert.Null(keeper.Next(Row(401f, 1000f), 400f));
+            Assert.NotNull(keeper.Next(Row(399f, 1000f), 400f));
+            Assert.NotNull(keeper.Next(Row(398f, 1000f), 250f));
+            // The one after it has to get close first.
+            Assert.Null(keeper.Next(Row(390f, 600f), 250f));
+            Assert.Null(keeper.Next(null, 250f));
+            Assert.Null(keeper.Next(Row(390f, 1000f), 250f));
+        }
+
+        [Fact]
+        public void ARacesTurnsStayForAMomentOffItsRoute()
+        {
+            var keeper = new TurnKeeper();
+            Assert.Empty(keeper.Keep(null, 1f));
+            var found = new List<GpsTurn> { Turn(3f, 900f), Turn(200f, 703f) };
+            Assert.Same(found, keeper.Keep(found, 1f));
+            Assert.Equal(new[] { (1f, 900f), (198f, 703f) }, keeper.Keep(null, 2f).Select(t => (t.Distance, t.Left)));
+            Assert.Equal(new[] { 196f }, keeper.Keep(null, 2f).Select(t => t.Distance));
+            keeper.Forget();
+            Assert.Empty(keeper.Keep(null, 2f));
         }
     }
 

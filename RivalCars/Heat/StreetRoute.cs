@@ -33,9 +33,6 @@ namespace RivalCars.Heat
         readonly List<float> along = new List<float>();
         readonly List<GpsTurn> turns = new List<GpsTurn>();
         readonly float goalAlong, goalTime;
-        /// <summary>The player has to turn around at its start.</summary>
-        readonly bool around;
-
         /// <summary>startAlong and endAlong are on the first and the last road, m. around is for a player who has to turn around first; off is how far they are from the road; joins is for one off all roads.</summary>
         public StreetRoute(StreetMap map, IReadOnlyList<StreetArc> roads, float startAlong, float endAlong, GpsGoal goal, bool around, float off, bool joins = false)
         {
@@ -45,7 +42,7 @@ namespace RivalCars.Heat
             Goal = goal;
             StartOff = off;
             Joins = joins;
-            this.around = around;
+            Around = around;
             starts = new float[roads.Count];
             times = new float[roads.Count];
             for (int r = 0; r < roads.Count; r++)
@@ -79,12 +76,15 @@ namespace RivalCars.Heat
         /// <summary>The player was off all roads, and has to get to its start first.</summary>
         public bool Joins { get; }
 
+        /// <summary>The player has to turn around at its start.</summary>
+        public bool Around { get; }
+
         public IReadOnlyList<StreetArc> Roads => roads;
 
         /// <summary>From a place on it to the goal, m, and s.</summary>
         public float Left(float at) => Math.Max(0f, goalAlong - at);
 
-        public float TimeLeft(float at) => Math.Max(0f, goalTime - TimeAt(at)) + (around && at <= Start ? StreetSearch.Around : 0f);
+        public float TimeLeft(float at) => Math.Max(0f, goalTime - TimeAt(at)) + (Around && at <= Start ? StreetSearch.Around : 0f);
 
         public bool HasTurnAround => turns.Any(t => t.Kind == TurnKind.UTurn);
 
@@ -96,11 +96,15 @@ namespace RivalCars.Heat
 
         int RoadAt(float at) => Math.Max(0, Array.FindLastIndex(starts, s => s <= at));
 
-        /// <summary>The nearest place on it, not far from the last one, last; off is m to it, and way the route's direction.</summary>
-        public float Follow(Vector3 position, float last, out float off, out Vector3 way)
+        /// <summary>
+        /// The nearest place on it, not far from the last one, last; off is m to it, and way the route's direction. Where the route
+        /// comes back along a road, facing, the player's direction, tells which way they're on; zero for not known.
+        /// </summary>
+        public float Follow(Vector3 position, float last, Vector3 facing, out float off, out Vector3 way)
         {
-            const float Behind = 60f, Ahead = 400f, Level = 8f;
-            float at = last;
+            // Going the other way, and far along from the last place, count as this much farther, m.
+            const float Behind = 60f, Ahead = 400f, Level = 8f, Opposite = 30f, Jump = 30f, Jumped = 10f;
+            float at = last, least = float.MaxValue;
             off = float.MaxValue;
             way = Vector3.Zero;
             for (int i = Math.Max(1, along.FindIndex(a => a >= last - Behind)); i < points.Count && along[i - 1] <= last + Ahead; i++)
@@ -108,19 +112,23 @@ namespace RivalCars.Heat
                 Vector3 link = points[i] - points[i - 1];
                 float far = StreetMap.Away(position, points[i - 1], link, out float part, out float rise);
                 far += rise > Level ? rise : 0f;
-                if (far < off)
+                float place = along[i - 1] + part * (along[i] - along[i - 1]);
+                Vector3 toward = Flatland.Flat(link);
+                float cost = far + Opposite * Math.Max(0f, -Vector3.Dot(toward, facing)) + (Math.Abs(place - last) > Jump ? Jumped : 0f);
+                if (cost < least)
                 {
+                    least = cost;
                     off = far;
-                    at = along[i - 1] + part * (along[i] - along[i - 1]);
-                    way = Flatland.Flat(link);
+                    at = place;
+                    way = toward;
                 }
             }
             return at;
         }
 
-        /// <summary>The next turns from a place on it.</summary>
-        public List<GpsTurn> Turns(float at, int most) =>
-            turns.Where(t => t.Distance >= at).Take(most)
+        /// <summary>The next turns from a place on it. Turning around at its start is the first until turned.</summary>
+        public List<GpsTurn> Turns(float at, int most, bool turned = false) =>
+            turns.Where((t, i) => Around && i == 0 ? !turned : t.Distance >= at).Take(most)
                 .Select(t => new GpsTurn { Distance = t.Distance <= Start ? 0f : t.Distance - at, Left = goalAlong - t.Distance, Kind = t.Kind, Street = t.Street }).ToList();
 
         /// <summary>From a place on it, over reach, m, or up to the goal.</summary>

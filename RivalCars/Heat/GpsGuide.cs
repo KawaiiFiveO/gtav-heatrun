@@ -13,8 +13,8 @@ namespace RivalCars.Heat
         const int EveryMs = 3000, LostMs = 1000;
         /// <summary>Between looks for a road near the player; and off them all this long before it counts, ms.</summary>
         const int NearMs = 250, OffRoadMs = 1000;
-        /// <summary>Off the route from here, m; for this long, s, before it counts; and the route goes after more, s.</summary>
-        const float OffRoute = 40f, LostAfter = 0.7f, GoneAfter = 8f;
+        /// <summary>Off the route from here, m; for this long, s, before another is looked for, and before the player is told; and the route goes after more, s.</summary>
+        const float OffRoute = 40f, LostAfter = 0.7f, ToldAfter = 1.5f, GoneAfter = 8f;
         /// <summary>Slower than this, the player's direction doesn't count, m/s.</summary>
         const float Moving = 5f;
         /// <summary>Another goal has to be closer by this share of the time left, and s; and another way to the same one by a share.</summary>
@@ -26,11 +26,13 @@ namespace RivalCars.Heat
         /// <summary>The goals changed since the search began.</summary>
         bool stale;
         IReadOnlyList<GpsGoal> goals = Array.Empty<GpsGoal>();
-        int nextSearch, nextNear;
+        int nextSearch, lastSearch, nextNear;
         /// <summary>Last time a road was near the player; null for not yet.</summary>
         int? nearAt;
         /// <summary>The player is off all roads.</summary>
         bool offRoad;
+        /// <summary>The route starts with turning around, and the player hasn't yet.</summary>
+        bool turning;
         float at, lost;
 
         public GpsGuide(bool background = true)
@@ -42,7 +44,7 @@ namespace RivalCars.Heat
         public StreetRoute Route { get; private set; }
 
         /// <summary>The player left the route, and another isn't there yet.</summary>
-        public bool Lost => Route != null && lost > LostAfter;
+        public bool Lost => Route != null && lost > ToldAfter;
 
         /// <summary>Where a player off all roads gets to the route; null on a road.</summary>
         public Vector3? Join => Route != null && Route.Joins ? Route.PointAt(Route.Start) : (Vector3?)null;
@@ -50,7 +52,7 @@ namespace RivalCars.Heat
         /// <summary>To the goal, m.</summary>
         public float Left => Route?.Left(at) ?? 0f;
 
-        public List<GpsTurn> Turns(int most) => Route?.Turns(at, most) ?? new List<GpsTurn>();
+        public List<GpsTurn> Turns(int most) => Route?.Turns(at, most, !turning) ?? new List<GpsTurn>();
 
         public IReadOnlyList<Vector3> Line(float reach) => Route?.Line(at, reach) ?? (IReadOnlyList<Vector3>)Array.Empty<Vector3>();
 
@@ -61,7 +63,7 @@ namespace RivalCars.Heat
             stale = search != null;
             nextSearch = nextNear = 0;
             nearAt = null;
-            offRoad = false;
+            offRoad = turning = false;
             lost = 0f;
         }
 
@@ -86,20 +88,21 @@ namespace RivalCars.Heat
             }
             LookForRoad(now, map, position);
             Follow(dt, position, way, speed);
-            bool changed = Take(position);
+            bool changed = Take(position, way);
             if (search == null && (now >= nextSearch || nextSearch - now > EveryMs))
             {
-                nextSearch = now + (Route == null || lost > 0f || offRoad ? LostMs : EveryMs);
+                lastSearch = now;
+                nextSearch = now + (Route == null || lost > 0f || offRoad || turning ? LostMs : EveryMs);
                 IReadOnlyList<GpsGoal> to = goals;
                 int keep = Route?.Goal.Id ?? -1;
                 float extra = Route == null || Left < Closer ? 0f : Route.TimeLeft(at) * OtherShare + OtherTime;
                 stale = false;
                 search = background ? Task.Run(() => StreetSearch.Best(map, position, way, to, keep, extra)) : Task.FromResult(StreetSearch.Best(map, position, way, to, keep, extra));
-                changed |= !background && Take(position);
+                changed |= !background && Take(position, way);
             }
-            else if (lost > LostAfter)
+            else if (lost > LostAfter || turning)
             {
-                nextSearch = Math.Min(nextSearch, now + LostMs);
+                nextSearch = Math.Min(nextSearch, lastSearch + LostMs);
             }
             return changed;
         }
@@ -122,7 +125,8 @@ namespace RivalCars.Heat
 
         void Follow(float dt, Vector3 position, Vector3 way, float speed)
         {
-            const float Against = -0.3f;
+            // Smaller steps back than Slack, m, don't count: a turn just passed would show again.
+            const float Against = -0.3f, With = 0.3f, Slack = 5f;
             if (Route == null)
             {
                 return;
@@ -132,10 +136,12 @@ namespace RivalCars.Heat
                 lost = 0f;
                 return;
             }
-            float place = Route.Follow(position, at, out float off, out Vector3 along);
+            float place = Route.Follow(position, at, turning ? Vector3.Zero : way, out float off, out Vector3 along);
             bool on = off < Math.Max(OffRoute, Route.StartOff + OffRoute / 2f);
-            at = on ? place : at;
-            lost = on && (speed < Moving || Vector3.Dot(way, along) > Against) ? 0f : lost + dt;
+            float with = Vector3.Dot(way, along);
+            turning &= !on || with < With;
+            at = on && (place > at || place < at - Slack) ? place : at;
+            lost = on && (turning || speed < Moving || with > Against) ? 0f : lost + dt;
             if (lost > GoneAfter)
             {
                 Route = null;
@@ -144,7 +150,7 @@ namespace RivalCars.Heat
         }
 
         /// <summary>Takes what a search found, when it's done and better than the route there is.</summary>
-        bool Take(Vector3 position)
+        bool Take(Vector3 position, Vector3 way)
         {
             if (search == null || !search.IsCompleted)
             {
@@ -160,13 +166,14 @@ namespace RivalCars.Heat
                 stale = false;
                 return false;
             }
-            bool other = Route == null || lost > 0f || found.Joins || Route.Joins || found.Goal.Id != Route.Goal.Id || found.TimeLeft(found.Start) < Route.TimeLeft(at) * BetterWay;
+            bool other = Route == null || lost > 0f || turning || found.Joins || Route.Joins || found.Goal.Id != Route.Goal.Id || found.TimeLeft(found.Start) < Route.TimeLeft(at) * BetterWay;
             if (!other)
             {
                 return false;
             }
             Route = found;
-            at = found.Joins ? found.Start : found.Follow(position, found.Start, out _, out _);
+            turning = found.Around;
+            at = found.Joins || turning ? found.Start : found.Follow(position, found.Start, way, out _, out _);
             lost = 0f;
             return true;
         }
