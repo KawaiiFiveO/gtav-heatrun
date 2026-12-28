@@ -69,19 +69,46 @@ namespace RivalCars.Heat
         {
             var route = new RaceRoute(map);
             route.Add(road);
+            route.Grow(along, distance, random);
+            return route;
+        }
+
+        /// <summary>Adds roads to be distance long, m, from along on.</summary>
+        void Grow(float along, float distance, Random random)
+        {
             float needed = along + distance;
-            while (route.End < needed || !route.roads[route.roads.Count - 1].Highway)
+            while (End < needed || !roads[roads.Count - 1].Highway)
             {
-                MapRoad next = route.roads.Count < MostRoads ? route.Pick(random) : null;
+                MapRoad next = roads.Count < MostRoads ? Pick(random) : null;
                 if (next == null)
                 {
                     break;
                 }
-                route.Add(next);
+                Add(next);
             }
-            route.SetGoal(needed);
-            route.Finish(along);
-            return route;
+            SetGoal(needed);
+            Finish(along);
+        }
+
+        /// <summary>
+        /// The same roads from left, m before the goal, and others after them, to be distance long, m, from there; as long as
+        /// it gets where the roads end. Roads passed before can come again.
+        /// </summary>
+        public RaceRoute Extended(float left, float distance, Random random)
+        {
+            const int Tries = 12;
+            float along = Math.Max(0f, goalAlong - left);
+            // One road more, for a car on its way back.
+            int first = Math.Max(0, starts.FindLastIndex(s => s <= along) - 1);
+            RaceRoute best = null;
+            for (int i = 0; i < Tries && !(best?.Length >= distance - 1f); i++)
+            {
+                var route = new RaceRoute(map);
+                roads.Skip(first).ToList().ForEach(route.Add);
+                route.Grow(along - starts[first], distance, random);
+                best = best == null || route.Length > best.Length ? route : best;
+            }
+            return best;
         }
 
         /// <summary>
@@ -158,6 +185,9 @@ namespace RivalCars.Heat
 
         /// <summary>Distance to the goal along the route, below 0 past it, m; null off the route, or against it.</summary>
         public float? Left(Vector3 position, Vector3 way) => goalAlong - Along(position, way);
+
+        /// <summary>The same for a car facing either way.</summary>
+        public float? LeftFor(Vector3 position, Vector3 way) => Left(position, way) ?? Left(position, -way);
 
         /// <summary>The next fork before the goal; null for none, or off the route.</summary>
         public Fork? NextFork(Vector3 position, Vector3 way)

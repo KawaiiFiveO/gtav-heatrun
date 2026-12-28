@@ -362,6 +362,29 @@ namespace RivalCars.Heat
         }
 
         /// <summary>
+        /// A 1v1 race: the lead, over a bar that's full to the right as the player wins, and to the left as the rival does, and
+        /// the time left; in red with the time until it's forfeited, s, null for none.
+        /// </summary>
+        public static void DrawDuel(HeatConfig config, Duel duel, float? forfeitIn = null)
+        {
+            const float Letters = 17.4f, Wide = 240f, High = 11f, Side = 16f, Band = 560f;
+            Draw.At(config.CompassX, config.CompassY, config.HudScale);
+            if (forfeitIn.HasValue)
+            {
+                Draw.Band(0f, RaceRow, Band, 34f, Color.FromArgb(190, BadBand));
+                Draw.Text(I($"WRONG WAY, ENDS IN {Math.Ceiling(forfeitIn.Value):0} s"), 0f, RaceRow, Letters, Plain, Align.Center);
+                return;
+            }
+            bool ahead = duel.Lead > -0.5f;
+            Color side = ahead ? Safe : Pink;
+            int left = (int)Math.Ceiling(duel.TimeLeft);
+            Draw.Band(0f, RaceRow, Band, 34f, Shade);
+            Draw.Text(I($"{(ahead ? "+" : "-")}{Math.Abs(duel.Lead):0} m"), -Wide / 2f - Side, RaceRow, Letters, side, Align.Right);
+            Draw.SideBar(-Wide / 2f, RaceRow, Wide, High, duel.Lead / duel.Win, side);
+            Draw.Text(I($"{left / 60}:{left % 60:00}"), Wide / 2f + Side, RaceRow, Letters, Plain);
+        }
+
+        /// <summary>
         /// A road sign with an arrow and the distance: green for the road to take at a fork, and yellow with gap, text, for the gap
         /// in a roadblock.
         /// </summary>
@@ -427,12 +450,12 @@ namespace RivalCars.Heat
         {
             const float Wide = 376f, High = 68f, RowHigh = 26f, Apart = 29f, Edge = 5f, Inside = -306f, Icons = 28f, Distances = 70f, Streets = 136f, End = -14f,
                 Arrow = 62f, SmallArrow = 25f, GoalIcon = 21f, Large = 21f, Name = 12.5f, Small = 12.5f, SmallName = 10.5f, Gap = 4f;
-            if (gps.Aim == GpsAim.None)
+            if (gps.Aim == GpsAim.None || (gps.Aim == GpsAim.Forks && gps.Turns.Count == 0))
             {
                 return;
             }
             Draw.At(config.GpsX, config.GpsY + down, config.HudScale);
-            Color accent = gps.Aim == GpsAim.Waypoint ? Own : gps.Aim == GpsAim.Goal || gps.Aim == GpsAim.Race ? Warning : Money;
+            Color accent = gps.Aim == GpsAim.Waypoint ? Own : gps.Aim == GpsAim.Goal || gps.Aim == GpsAim.Race || gps.Aim == GpsAim.Forks ? Warning : Money;
             string icon = gps.Aim == GpsAim.Goal || gps.Aim == GpsAim.Race ? "goal" : gps.Aim == GpsAim.Waypoint ? null : "pump", goal = GpsChoice.NameOf(gps.Aim);
             void Destination(float at, float size)
             {
@@ -492,6 +515,10 @@ namespace RivalCars.Heat
                 before = turn.Left;
                 Street(Of(turn), Streets, y, SmallName, Soft);
                 y += Apart;
+            }
+            if (gps.Aim == GpsAim.Forks)
+            {
+                return;
             }
             Draw.Strip(0f, y, Wide, RowHigh, Color.FromArgb(190, Dark), true);
             Destination(y, GoalIcon);

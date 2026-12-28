@@ -112,6 +112,7 @@ namespace RivalCars.Heat
                 return;
             }
             needs.Racing = race.On;
+            needs.NoGoal = !race.Goal.HasValue;
             needs.HasWaypoint = Waypoint.HasValue;
             needs.HasSpot = spots.Active.Count > 0;
             needs.HasStation = stations.Count > 0;
@@ -120,7 +121,8 @@ namespace RivalCars.Heat
             {
                 log(FormattableString.Invariant($"GPS: {aim}, health {needs.Health:0.00}, stake {needs.Stake}"));
             }
-            if (race.On && offRace < OffRace)
+            // With no goal, there's no other way to it.
+            if (race.On && (offRace < OffRace || !race.Goal.HasValue))
             {
                 guide.Clear();
                 Line = race.WayLine;
@@ -143,7 +145,7 @@ namespace RivalCars.Heat
             switch (aim)
             {
                 case GpsAim.Goal:
-                    return new List<GpsGoal> { new GpsGoal { Place = race.Goal } };
+                    return new List<GpsGoal> { new GpsGoal { Place = race.Goal.Value } };
                 case GpsAim.Waypoint:
                     return new List<GpsGoal> { new GpsGoal { Place = Waypoint.Value, Flat = true } };
                 case GpsAim.Race:

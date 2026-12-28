@@ -3,8 +3,8 @@ using System.Collections.Generic;
 
 namespace RivalCars.Heat
 {
-    /// <summary>Forfeit is by driving the wrong way, and Last with everyone else at the goal for a while.</summary>
-    enum RaceEnd { None, Finished, Left, Late, Forfeit, Last }
+    /// <summary>Forfeit is by driving the wrong way, Last with everyone else at the goal for a while, and Beaten by the rival of a 1v1 race.</summary>
+    enum RaceEnd { None, Finished, Left, Late, Forfeit, Last, Beaten }
 
     /// <summary>Where someone in a race is, m: to the goal along the route, and straight.</summary>
     struct Racer
@@ -50,7 +50,7 @@ namespace RivalCars.Heat
         public RaceEnd Update(float dt, Racer player, float away, IReadOnlyList<Racer> rivals, bool against = false)
         {
             time += dt;
-            wrong = against ? wrong + dt : Math.Max(0f, wrong - MakeUp * dt);
+            Turn(dt, against);
             int finished = 0, ahead = 0, driving = 0;
             for (int i = 0; i < done.Length; i++)
             {
@@ -69,7 +69,7 @@ namespace RivalCars.Heat
             {
                 return RaceEnd.Left;
             }
-            if (config.RaceForfeit > 0f && wrong >= config.RaceForfeit)
+            if (Forfeited)
             {
                 return RaceEnd.Forfeit;
             }
@@ -80,6 +80,18 @@ namespace RivalCars.Heat
             }
             return time > config.RaceTimeout ? RaceEnd.Late : RaceEnd.None;
         }
+
+        /// <summary>end is what the duel's own Update gave.</summary>
+        public RaceEnd UpdateDuel(float dt, Duel duel, RaceEnd end, bool against)
+        {
+            Turn(dt, against);
+            Place = duel.Lead >= 0f ? 1 : 2;
+            return end == RaceEnd.None && Forfeited ? RaceEnd.Forfeit : end;
+        }
+
+        bool Forfeited => config.RaceForfeit > 0f && wrong >= config.RaceForfeit;
+
+        void Turn(float dt, bool against) => wrong = against ? wrong + dt : Math.Max(0f, wrong - MakeUp * dt);
 
         /// <summary>A rival got to the goal, by its number in the order given to Update.</summary>
         public bool IsDone(int rival) => done[rival];
@@ -101,21 +113,6 @@ namespace RivalCars.Heat
         {
             const float Near = 70f, SameWay = 0.7f, Slowest = 60f;
             return distance < Near && sameWay > SameWay && playerKmh > Slowest;
-        }
-
-        /// <summary>
-        /// Highest speed of a rival by its lead over the player, m, and the player's speed, m/s: one far ahead eases off, as
-        /// the game doesn't load roads that far from the player. It starts at from, m, and is in full at twice that.
-        /// </summary>
-        public static float CapFor(float lead, float playerSpeed, float from)
-        {
-            const float Faster = 15f, Slower = 10f, Least = 25f;
-            if (lead < from)
-            {
-                return float.MaxValue;
-            }
-            float part = Math.Min(1f, (lead - from) / from);
-            return Math.Max(Least, playerSpeed + Faster - (Faster + Slower) * part);
         }
     }
 }

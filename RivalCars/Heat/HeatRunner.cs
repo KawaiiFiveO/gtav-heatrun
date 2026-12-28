@@ -371,7 +371,7 @@ namespace RivalCars.Heat
                 Gain("Roadblock", score.Roadblock(), false, RunSound.Points);
                 voices.Want(now, police.BlockHit ? CopLine.RoadblockHit : CopLine.RoadblockPassed);
             }
-            police.UpdateRoadPatrols(now, dt, target, pursuit.State, race.Route, race.On ? race.Left : (float?)null, config, heat.Level);
+            police.UpdateRoadPatrols(now, dt, target, pursuit.State, race.Route, race.Goal.HasValue ? race.Left : (float?)null, config, heat.Level);
             TakeClocks();
             UpdatePursuit(dt, player, target);
             UpdateRivals(target);
@@ -444,7 +444,14 @@ namespace RivalCars.Heat
             }
             if (race.On)
             {
-                HeatHud.DrawRace(config, race.Place, race.Field, race.Left, race.ForfeitIn, race.LastIn);
+                if (race.Duel != null)
+                {
+                    HeatHud.DrawDuel(config, race.Duel, race.ForfeitIn);
+                }
+                else
+                {
+                    HeatHud.DrawRace(config, race.Place, race.Field, race.Left, race.ForfeitIn, race.LastIn);
+                }
             }
             DrawWay(target);
             HeatHud.DrawHealth(config, police.Active, now, dt, target.Position);
@@ -741,7 +748,8 @@ namespace RivalCars.Heat
             }
             if (race.Look(now, dt, ride, config, !pursuit.Free))
             {
-                Say(race.Hot ? "Hot race" : "Race", MessageKind.Info, RunSound.Race, Compass.Distance(race.Left));
+                string kind = race.Duel != null ? "1v1 race" : "Race";
+                Say(race.Hot ? "Hot " + kind.ToLowerInvariant() : kind, MessageKind.Info, RunSound.Race, race.Duel != null ? I($"{race.Duel.Win:0} m ahead wins") : Compass.Distance(race.Left));
             }
             if (!race.On)
             {
@@ -753,16 +761,16 @@ namespace RivalCars.Heat
                 return;
             }
             int place = race.Place;
-            bool hot = race.Hot;
+            bool hot = race.Hot, alone = race.Duel != null;
             log.Event(I($"race over: {end}, place {place} of {race.Field}"));
             race.End();
             if (end != RaceEnd.Finished)
             {
-                Say(end == RaceEnd.Forfeit ? "Race forfeited" : "Race lost", MessageKind.Bad, RunSound.RaceLost);
+                Say(end == RaceEnd.Forfeit ? "Race forfeited" : alone ? "1v1 race lost" : "Race lost", MessageKind.Bad, RunSound.RaceLost);
             }
             else if (place <= config.Races.Length)
             {
-                Gain(Race.Ordinal(place) + " place", score.Race(place, hot, heat.Level), heat.Race(place), place == 1 ? RunSound.RaceWon : RunSound.RacePlaced);
+                Gain(alone ? "1v1 race won" : Race.Ordinal(place) + " place", score.Race(place, hot, heat.Level), heat.Race(place), place == 1 ? RunSound.RaceWon : RunSound.RacePlaced);
             }
             else
             {

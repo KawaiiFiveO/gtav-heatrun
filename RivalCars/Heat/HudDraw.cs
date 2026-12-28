@@ -245,6 +245,21 @@ namespace RivalCars.Heat
             Slab("bar", at, y, full, height, color);
         }
 
+        /// <summary>A bar that fills from its middle to the right, or with share below 0 to the left; share is -1 to 1.</summary>
+        public void SideBar(float x, float y, float width, float height, float share, Color color)
+        {
+            Bar(x, y, width, height, 0f, color);
+            float half = width / 2f, full = BarShape.Filled(half, height, Math.Abs(share)), at = share < 0f ? x + half - full : x + half;
+            if (Textured)
+            {
+                Slab("bar", at, y, full, height, color);
+            }
+            else
+            {
+                Fill(at, y - height / 2f, full, height, color);
+            }
+        }
+
         /// <summary>On whole pixels, for no gaps between the slices.</summary>
         void Slab(string name, float x, float y, float width, float height, Color color)
         {

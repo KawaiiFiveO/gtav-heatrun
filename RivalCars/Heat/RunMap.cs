@@ -124,7 +124,10 @@ namespace RivalCars.Heat
             }
             if (race.On)
             {
-                scene.Marks.Add(new MapMark { Kind = MapMarkKind.Goal, Place = race.Goal, OnEdge = true });
+                if (race.Goal is Vector3 goal)
+                {
+                    scene.Marks.Add(new MapMark { Kind = MapMarkKind.Goal, Place = goal, OnEdge = true });
+                }
                 return;
             }
             int spot = spots.Nearest(at);

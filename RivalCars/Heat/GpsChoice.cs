@@ -6,14 +6,16 @@ namespace RivalCars.Heat
     /// <summary>What the player set the GPS to with its key; Auto goes by GpsUse.</summary>
     enum GpsMode { Auto, Race, Gas, Waypoint, Off }
 
-    /// <summary>Where the GPS leads. Repair and CashOut are both a station.</summary>
-    enum GpsAim { None, Goal, Race, Repair, CashOut, Station, Waypoint }
+    /// <summary>Where the GPS leads. Repair and CashOut are both a station; Forks is for a race with no goal.</summary>
+    enum GpsAim { None, Goal, Race, Repair, CashOut, Station, Waypoint, Forks }
 
     /// <summary>What the best destination depends on.</summary>
     struct GpsNeeds
     {
         /// <summary>A race is on; and a waypoint, a race spot, and a station that's ready are there.</summary>
         public bool Racing, HasWaypoint, HasSpot, HasStation;
+        /// <summary>The race is 1v1.</summary>
+        public bool NoGoal;
         /// <summary>The run car's, 0 to 1.</summary>
         public float Health;
         /// <summary>Points to cash out.</summary>
@@ -66,7 +68,7 @@ namespace RivalCars.Heat
             }
             if (needs.Racing)
             {
-                return GpsAim.Goal;
+                return needs.NoGoal ? GpsAim.Forks : GpsAim.Goal;
             }
             bool repair = needs.CanRepair && needs.Health < config.GasHealth + (Aim == GpsAim.Repair ? Margin : 0f), cash = needs.CanCashOut && config.GasStake > 0 && needs.Stake >= config.GasStake;
             GpsAim station = !needs.HasStation ? GpsAim.None : repair ? GpsAim.Repair : cash ? GpsAim.CashOut : GpsAim.None;

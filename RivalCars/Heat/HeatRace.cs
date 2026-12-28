@@ -38,6 +38,9 @@ namespace RivalCars.Heat
         const float SpotShown = 1500f, SpotRadius = 20f, SpotHigh = 7f, FlagUp = 17f, FlagSize = 14f;
         /// <summary>Between looks for another way to the goal; and the longest that rivals wait for the player at the start, ms.</summary>
         const int GuideMs = 1000, WaitMs = 20000;
+        /// <summary>Of a 1v1 race's route: its length, what's left as it's made longer, and its end where it can't be, m; and between log lines, ms.</summary>
+        const float DuelRoute = 5000f, DuelLeast = 3000f, DuelEnd = 150f;
+        const int DuelLogMs = 10000;
         /// <summary>A slower player isn't going the wrong way, m/s.</summary>
         const float LeastAgainst = 8f;
         /// <summary>From the route, m, for the player to be on another road.</summary>
@@ -56,6 +59,8 @@ namespace RivalCars.Heat
         /// <summary>The race's, and the player's way to its goal, another one after a missed fork.</summary>
         RaceRoute route, way;
         Race race;
+        Duel duel;
+        int nextExtension, nextDuelLog;
         Blip blip;
         Vector3? ownWaypoint;
         int nextWaypoint, nextGuide, waitUntil, calledAt = -1, nextTry;
@@ -81,7 +86,11 @@ namespace RivalCars.Heat
         /// <summary>A race is on, or its rivals are on the way.</summary>
         public bool Busy => On || calledAt >= 0;
 
-        public Vector3 Goal => route.Goal;
+        /// <summary>A 1v1 race with no goal; null for others.</summary>
+        public Duel Duel => duel;
+
+        /// <summary>Null with no race on, and for a 1v1 race.</summary>
+        public Vector3? Goal => On && duel == null ? route.Goal : (Vector3?)null;
         /// <summary>The player's; null with no race on.</summary>
         public RaceRoute Route => On ? way : null;
         public int Place => race.Place;
@@ -94,7 +103,7 @@ namespace RivalCars.Heat
         /// <summary>The player's way to the goal, over the road; empty with no race on.</summary>
         public IReadOnlyList<Vector3> WayLine { get; private set; } = Array.Empty<Vector3>();
 
-        /// <summary>To the goal, m.</summary>
+        /// <summary>To the goal, m; in a 1v1 race, to the end of the route so far.</summary>
         public float Left { get; private set; }
 
         /// <summary>Rivals of the race by place, first to last, without those out of it.</summary>
@@ -227,8 +236,9 @@ namespace RivalCars.Heat
                 return false;
             }
             nextTry = now + TryMs;
-            return Start(now, player, config, hot, able.Where(r => r == close
-                || (r.Car.Position.DistanceTo(close.Car.Position) < GroupRange && Vector3.Dot(CopDriver.WayOf(r.Car), way) > 0.5f)));
+            List<Rival> field = able.Where(r => r == close
+                || (r.Car.Position.DistanceTo(close.Car.Position) < GroupRange && Vector3.Dot(CopDriver.WayOf(r.Car), way) > 0.5f)).ToList();
+            return Start(now, player, config, hot, field, first != null && field.Count == 1 && spot < 0 && fleet.Random.NextDouble() < config.DuelChance);
         }
 
         /// <summary>For the log: rivals that came, and challenges that ended with no race.</summary>
@@ -284,9 +294,10 @@ namespace RivalCars.Heat
             return false;
         }
 
-        bool Start(int now, Vehicle player, HeatConfig config, bool hot, IEnumerable<Rival> field)
+        bool Start(int now, Vehicle player, HeatConfig config, bool hot, IEnumerable<Rival> field, bool alone = false)
         {
-            route = RaceRoute.Make(fleet.Map, player.Position, CopDriver.WayOf(player), BackupWaves.Between(fleet.Random, config.RaceShortest, config.RaceLongest), fleet.Random);
+            float length = alone ? DuelRoute : BackupWaves.Between(fleet.Random, config.RaceShortest, config.RaceLongest);
+            route = RaceRoute.Make(fleet.Map, player.Position, CopDriver.WayOf(player), length, fleet.Random);
             if (route == null)
             {
                 log("race: no route from here");
@@ -313,8 +324,11 @@ namespace RivalCars.Heat
             log("race start: " + string.Join(", ", rivals.Select(r => string.Format(CultureInfo.InvariantCulture, "{0} {1:0} m ahead at {2:0} km/h", r.Label, LeadOf(r, player), r.Kmh))));
             LeaveSpot();
             race = new Race(config, rivals.Count, hot);
+            duel = alone && rivals.Count == 1 ? new Duel(config.DuelLead, config.DuelTime) : null;
+            nextExtension = now;
+            nextDuelLog = now + DuelLogMs;
             Left = route.Length;
-            blip = GameApi.CreateBlip(route.Goal);
+            blip = duel == null ? GameApi.CreateBlip(route.Goal) : null;
             if (blip != null)
             {
                 Function.Call(Hash.SET_BLIP_SPRITE, blip.Handle, Flag);
@@ -325,14 +339,17 @@ namespace RivalCars.Heat
             ownWaypoint = guided && Game.IsWaypointActive ? World.WaypointPosition : (Vector3?)null;
             nextWaypoint = now;
             nextGuide = now + GuideMs;
-            if (config.Guide == RaceGuide.Route)
+            if (GuidesByRoute(config))
             {
                 Function.Call(Hash.SET_WAYPOINT_OFF);
                 RouteGuide.Show(way, config.GuideWidth);
             }
-            log(string.Format(CultureInfo.InvariantCulture, "race: {0} rivals, {1:0} m, {2} roads, to {3:0}, {4:0}{5}", rivals.Count, route.Length, route.Roads.Count, route.Goal.X, route.Goal.Y, hot ? ", hot" : ""));
+            log(string.Format(CultureInfo.InvariantCulture, "{6}: {0} rivals, {1:0} m, {2} roads, to {3:0}, {4:0}{5}", rivals.Count, route.Length, route.Roads.Count, route.Goal.X, route.Goal.Y, hot ? ", hot" : "", duel != null ? "1v1 race" : "race"));
             return true;
         }
+
+        /// <summary>With no goal, there's no waypoint to set.</summary>
+        bool GuidesByRoute(HeatConfig config) => config.Guide == RaceGuide.Route || (duel != null && config.Guide != RaceGuide.None);
 
         /// <summary>From how far a fork shows, m; speed is m/s.</summary>
         public static float ForkRange(float speed, HeatConfig config) => Math.Max(LeastForkRange, speed * config.ForkArrow);
@@ -343,13 +360,16 @@ namespace RivalCars.Heat
         /// <summary>One frame of a race.</summary>
         public RaceEnd Update(int now, float dt, Vehicle player, HeatConfig config)
         {
+            if (duel != null)
+            {
+                return UpdateDuel(now, dt, player, config);
+            }
             Vector3 at = player.Position, facing = CopDriver.WayOf(player);
             FindWay(now, at, facing, config);
             var field = new List<Racer>();
             Racer own = Of(way, at, facing);
             Left = Math.Max(0f, own.Left);
-            Fork? next = config.ForkArrow > 0f ? way.NextFork(at, facing) : null;
-            Fork = next.HasValue && next.Value.Distance < ForkRange(player.Speed, config) ? next : null;
+            Fork = ForkAhead(at, facing, player.Speed, config);
             if (now > waitUntil)
             {
                 waiting.Clear();
@@ -362,7 +382,7 @@ namespace RivalCars.Heat
                 field.Add(racer);
                 if (!gone && !waiting.Contains(rival.Id))
                 {
-                    rival.ChallengeCap = Race.CapFor(own.Left - racer.Left, player.Speed, config.RaceLead);
+                    rival.ChallengeCap = float.MaxValue;
                 }
             }
             Gather(rivals.Where(r => waiting.Contains(r.Id)).ToList(), player);
@@ -378,6 +398,78 @@ namespace RivalCars.Heat
                 .Select(i => (rivals[i].Name, rivals[i].CarName, field[i].Left, race.IsDone(i))));
             Leads = Enumerable.Range(0, rivals.Count).Where(i => !field[i].Out && !race.IsDone(i)).Select(i => (rivals[i], field[i].Left - own.Left)).ToList();
             return end;
+        }
+
+        Fork? ForkAhead(Vector3 at, Vector3 facing, float speed, HeatConfig config)
+        {
+            Fork? next = config.ForkArrow > 0f ? way.NextFork(at, facing) : null;
+            return next.HasValue && next.Value.Distance < ForkRange(speed, config) ? next : null;
+        }
+
+        RaceEnd UpdateDuel(int now, float dt, Vehicle player, HeatConfig config)
+        {
+            Rival rival = rivals[0];
+            bool gone = !IsDriving(rival);
+            Vector3 at = player.Position, facing = CopDriver.WayOf(player);
+            if (!gone)
+            {
+                Extend(now, route.LeftFor(at, facing), route.LeftFor(rival.Car.Position, CopDriver.WayOf(rival.Car)), config);
+            }
+            float? own = route.LeftFor(at, facing), other = gone ? null : route.LeftFor(rival.Car.Position, CopDriver.WayOf(rival.Car));
+            RaceEnd end = duel.Update(dt, own, other, gone ? 0f : rival.Car.Position.DistanceTo(at), gone);
+            Left = Math.Max(0f, own ?? Left);
+            Fork = ForkAhead(at, facing, player.Speed, config);
+            if (!gone)
+            {
+                if (now > waitUntil)
+                {
+                    waiting.Clear();
+                }
+                if (!waiting.Contains(rival.Id))
+                {
+                    rival.ChallengeCap = float.MaxValue;
+                }
+                Gather(rivals.Where(r => waiting.Contains(r.Id)).ToList(), player);
+            }
+            end = race.UpdateDuel(dt, duel, end, player.Speed > LeastAgainst && route.Away(at) < Beside && route.IsAgainst(at, facing));
+            Standings = gone ? Array.Empty<RivalRow>() : RivalRow.Order(0f, new[] { (rival.Name, rival.CarName, duel.Lead, false) });
+            Leads = gone ? Array.Empty<(Rival, float)>() : new[] { (rival, duel.Lead) };
+            if (now >= nextDuelLog || end != RaceEnd.None)
+            {
+                nextDuelLog = now + DuelLogMs;
+                log(string.Format(CultureInfo.InvariantCulture, "1v1 race: lead {0:0} m, {1:0} s left, player {2:0} km/h, rival {3:0} km/h{4}{5}", duel.Lead, duel.TimeLeft, player.Speed * Rival.ToKmh,
+                    gone ? 0f : rival.Kmh, own.HasValue ? "" : ", player off the route", gone ? ", rival out" : other.HasValue ? "" : ", rival off the route"));
+            }
+            return end;
+        }
+
+        /// <summary>Makes the route of a 1v1 race longer before the leader gets to its end. own and other are what's left for both, m.</summary>
+        void Extend(int now, float? own, float? other, HeatConfig config)
+        {
+            float first = Math.Min(own ?? float.MaxValue, other ?? float.MaxValue), last = Math.Max(own ?? 0f, other ?? 0f);
+            if (first > DuelLeast || now < nextExtension)
+            {
+                return;
+            }
+            nextExtension = now + TryMs;
+            RaceRoute next = route.Extended(last, DuelRoute + last - first, fleet.Random);
+            if (next.Length < last + 1f)
+            {
+                if (first < DuelEnd)
+                {
+                    log("1v1 race: the road ends");
+                    duel.Stop();
+                }
+                return;
+            }
+            route = way = next;
+            rivals[0].RaceRoads = route.Roads;
+            WayLine = way.Line(MostWayPoints);
+            if (GuidesByRoute(config))
+            {
+                RouteGuide.Show(way, config.GuideWidth);
+            }
+            log(string.Format(CultureInfo.InvariantCulture, "1v1 race: route longer, {0:0} m, {1} roads, to {2:0}, {3:0}", route.Length, route.Roads.Count, route.Goal.X, route.Goal.Y));
         }
 
         /// <summary>On other roads than the race's, looks for the shortest way from there.</summary>
@@ -440,6 +532,7 @@ namespace RivalCars.Heat
             Leads = Array.Empty<(Rival, float)>();
             WayLine = Array.Empty<Vector3>();
             race = null;
+            duel = null;
             Fork = null;
             met = 0f;
             if (blip != null && blip.Exists())

@@ -585,6 +585,9 @@ namespace RivalCars.Tests
             Assert.Equal(GpsAim.Race, Pick(Needs(health: 0.3f, station: false)));
             Assert.Equal(GpsAim.Waypoint, Pick(Needs(health: 0.3f, waypoint: true)));
             Assert.Equal(GpsAim.Goal, Pick(Needs(health: 0.3f, waypoint: true, racing: true)));
+            GpsNeeds duel = Needs(racing: true);
+            duel.NoGoal = true;
+            Assert.Equal(GpsAim.Forks, Pick(duel));
             Assert.Equal(GpsAim.None, Pick(Needs(spot: false)));
         }
 

@@ -285,6 +285,159 @@ namespace RivalCars.Tests
         }
     }
 
+    public class DuelRouteTests
+    {
+        static readonly RoadMap Map = RoadMap.Load(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "roadmap.csv"), new HumanRoads());
+
+        /// <summary>Drives a race's route from every freeway, and makes it longer on the way.</summary>
+        [Fact]
+        public void RoutesGoOnFromEveryFreeway()
+        {
+            const float Least = 3000f, Wanted = 5000f, Far = 20000f;
+            var random = new Random(3);
+            foreach (MapRoad road in Map.Roads.Where(r => r.Highway && !r.Street && !r.LaneChange && r.Length > 250f).Where((r, i) => i % 3 == 0))
+            {
+                RaceRoute route = RaceRoute.Make(Map, road.Nodes[1].Position, road.Nodes[1].Direction, Wanted, random);
+                var plan = new RoutePlan(Map, 1);
+                Assert.True(plan.Update(road.Nodes[1].Position, road.Nodes[1].Direction));
+                for (float driven = 0f; driven < Far; driven += route.Length - Least)
+                {
+                    RaceRoute next = route.Extended(Least, Wanted, random);
+                    Assert.True(next.Length > Wanted - 1f, $"road {road.Index}: {next.Length:0} m after {driven:0} m");
+                    MapRoad[] after = route.Roads.Skip(route.Roads.ToList().IndexOf(next.Roads[0])).ToArray();
+                    Assert.Equal(after, next.Roads.Take(after.Length));
+                    for (int i = 1; i < next.Roads.Count; i++)
+                    {
+                        Assert.Contains(next.Roads[i].Index, next.Roads[i - 1].Next);
+                    }
+                    route = next;
+                }
+            }
+        }
+
+        [Fact]
+        public void BothCarsKeepTheirDistanceAsTheRouteGetsLonger()
+        {
+            MapRoad road = Map.Roads.First(r => r.Highway && !r.Street && r.Length > 600f);
+            RaceRoute route = RaceRoute.Make(Map, road.Nodes[1].Position, road.Nodes[1].Direction, 5000f, new Random(3));
+            RoadNode last = route.Ahead(road.Nodes[1].Position, road.Nodes[1].Direction)(2500f).Value, first = route.Ahead(road.Nodes[1].Position, road.Nodes[1].Direction)(2650f).Value;
+            float? Apart(RaceRoute r) => r.LeftFor(last.Position, last.Direction) - r.LeftFor(first.Position, first.Direction);
+            RaceRoute longer = route.Extended(route.LeftFor(last.Position, last.Direction).Value, 5000f, new Random(4));
+            Assert.InRange(Apart(route).Value, 100f, 200f);
+            Assert.Equal(Apart(route).Value, Apart(longer).Value, 1);
+            // A car that spun has the same place.
+            Assert.Null(route.Left(last.Position, -last.Direction));
+            Assert.Equal(route.LeftFor(last.Position, last.Direction).Value, route.LeftFor(last.Position, -last.Direction).Value, 1);
+        }
+
+        [Fact]
+        public void RivalsKeepToTheLongerRoute()
+        {
+            MapRoad road = Map.Roads.First(r => r.Highway && !r.Street && r.Length > 600f);
+            RaceRoute route = RaceRoute.Make(Map, road.Nodes[1].Position, road.Nodes[1].Direction, 5000f, new Random(3));
+            var plan = new RoutePlan(Map, 7);
+            Assert.True(plan.Update(road.Nodes[1].Position, road.Nodes[1].Direction));
+            Assert.True(plan.KeepTo(route.Roads));
+            RaceRoute longer = route.Extended(route.Length, 9000f, new Random(4));
+            Assert.True(plan.KeepTo(longer.Roads));
+            int[] wanted = longer.Roads.Select(r => r.Index).ToArray(), all = plan.Roads.ToArray();
+            Assert.Equal(wanted, all.Skip(Array.IndexOf(all, wanted[0])).Take(wanted.Length));
+        }
+    }
+
+    public class DuelTests
+    {
+        static readonly HeatConfig Config = HeatSettings.From("");
+
+        static Duel Make() => new Duel(200f, 120f);
+
+        /// <summary>The player leads by lead, m, for a time, s.</summary>
+        static RaceEnd Run(Duel duel, float lead, float time)
+        {
+            RaceEnd end = RaceEnd.None;
+            for (float t = 0f; t < time && end == RaceEnd.None; t += 0.1f)
+            {
+                end = duel.Update(0.1f, 1000f, 1000f + lead, Math.Abs(lead), false);
+            }
+            return end;
+        }
+
+        [Theory]
+        [InlineData(210f, (int)RaceEnd.Finished)]
+        [InlineData(-210f, (int)RaceEnd.Beaten)]
+        [InlineData(190f, (int)RaceEnd.None)]
+        [InlineData(-190f, (int)RaceEnd.None)]
+        public void ALargeEnoughLeadWins(float lead, int end) => Assert.Equal((RaceEnd)end, Run(Make(), lead, 2f));
+
+        [Fact]
+        public void ALeadForAMomentDoesNot()
+        {
+            Duel duel = Make();
+            Assert.Equal(RaceEnd.None, Run(duel, 250f, 0.3f));
+            Assert.Equal(RaceEnd.None, Run(duel, 100f, 0.1f));
+            Assert.Equal(RaceEnd.None, Run(duel, 250f, 0.3f));
+        }
+
+        [Theory]
+        [InlineData(20f, (int)RaceEnd.Finished)]
+        [InlineData(-20f, (int)RaceEnd.Beaten)]
+        public void WhoeverIsAheadWinsWhenTheTimeIsUp(float lead, int end)
+        {
+            Duel duel = Make();
+            Assert.Equal(RaceEnd.None, Run(duel, lead, 119f));
+            Assert.Equal((RaceEnd)end, Run(duel, lead, 3f));
+            duel = Make();
+            duel.Stop();
+            Assert.Equal((RaceEnd)end, Run(duel, lead, 0.1f));
+        }
+
+        [Fact]
+        public void LeavingTheRouteDoesNotWin()
+        {
+            Duel duel = Make();
+            Run(duel, 150f, 1f);
+            // For a moment, the lead stays.
+            Assert.Equal(RaceEnd.None, duel.Update(1f, null, 1000f, 160f, false));
+            Assert.Equal(150f, duel.Lead, 1);
+            Assert.Equal(RaceEnd.None, duel.Update(1f, null, 1000f, 180f, false));
+            Assert.Equal(-180f, duel.Lead);
+            Assert.Equal(RaceEnd.Beaten, duel.Update(1f, null, 1000f, 240f, false));
+            duel = Make();
+            duel.Update(2f, 1000f, null, 120f, false);
+            Assert.Equal(120f, duel.Lead);
+        }
+
+        [Fact]
+        public void ARivalThatIsOutLoses()
+        {
+            Duel duel = Make();
+            Run(duel, -150f, 1f);
+            Assert.Equal(RaceEnd.Finished, duel.Update(0.1f, 1000f, null, 0f, true));
+        }
+
+        [Fact]
+        public void PlaceAndForfeitAreTheRaces()
+        {
+            var race = new Race(Config, 1, false);
+            Duel duel = Make();
+            Run(duel, -50f, 1f);
+            Assert.Equal(RaceEnd.None, race.UpdateDuel(1f, duel, RaceEnd.None, false));
+            Assert.Equal(2, race.Place);
+            Assert.Equal(RaceEnd.None, race.UpdateDuel(3f, duel, RaceEnd.None, true));
+            Assert.Equal(3f, race.ForfeitIn.Value, 2);
+            Assert.Equal(RaceEnd.Forfeit, race.UpdateDuel(3f, duel, RaceEnd.None, true));
+            Assert.Equal(RaceEnd.Finished, race.UpdateDuel(0.1f, duel, RaceEnd.Finished, true));
+        }
+
+        [Fact]
+        public void SettingsStayInRange()
+        {
+            Assert.Equal(new[] { 0f, 1f }, new[] { "0", "150" }.Select(c => HeatSettings.From("[Race]\nDuelChance = " + c + "\n").DuelChance));
+            Assert.Equal(new[] { 50f, 20f }, new[] { HeatSettings.From("[Race]\nDuelLead = 10\n").DuelLead, HeatSettings.From("[Race]\nDuelTime = 1\n").DuelTime });
+            Assert.Equal(400f, HeatSettings.From("[Race]\nDuelLead = 900\n").DuelLead);
+        }
+    }
+
     public class RaceTests
     {
         static readonly HeatConfig Config = HeatSettings.From("");
@@ -341,15 +494,6 @@ namespace RivalCars.Tests
         [InlineData(40f, -1f, 150f, false)]
         [InlineData(40f, 1f, 30f, false)]
         public void RacesARivalCloseAndGoingTheSameWay(float distance, float way, float kmh, bool meets) => Assert.Equal(meets, Race.Meets(distance, way, kmh));
-
-        [Fact]
-        public void RivalsFarAheadEaseOff()
-        {
-            Assert.Equal(float.MaxValue, Race.CapFor(100f, 70f, 150f));
-            Assert.True(Race.CapFor(200f, 70f, 150f) > 70f);
-            Assert.True(Race.CapFor(280f, 70f, 150f) < 70f);
-            Assert.Equal(25f, Race.CapFor(500f, 0f, 150f));
-        }
 
         [Fact]
         public void GoingTheWrongWayForfeits()
