@@ -66,17 +66,22 @@ class Package:
         print(zip_path)
 
 
+def add_sounds(package, folder, mod):
+    """Returns how many there are."""
+    sounds = sorted(glob.glob(os.path.join(ROOT, mod, "sounds/*.wav")))
+    for path in sounds:
+        package.add(f"{folder}scripts/{mod}/sounds/{os.path.basename(path)}", os.path.relpath(path, ROOT))
+    return len(sounds)
+
+
 def add_radar(package, folder, version, guide, textures):
     package.add_guide(folder + "readme.txt", guide, version)
     package.add(folder + "LICENSE.txt", "LICENSE.txt")
     package.add(folder + "scripts/RadarDetector.dll", "RadarDetector/bin/Release/RadarDetector.dll")
     package.add(folder + "scripts/RadarDetector.ini", "RadarDetector/RadarDetector.ini")
     package.add(folder + "scripts/RadarDetector/spots.txt", "RadarDetector/spots.txt")
-    sounds = sorted(glob.glob(os.path.join(ROOT, "RadarDetector/sounds/*.wav")))
-    if not sounds:
+    if not add_sounds(package, folder, "RadarDetector"):
         raise SystemExit("no sounds in RadarDetector/sounds/; run RadarDetector/sounds/build_sounds.py")
-    for path in sounds:
-        package.add(folder + "scripts/RadarDetector/sounds/" + os.path.basename(path), os.path.relpath(path, ROOT))
     package.add_optional(folder + "FuzzBuster II manual.pdf", MANUAL)
     package.add_optional(folder + "Textures/radardetector.ytd", f"RadarDetector/display/{textures}radardetector.ytd")
 
@@ -87,8 +92,9 @@ def add_rivals(package, folder, version):
     package.add(folder + "scripts/RivalCars.dll", "RivalCars/bin/Release/RivalCars.dll")
     for name in ("RivalCars.ini", "HeatRun.ini"):
         package.add(folder + "scripts/" + name, "RivalCars/" + name)
-    for source in ("names.txt", "roads.csv", "shortcuts.csv", "roadmap.csv", "Heat/stations.csv", "Heat/race_spots.csv", "Heat/streets.csv", "Heat/duel_start.wav"):
+    for source in ("names.txt", "roads.csv", "shortcuts.csv", "roadmap.csv", "Heat/stations.csv", "Heat/race_spots.csv", "Heat/streets.csv"):
         package.add(folder + "scripts/RivalCars/" + os.path.basename(source), "RivalCars/" + source)
+    add_sounds(package, folder, "RivalCars")
 
 
 def radar(version, out_dir, strict):

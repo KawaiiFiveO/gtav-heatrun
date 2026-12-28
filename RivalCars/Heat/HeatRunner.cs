@@ -106,7 +106,7 @@ namespace RivalCars.Heat
             race = new HeatRace(fleet, spawner, spots, log.Event);
             pressure = new RivalPressure(fleet.Random);
             intro = new IntroScene(fleet, log.Event);
-            audio = new ScriptAudio(dir);
+            audio = new ScriptAudio(Path.Combine(dir, "sounds"));
             driftIni = Path.Combine(Path.GetDirectoryName(iniPath), "DriftPhysicsV.ini");
             driveBy = new DriveByWatch(log.Event);
             guard = new PlayerGuard(log.Event);
