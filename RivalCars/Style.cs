@@ -174,6 +174,10 @@ namespace RivalCars
             return random.Count > 0 ? random : styles.ToList();
         }
 
+        /// <summary>The style with this name, or that of a code; null for neither.</summary>
+        public static Style Find(IEnumerable<Style> styles, string nameOrCode) =>
+            styles.FirstOrDefault(s => s.Name.Equals(nameOrCode, StringComparison.OrdinalIgnoreCase)) ?? (ProfileCode.TryRead(nameOrCode, out Style shared) ? shared : null);
+
         static Style Smooth(string name, Action<Style> change = null) => Changed(change, new Style
         {
             Name = name, Pace = 0.88f, Cornering = 0.75f, Braking = 0.6f, Clearance = 1.2f, Weaving = 0.15f, Oncoming = 0f, Drift = 0f, CarHits = 0f, WallHits = 0f,

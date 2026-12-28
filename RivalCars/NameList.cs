@@ -26,7 +26,7 @@ namespace RivalCars
         public Style Pick(IEnumerable<Style> styles)
         {
             List<Style> all = styles.ToList();
-            return all.FirstOrDefault(s => s.Name.Equals(Profile, StringComparison.OrdinalIgnoreCase)) ?? (ProfileCode.TryRead(Profile, out Style shared) ? shared : null)
+            return Style.Find(all, Profile)
                 ?? Style.AtRandom(all).OrderByDescending(s => Hash(Name, s.Name)).ThenBy(s => s.Name, StringComparer.Ordinal).First();
         }
 

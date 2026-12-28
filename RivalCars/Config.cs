@@ -60,6 +60,10 @@ namespace RivalCars
         /// <summary>Model names.</summary>
         public string[] Models, Exclude;
 
+        /// <summary>Key that starts and stops the autopilot, and its profile's name or code.</summary>
+        public Keys Autopilot;
+        public string AutopilotProfile;
+
         /// <summary>Debug features.</summary>
         public bool TestKeys, Overlay, Lines, Log;
 
@@ -102,6 +106,8 @@ namespace RivalCars
                 AddOnShare = Share(ini, "Cars", "AddOnShare", 50f),
                 Models = Names(ini, "Models"),
                 Exclude = Names(ini, "Exclude"),
+                Autopilot = KeyName.TryParse(ini.GetValue("Debug", "Autopilot", ""), out Keys autopilot) ? autopilot : Keys.None,
+                AutopilotProfile = ini.GetValue("Debug", "AutopilotProfile", "player").Trim(),
                 TestKeys = ini.GetValue("Debug", "TestKeys", false),
                 Overlay = ini.GetValue("Debug", "Overlay", false),
                 Lines = ini.GetValue("Debug", "Lines", false),

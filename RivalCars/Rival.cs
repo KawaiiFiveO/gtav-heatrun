@@ -31,6 +31,8 @@ namespace RivalCars
         /// <summary>Nudged vehicles' speed sideways, m/s.</summary>
         const float NudgeSpeed = 1.6f;
         const float StuckSpeed = 20f / ToKmh, StuckTime = 10f;
+        /// <summary>For the player's controls: steering at full lock, deg, and speed under which the handbrake brakes, m/s.</summary>
+        const float FullLock = 30f, ReverseSpeed = 5f;
         const int HitGapMs = 1000, PlanMs = 100, BrakeLightMs = 250;
         /// <summary>Oncoming cars close at over 100 m/s.</summary>
         const float TrafficRange = 380f;
@@ -65,6 +67,9 @@ namespace RivalCars
         public readonly Vehicle Car;
         public readonly Ped Driver;
         public readonly Style Setup;
+        /// <summary>The player drives this car on autopilot: moved through their controls, and handed back at the end.</summary>
+        readonly bool own;
+        readonly bool tiresBurst;
         readonly HumanRoads human;
         readonly int seed;
         /// <summary>Route on the road map, and from the game's nodes when off it.</summary>
@@ -131,6 +136,7 @@ namespace RivalCars
             Car = car;
             CarName = Advantage.CarName(car.LocalizedName, car.DisplayName);
             Driver = driver;
+            own = driver == Game.Player.Character;
             Setup = setup;
             this.human = human;
             // Not the same ways each time.
@@ -145,6 +151,7 @@ namespace RivalCars
             Function.Call(Hash.SET_DRIVER_AGGRESSIVENESS, driver.Handle, 1f);
             Function.Call(Hash.SET_ENTITY_LOAD_COLLISION_FLAG, car.Handle, true, 1);
             Limits = limits.Scaled(scale);
+            tiresBurst = car.CanTiresBurst;
             car.CanTiresBurst = false;
             car.CanEngineDegrade = false;
             Function.Call(Hash.SET_VEHICLE_STRONG, car.Handle, true);
@@ -230,10 +237,13 @@ namespace RivalCars
             }
         }
 
+        /// <summary>What its detector picks up, band and segments first; null for nothing.</summary>
+        public int[] Alert => Brake == null ? null : !own ? RadarLink.AlertFor(Car.Handle) : RadarLink.PlayerAlert is int[] alert && alert[1] > 0 ? alert : null;
+
         /// <summary>Brakes for what its detector picks up.</summary>
         void Listen(float dt)
         {
-            int[] alert = Brake == null ? null : RadarLink.AlertFor(Car.Handle);
+            int[] alert = Alert;
             if (Brake != null && Brake.Update(dt, alert, Car.Speed, SlowSpeed / ToKmh))
             {
                 string heard = alert == null ? "quiet" : string.Format(CultureInfo.InvariantCulture, "{0} {1}", new[] { "K", "Ka", "Laser" }[alert[0]], alert[1]);
@@ -317,7 +327,7 @@ namespace RivalCars
             bool was = onMap;
             Planned.Straight = Challenger != null && Challenger.Active;
             onMap = now >= mapOffUntil && Planned.Update(position, Car.ForwardVector);
-            if (onMap)
+            if (onMap && !own)
             {
                 FollowPlayer(position);
             }
@@ -420,6 +430,11 @@ namespace RivalCars
         /// <summary>Plans PlanMs apart, and sets the car's motion and nudged vehicles every frame.</summary>
         void Steer(int now, float dt)
         {
+            if (own)
+            {
+                // In place of what the player holds, on frames with no motion set.
+                SetControls(0f, 0f, 0f);
+            }
             if (Road == null || dt <= 0f)
             {
                 return;
@@ -448,9 +463,9 @@ namespace RivalCars
             {
                 return;
             }
-            standing = Car.Speed < 2f ? standing + dt : 0f;
             bool onRoof = Car.UpVector.Z < 0.3f;
-            if ((standing > ResetTime || onRoof) && (position.DistanceTo(Game.Player.Character.Position) > ResetRange && !PlayerView.Sees(position)))
+            standing = Car.Speed < 2f || (own && onRoof) ? standing + dt : 0f;
+            if (own ? standing > ResetTime : (standing > ResetTime || onRoof) && (position.DistanceTo(Game.Player.Character.Position) > ResetRange && !PlayerView.Sees(position)))
             {
                 Reset(position);
                 return;
@@ -484,15 +499,31 @@ namespace RivalCars
             spin.Z = m.YawRate;
             spin += Upright(position, up, forward, m.Lean, spin) * Math.Min(1f, (down ? OnWheels : OffWheels) * dt);
             Car.LocalRotationVelocity = new Vector3(Vector3.Dot(spin, right), Vector3.Dot(spin, forward), Vector3.Dot(spin, up));
-            Car.SteeringAngle = m.Steering;
-            Car.ThrottlePower = m.Accel > -1f ? Math.Min(1f, 0.35f + Math.Max(0f, m.Accel) / 6f) : 0f;
-            Car.BrakePower = m.Accel < -2f ? Math.Min(0.3f, -m.Accel / 30f) : 0f;
+            SetControls(m.Steering, m.Accel > -1f ? Math.Min(1f, 0.35f + Math.Max(0f, m.Accel) / 6f) : 0f, m.Accel < -2f ? Math.Min(0.3f, -m.Accel / 30f) : 0f);
             if (m.Accel < -2f)
             {
                 brakeLightsUntil = now + BrakeLightMs;
             }
             Function.Call(Hash.SET_VEHICLE_BRAKE_LIGHTS, Car.Handle, now < brakeLightsUntil);
             PushAside(dt);
+        }
+
+        /// <summary>Front wheels' angle, deg, positive left; throttle and brake, 0 to 1.</summary>
+        void SetControls(float steering, float throttle, float brake)
+        {
+            if (!own)
+            {
+                Car.SteeringAngle = steering;
+                Car.ThrottlePower = throttle;
+                Car.BrakePower = brake;
+                return;
+            }
+            // The game sets the player's car from their controls each frame. The brake control reverses a slow car.
+            bool slow = Car.Speed < ReverseSpeed;
+            Function.Call(Hash.SET_CONTROL_VALUE_NEXT_FRAME, 0, (int)Control.VehicleMoveLeftRight, Math.Max(-1f, Math.Min(1f, -steering / FullLock)));
+            Function.Call(Hash.SET_CONTROL_VALUE_NEXT_FRAME, 0, (int)Control.VehicleAccelerate, throttle);
+            Function.Call(Hash.SET_CONTROL_VALUE_NEXT_FRAME, 0, (int)Control.VehicleBrake, slow ? 0f : brake);
+            Function.Call(Hash.SET_CONTROL_VALUE_NEXT_FRAME, 0, (int)Control.VehicleHandbrake, slow && brake > 0f ? 1f : 0f);
         }
 
         /// <summary>The change of spin, rad/s, that turns the body to the road under it, leaning by lean, rad to the right; none about the up axis.</summary>
@@ -520,8 +551,7 @@ namespace RivalCars
             if (crashed > 0f)
             {
                 crashed -= dt;
-                Car.ThrottlePower = 0f;
-                Car.BrakePower = 1f;
+                SetControls(0f, 0f, 1f);
                 if (crashed <= 0f)
                 {
                     // Starts over from where it ended up.
@@ -579,7 +609,7 @@ namespace RivalCars
             {
                 log("crash " + Crashes + " beside: " + Surroundings(Flatland.Flat(before), velocity));
             }
-            if (lost > WreckLoss)
+            if (lost > WreckLoss && !own)
             {
                 Wreck = "crashed out";
                 Car.EngineHealth = 150f;
@@ -782,6 +812,29 @@ namespace RivalCars
             if (Car.Exists())
             {
                 Car.Delete();
+            }
+        }
+
+        /// <summary>Stops driving the player's car.</summary>
+        public void HandBack()
+        {
+            RemoveBlip();
+            if (Driver.Exists())
+            {
+                if (wandering && Driver.IsInVehicle(Car))
+                {
+                    Function.Call(Hash.CLEAR_PED_TASKS, Driver.Handle);
+                }
+                Function.Call(Hash.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS, Driver.Handle, false);
+                Function.Call(Hash.SET_PED_KEEP_TASK, Driver.Handle, false);
+            }
+            if (Car.Exists())
+            {
+                Function.Call(Hash.SET_ENTITY_LOAD_COLLISION_FLAG, Car.Handle, false, 1);
+                Function.Call(Hash.SET_DISABLE_SUPERDUMMY, Car.Handle, false);
+                Function.Call(Hash.SET_VEHICLE_STRONG, Car.Handle, false);
+                Car.CanTiresBurst = tiresBurst;
+                Car.CanEngineDegrade = true;
             }
         }
 

@@ -77,6 +77,18 @@ namespace RivalCars
             Signal(now);
         }
 
+        /// <summary>Ends it at once, for good.</summary>
+        public void Cancel()
+        {
+            rival.Challenger = null;
+            rival.ChallengeCap = float.MaxValue;
+            rival.InLineWith = null;
+            if (rival.Car.Exists())
+            {
+                SetHighBeams(false);
+            }
+        }
+
         void Look(int now, Vehicle car)
         {
             Vector3 gap = rival.Car.Position - car.Position, way = Flatland.Flat(car.ForwardVector), right = Flatland.Right(way);
@@ -127,10 +139,15 @@ namespace RivalCars
             if (light != lit)
             {
                 lit = light;
-                // High beams need the headlights on, by day too.
-                Function.Call(Hash.SET_VEHICLE_LIGHTS, rival.Car.Handle, light ? LightsOn : NormalLights);
-                Function.Call(Hash.SET_VEHICLE_FULLBEAM, rival.Car.Handle, light);
+                SetHighBeams(light);
             }
+        }
+
+        void SetHighBeams(bool light)
+        {
+            // High beams need the headlights on, by day too.
+            Function.Call(Hash.SET_VEHICLE_LIGHTS, rival.Car.Handle, light ? LightsOn : NormalLights);
+            Function.Call(Hash.SET_VEHICLE_FULLBEAM, rival.Car.Handle, light);
         }
     }
 }

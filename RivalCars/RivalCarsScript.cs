@@ -50,6 +50,7 @@ namespace RivalCars
         readonly ChaseTest chase;
         readonly LapRecorder laps;
         readonly CarMeter meter;
+        readonly Autopilot autopilot;
         readonly List<string> text = new List<string>();
         readonly string iniPath;
         readonly Stopwatch watch = new Stopwatch();
@@ -74,6 +75,7 @@ namespace RivalCars
             chase = new ChaseTest(fleet, log.Event);
             laps = new LapRecorder(dir, log.Event);
             meter = new CarMeter(dir, log.Event);
+            autopilot = new Autopilot(fleet, log);
             Tick += OnTick;
             KeyDown += OnKeyDown;
             Aborted += OnAborted;
@@ -81,9 +83,13 @@ namespace RivalCars
 
         bool Testing => ride.On || laps.On || meter.On;
 
+        /// <summary>The rivals, and the autopilot while it's on.</summary>
+        IEnumerable<Rival> Driven => autopilot.On ? fleet.Rivals.Append(autopilot.Driver) : fleet.Rivals;
+
         void OnAborted(object sender, EventArgs e)
         {
             ride.Abort();
+            autopilot.Stop("script stop");
             laps.Stop("script stop");
             meter.Stop("script stop");
             chase.EndChase("script stop", true);
@@ -100,6 +106,11 @@ namespace RivalCars
             if (started && fleet.Config.Power != Keys.None && e.KeyData == fleet.Config.Power)
             {
                 TogglePower();
+                return;
+            }
+            if (started && fleet.Config.Autopilot != Keys.None && e.KeyData == fleet.Config.Autopilot)
+            {
+                ToggleAutopilot();
                 return;
             }
             if (!started || !fleet.Config.TestKeys)
@@ -191,6 +202,10 @@ namespace RivalCars
             Ped player = Game.Player.Character;
             watch.Restart();
             fleet.Update(now, dt);
+            if (!autopilot.Update(now, player, dt))
+            {
+                Notify("autopilot off.");
+            }
             LogTiming(watch.Elapsed.TotalMilliseconds);
             frameWatch.Mark("driving");
             LogWanted();
@@ -203,11 +218,12 @@ namespace RivalCars
             }
             if ((on && !Testing) || spawner.Busy)
             {
+                spawner.Challenges = !autopilot.On;
                 spawner.Update(now, dt, player, ReadSettings);
             }
             frameWatch.Mark("spawning and removal");
             chase.Update(now, player, dt);
-            if (!Testing)
+            if (!Testing && !autopilot.On)
             {
                 profile.Update(now, player, fleet);
             }
@@ -216,9 +232,9 @@ namespace RivalCars
             {
                 nextLog = now + LogMs;
                 Entity from = (Entity)player.CurrentVehicle ?? player;
-                foreach (Rival rival in fleet.Rivals)
+                foreach (Rival rival in Driven)
                 {
-                    log.Drive(rival, ride.On ? ride.Name : "", from, chase.Columns(rival));
+                    log.Drive(rival, rival == autopilot.Driver ? Autopilot.Name : ride.On ? ride.Name : "", from, chase.Columns(rival));
                 }
             }
             frameWatch.Mark("logging");
@@ -262,6 +278,30 @@ namespace RivalCars
                 ReadSettings();
             }
             Notify(on ? "on." : "off.");
+        }
+
+        /// <summary>Starts or stops driving the player's car, with no challenges meanwhile.</summary>
+        void ToggleAutopilot()
+        {
+            if (autopilot.On)
+            {
+                autopilot.Stop("by player");
+                Notify("autopilot off.");
+                return;
+            }
+            if (Testing)
+            {
+                Notify("end the other test first.");
+                return;
+            }
+            ReadSettings();
+            if (!autopilot.Start(Game.Player.Character))
+            {
+                Notify("start in a car on a freeway.");
+                return;
+            }
+            fleet.Rivals.ForEach(r => r.Challenger?.Cancel());
+            Notify("autopilot on.");
         }
 
         void RemoveEnded(Ped player)
@@ -329,7 +369,7 @@ namespace RivalCars
 
         bool ReadyToTest()
         {
-            if (!Testing && !spawner.Busy && fleet.Rivals.Count == 0)
+            if (!Testing && !autopilot.On && !spawner.Busy && fleet.Rivals.Count == 0)
             {
                 return true;
             }
@@ -383,7 +423,7 @@ namespace RivalCars
             if (fleet.Config.Overlay)
             {
                 text.Add(profile.State);
-                foreach (Rival rival in fleet.Rivals)
+                foreach (Rival rival in Driven)
                 {
                     DebugView.Describe(rival, player, text);
                 }
@@ -393,10 +433,16 @@ namespace RivalCars
                 }
             }
             view.Draw(text);
-            advantage.Update(now, player, fleet);
+            if (!autopilot.On)
+            {
+                advantage.Update(now, player, fleet);
+            }
             if (!GameApi.IsHudHidden())
             {
-                advantage.Draw(fleet.Config);
+                if (!autopilot.On)
+                {
+                    advantage.Draw(fleet.Config);
+                }
                 foreach (Rival rival in fleet.Rivals)
                 {
                     rival.Tag.Draw(rival, now, Game.LastFrameTime, player.Position, fleet.Config.NameTags);
@@ -404,7 +450,7 @@ namespace RivalCars
             }
             if (linesShown)
             {
-                foreach (Rival rival in fleet.Rivals)
+                foreach (Rival rival in Driven)
                 {
                     DebugView.DrawLines(rival);
                 }

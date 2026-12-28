@@ -46,7 +46,7 @@ namespace RivalCars
             }
             if (rival.Brake != null)
             {
-                int[] alert = RadarLink.AlertFor(rival.Car.Handle);
+                int[] alert = rival.Alert;
                 text.Add("detector" + (alert != null ? I($": {new[] { "K", "Ka", "Laser" }[alert[0]]} {alert[1]}") : "") + (rival.Brake.Braking ? ", BRAKING" : ""));
             }
             RoadDriver road = rival.Road;
