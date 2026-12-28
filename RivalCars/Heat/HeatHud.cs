@@ -362,7 +362,7 @@ namespace RivalCars.Heat
         }
 
         /// <summary>
-        /// A 1v1 race: the lead, over a bar that's full to the right as the player wins, and to the left as the rival does, and
+        /// A duel: the lead, over a bar that's full to the right as the player wins, and to the left as the rival does, and
         /// the time left; in red with the time until it's forfeited, s, null for none.
         /// </summary>
         public static void DrawDuel(HeatConfig config, Duel duel, float? forfeitIn = null)

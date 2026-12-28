@@ -5,7 +5,7 @@ using GTA.Math;
 
 namespace RivalCars.Heat
 {
-    /// <summary>The way both cars take in the start animation of a 1v1 race: one lane, at an even speed. No game calls.</summary>
+    /// <summary>The way both cars take in the start animation of a duel: one lane, at an even speed. No game calls.</summary>
     sealed class IntroPath
     {
         /// <summary>Before the player, so that a car's place is always on the line, m; and between places looked up.</summary>

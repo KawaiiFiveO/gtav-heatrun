@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace RivalCars.Heat
 {
-    /// <summary>Forfeit is by driving the wrong way, Last with everyone else at the goal for a while, and Beaten by the rival of a 1v1 race.</summary>
+    /// <summary>Forfeit is by driving the wrong way, Last with everyone else at the goal for a while, and Beaten by the rival of a duel.</summary>
     enum RaceEnd { None, Finished, Left, Late, Forfeit, Last, Beaten }
 
     /// <summary>Where someone in a race is, m: to the goal along the route, and straight.</summary>

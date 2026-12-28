@@ -26,7 +26,7 @@ namespace RivalCars.Heat
         public Keys Start;
         /// <summary>Debug: calls rivals for a race.</summary>
         public Keys Race;
-        /// <summary>Debug: shows the start animation of a 1v1 race.</summary>
+        /// <summary>Debug: shows the start animation of a duel.</summary>
         public Keys Intro;
         /// <summary>Debug: ends a run at once, in a chase, too, with the stakes lost.</summary>
         public Keys EndRun;
@@ -168,8 +168,11 @@ namespace RivalCars.Heat
         /// <summary>Share of rivals driving among a race's that join it, 0 to 1; and distance to the goal from which none do, m.</summary>
         public float JoinChance, JoinUntil;
 
-        /// <summary>Share of challenges by a single rival that are a 1v1 race, 0 to 1; lead that wins one, m; and its longest time, s.</summary>
+        /// <summary>Share of challenges by a single rival that are a duel, 0 to 1; lead that wins one, m; and its longest time, s.</summary>
         public float DuelChance, DuelLead, DuelTime;
+
+        /// <summary>Longest time between duels, s; 0 for only those by a challenge.</summary>
+        public float DuelEvery;
         /// <summary>A race ends for a player who goes the wrong way this long, and with everyone else at the goal this long, s; 0 for never.</summary>
         public float RaceForfeit, RaceLast;
 
@@ -355,6 +358,7 @@ namespace RivalCars.Heat
                 JoinChance = Percent(ini, "Race", "JoinChance", 50f) / 100f,
                 JoinUntil = Clamp(ini.GetValue("Race", "JoinUntil", 2.5f), 0f, 20f) * 1000f,
                 DuelChance = Percent(ini, "Race", "DuelChance", 50f) / 100f,
+                DuelEvery = Clamp(ini.GetValue("Race", "DuelEvery", 300f), 0f, 7200f),
                 DuelLead = Clamp(ini.GetValue("Race", "DuelLead", 200f), 50f, 400f),
                 DuelTime = Clamp(ini.GetValue("Race", "DuelTime", 120f), 20f, 1800f),
                 RaceForfeit = Clamp(ini.GetValue("Race", "RaceForfeit", 6f), 0f, 60f),

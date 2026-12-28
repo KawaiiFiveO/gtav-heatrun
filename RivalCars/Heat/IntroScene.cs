@@ -10,7 +10,7 @@ using RadarDetector;
 namespace RivalCars.Heat
 {
     /// <summary>
-    /// The start animation of a 1v1 race: the camera goes back along the rival's car with the player's behind it, then both cars are
+    /// The start animation of a duel: the camera goes back along the rival's car with the player's behind it, then both cars are
     /// held at the same speed and distance. Both are driven along the road until it ends.
     /// </summary>
     sealed class IntroScene

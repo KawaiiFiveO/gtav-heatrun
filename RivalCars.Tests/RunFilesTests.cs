@@ -9,7 +9,7 @@ namespace RivalCars.Tests
     {
         static DuelRecords Loaded(TempDir dir)
         {
-            var records = new DuelRecords(dir.File("1v1_records.txt"));
+            var records = new DuelRecords(dir.File("duel_records.txt"));
             records.Load();
             return records;
         }
@@ -27,7 +27,7 @@ namespace RivalCars.Tests
                     Assert.Equal((2, 1), each.Against("Keisuke"));
                     Assert.Equal((0, 1), each.Against("Bunta"));
                 }
-                Assert.Equal("Keisuke = 2 - 1\nBunta = 0 - 1\n", File.ReadAllText(dir.File("1v1_records.txt")));
+                Assert.Equal("Keisuke = 2 - 1\nBunta = 0 - 1\n", File.ReadAllText(dir.File("duel_records.txt")));
             }
         }
 
@@ -37,7 +37,7 @@ namespace RivalCars.Tests
             using (var dir = new TempDir())
             {
                 Assert.True(Loaded(dir).Add("", true));
-                Assert.False(File.Exists(dir.File("1v1_records.txt")));
+                Assert.False(File.Exists(dir.File("duel_records.txt")));
             }
         }
 
@@ -46,7 +46,7 @@ namespace RivalCars.Tests
         {
             using (var dir = new TempDir())
             {
-                string path = dir.File("1v1_records.txt", "Keisuke = 5 - 2\n");
+                string path = dir.File("duel_records.txt", "Keisuke = 5 - 2\n");
                 DuelRecords records;
                 using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
                 {
@@ -66,10 +66,10 @@ namespace RivalCars.Tests
             {
                 DuelRecords records = Loaded(dir);
                 records.Add("Keisuke", true);
-                dir.File("1v1_records.txt", "my note\nKeisuke = 7-0\nBunta = many\n");
+                dir.File("duel_records.txt", "my note\nKeisuke = 7-0\nBunta = many\n");
                 Assert.True(records.Add("Keisuke", true));
                 Assert.Equal((8, 0), records.Against("Keisuke"));
-                Assert.Equal("my note\nBunta = many\nKeisuke = 8 - 0\n", File.ReadAllText(dir.File("1v1_records.txt")));
+                Assert.Equal("my note\nBunta = many\nKeisuke = 8 - 0\n", File.ReadAllText(dir.File("duel_records.txt")));
             }
         }
     }

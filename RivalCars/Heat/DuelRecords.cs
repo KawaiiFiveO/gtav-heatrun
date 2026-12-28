@@ -8,7 +8,7 @@ using RadarDetector;
 
 namespace RivalCars.Heat
 {
-    /// <summary>1v1 races won and lost against each rival, by name, in a file of their own: "Keisuke = 3 - 1". No game calls.</summary>
+    /// <summary>Duels won and lost against each rival, by name, in a file of their own: "Keisuke = 3 - 1". No game calls.</summary>
     sealed class DuelRecords
     {
         readonly string path;

@@ -13,7 +13,7 @@ namespace RivalCars.Heat
 {
     /// <summary>
     /// HeatRun: a run, from the Start key to the next, with Heat, points, and its own police in place of the game's. Reads
-    /// HeatRun.ini at load and at each start; best_scores.txt, 1v1_records.txt, stations.csv, and race_spots.csv are in scripts/RivalCars/.
+    /// HeatRun.ini at load and at each start; best_scores.txt, duel_records.txt, stations.csv, and race_spots.csv are in scripts/RivalCars/.
     /// </summary>
     sealed class HeatRunner : IDisposable
     {
@@ -39,6 +39,7 @@ namespace RivalCars.Heat
         readonly StationList stations;
         readonly BestScores bests;
         readonly DuelRecords records;
+        readonly DuelPlan duels = new DuelPlan();
         readonly RunVoices voices;
         readonly RunGps gps;
         readonly RunMap map;
@@ -101,7 +102,7 @@ namespace RivalCars.Heat
             config = HeatConfig.Load(iniPath);
             bests = new BestScores(Path.Combine(dir, "best_scores.txt"));
             bests.Load();
-            records = new DuelRecords(Path.Combine(dir, "1v1_records.txt"));
+            records = new DuelRecords(Path.Combine(dir, "duel_records.txt"));
         }
 
         /// <summary>A run is on.</summary>
@@ -666,6 +667,7 @@ namespace RivalCars.Heat
             voices.Start(config, vehicle, RunSettings.Lines(TextOf(iniPath)).Where(l => l.Section.Equals("VoiceCars", StringComparison.OrdinalIgnoreCase)).Select(l => new KeyValuePair<string, string>(l.Name, l.Value)));
             stations.Reset();
             spots.Reset();
+            duels.Reset(config.DuelEvery);
             rivalHits.Clear();
             if (config.StationBlips)
             {
@@ -790,9 +792,16 @@ namespace RivalCars.Heat
             {
                 Say("Race ahead", MessageKind.Info, RunSound.Start);
             }
+            duels.Update(dt, race.Duel != null, race.On, config.DuelEvery);
+            if (config.DuelEvery > 0f && config.DuelChance > 0f && duels.Due && pursuit.Free && race.CallDuel(now, Game.Player.Character))
+            {
+                duels.Called();
+                log.Event("duel due, rival called");
+                Say("Duel ahead", MessageKind.Info, RunSound.Start);
+            }
             if (race.Look(now, dt, ride, config, !pursuit.Free))
             {
-                string kind = race.Duel != null ? "1v1 race" : "Race";
+                string kind = race.Duel != null ? "Duel" : "Race";
                 Say(race.Hot ? "Hot " + kind.ToLowerInvariant() : kind, MessageKind.Info, RunSound.Race, race.Duel != null ? I($"{race.Duel.Win:0} m ahead wins") : Compass.Distance(race.Left));
             }
             if (!race.On)
@@ -815,11 +824,11 @@ namespace RivalCars.Heat
             race.End();
             if (end != RaceEnd.Finished)
             {
-                Say(end == RaceEnd.Forfeit ? "Race forfeited" : alone ? "1v1 race lost" : "Race lost", MessageKind.Bad, RunSound.RaceLost);
+                Say(end == RaceEnd.Forfeit ? "Race forfeited" : alone ? "Duel lost" : "Race lost", MessageKind.Bad, RunSound.RaceLost);
             }
             else if (place <= config.Races.Length)
             {
-                Gain(alone ? "1v1 race won" : Race.Ordinal(place) + " place", score.Race(place, hot, heat.Level), heat.Race(place), place == 1 ? RunSound.RaceWon : RunSound.RacePlaced);
+                Gain(alone ? "Duel won" : Race.Ordinal(place) + " place", score.Race(place, hot, heat.Level), heat.Race(place), place == 1 ? RunSound.RaceWon : RunSound.RacePlaced);
             }
             else
             {
@@ -827,7 +836,7 @@ namespace RivalCars.Heat
             }
         }
 
-        /// <summary>Counts a 1v1 race that's over for the record against its rival. Call before the race's End.</summary>
+        /// <summary>Counts a duel that's over for the record against its rival. Call before the race's End.</summary>
         void Record(bool won)
         {
             string name = race.DuelRival;
@@ -837,7 +846,7 @@ namespace RivalCars.Heat
             }
             bool saved = records.Add(name, won);
             (int wins, int losses) = records.Against(name);
-            log.Event(I($"1v1 record against {name}: {wins} - {losses}{(saved ? "" : ", not saved yet")}"));
+            log.Event(I($"duel record against {name}: {wins} - {losses}{(saved ? "" : ", not saved yet")}"));
         }
 
         /// <summary>Points for rivals wrecked soon after the player hit them.</summary>

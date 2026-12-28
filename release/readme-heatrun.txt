@@ -37,8 +37,8 @@ Heat level increases, the police get stronger, but you also earn more points.
 Rivals spawn continuously on the freeways, while cops drive much faster and more aggressively.
 They also take increased damage, so slam them into the walls, and keep driving nonstop!
 
-A single rival that challenges you on the freeway can start a 1v1 race with no goal: get 200 m ahead
-to win. After 2 minutes, whoever is ahead wins.
+Sometimes, a single rival comes for a Duel, a 1v1 race with no goal: get 200 m ahead to win. After 2
+minutes, whoever is ahead wins.
 
 The GPS at the top right lists your next turns, by shortest time: to the goal in a race, to your
 waypoint if you set one, to a Gas Station when your car is damaged or your stake is high, or to the

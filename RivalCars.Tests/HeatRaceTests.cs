@@ -438,6 +438,51 @@ namespace RivalCars.Tests
         }
     }
 
+    public class DuelPlanTests
+    {
+        const float Every = 300f;
+
+        static float UntilDue(DuelPlan plan, bool racing = false)
+        {
+            float time = 0f;
+            for (; !plan.Due && time < 1000f; time += 0.5f)
+            {
+                plan.Update(0.5f, false, racing, Every);
+            }
+            return time;
+        }
+
+        [Fact]
+        public void ADuelIsDueAfterALongTimeWithNone()
+        {
+            var plan = new DuelPlan();
+            plan.Reset(Every);
+            Assert.InRange(UntilDue(plan), 149f, 151f);
+            plan.Update(1f, true, true, Every);
+            Assert.InRange(UntilDue(plan), 299f, 301f);
+        }
+
+        [Fact]
+        public void NoneDuringARaceNorRightAfter()
+        {
+            var plan = new DuelPlan();
+            plan.Reset(Every);
+            Assert.Equal(1000f, UntilDue(plan, true));
+            Assert.InRange(UntilDue(plan), 7f, 9f);
+        }
+
+        [Fact]
+        public void OneThatDidNotComeIsCalledAgain()
+        {
+            var plan = new DuelPlan();
+            plan.Reset(Every);
+            UntilDue(plan);
+            plan.Called();
+            Assert.False(plan.Due);
+            Assert.InRange(UntilDue(plan), 19f, 21f);
+        }
+    }
+
     public class RaceJoinTests
     {
         /// <summary>Whether a rival at left, m, joins within a time, s, racers from 4000 to 4100 m.</summary>

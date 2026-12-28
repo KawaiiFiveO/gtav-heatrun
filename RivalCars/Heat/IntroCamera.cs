@@ -3,7 +3,7 @@ using GTA.Math;
 
 namespace RivalCars.Heat
 {
-    /// <summary>Way of the camera in the start animation of a 1v1 race: from the front of the rival's car, back along its side. No game calls.</summary>
+    /// <summary>Way of the camera in the start animation of a duel: from the front of the rival's car, back along its side. No game calls.</summary>
     static class IntroCamera
     {
         /// <summary>

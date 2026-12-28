@@ -286,7 +286,7 @@ namespace RivalCars.Tests
 
         static RecordingDraw Trailed() => Trailed(Arrow("Sonoshee", 0.12f, 12f), Arrow("Mercer", -0.3f, 45f), Arrow("Nelly", -0.78f, 105f));
 
-        /// <summary>A 1v1 race, ahead of the rival.</summary>
+        /// <summary>A duel, ahead of the rival.</summary>
         static RecordingDraw Dueling(float lead, bool textured = true)
         {
             HeatConfig config = HeatSettings.From("");
@@ -310,7 +310,7 @@ namespace RivalCars.Tests
         [InlineData(85f)]
         [InlineData(-120f)]
         [InlineData(260f)]
-        public void TheBarOfA1v1RaceFillsToTheSideOfWhoIsAhead(float lead)
+        public void TheBarOfADuelFillsToTheSideOfWhoIsAhead(float lead)
         {
             HeatConfig config = HeatSettings.From("");
             var duel = new Duel(200f, 120f);
@@ -326,7 +326,7 @@ namespace RivalCars.Tests
         }
 
         [Fact]
-        public void TheGpsOfA1v1RaceHasForksOnly()
+        public void TheGpsOfADuelHasForksOnly()
         {
             RecordingDraw With(GpsView view)
             {

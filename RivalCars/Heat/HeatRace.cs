@@ -17,6 +17,11 @@ namespace RivalCars.Heat
     sealed class HeatRace
     {
         const int WaypointMs = 5000, CallMs = 15000;
+        /// <summary>A rival called for a duel is let go after this long with the player not there, ms; and slowest player to call one for, m/s.</summary>
+        const int DuelCallMs = 40000;
+        const float DuelSpeed = 60f / 3.6f;
+        /// <summary>Of a challenger that comes before race spots, s.</summary>
+        const float ChallengeTime = 45f;
         /// <summary>Called rivals start the race once one is this close, and those farther than CallRange don't take part, m.</summary>
         const float CallNear = 60f, CallRange = 450f;
         /// <summary>Rivals this close to a challenger take part, m.</summary>
@@ -38,7 +43,7 @@ namespace RivalCars.Heat
         const float SpotShown = 1500f, SpotRadius = 20f, SpotHigh = 7f, FlagUp = 17f, FlagSize = 14f;
         /// <summary>Between looks for another way to the goal; and the longest that rivals wait for the player at the start, ms.</summary>
         const int GuideMs = 1000, WaitMs = 20000;
-        /// <summary>Of a 1v1 race's route: its length, what's left as it's made longer, and its end where it can't be, m; and between log lines, ms.</summary>
+        /// <summary>Of a duel's route: its length, what's left as it's made longer, and its end where it can't be, m; and between log lines, ms.</summary>
         const float DuelRoute = 5000f, DuelLeast = 3000f, DuelEnd = 150f;
         const int DuelLogMs = 10000;
         /// <summary>A slower player isn't going the wrong way, m/s.</summary>
@@ -70,6 +75,8 @@ namespace RivalCars.Heat
         int spot = -1, spotCalls;
         bool spotPassed;
         float met;
+        /// <summary>The rival called is for a duel.</summary>
+        bool duelCalled;
 
         public HeatRace(Fleet fleet, Spawner spawner, RaceSpots spots, Action<string> log)
         {
@@ -87,13 +94,13 @@ namespace RivalCars.Heat
         /// <summary>A race is on, or its rivals are on the way.</summary>
         public bool Busy => On || calledAt >= 0;
 
-        /// <summary>A 1v1 race with no goal; null for others.</summary>
+        /// <summary>A duel; null for others.</summary>
         public Duel Duel => duel;
 
-        /// <summary>Name of the rival in a 1v1 race; empty for none.</summary>
+        /// <summary>Name of the rival in a duel; empty for none.</summary>
         public string DuelRival => duel != null ? rivals[0].Name : "";
 
-        /// <summary>Null with no race on, and for a 1v1 race.</summary>
+        /// <summary>Null with no race on, and for a duel.</summary>
         public Vector3? Goal => On && duel == null ? route.Goal : (Vector3?)null;
         /// <summary>The player's; null with no race on.</summary>
         public RaceRoute Route => On ? way : null;
@@ -107,7 +114,7 @@ namespace RivalCars.Heat
         /// <summary>The player's way to the goal, over the road; empty with no race on.</summary>
         public IReadOnlyList<Vector3> WayLine { get; private set; } = Array.Empty<Vector3>();
 
-        /// <summary>To the goal, m; in a 1v1 race, to the end of the route so far.</summary>
+        /// <summary>To the goal, m; in a duel, to the end of the route so far.</summary>
         public float Left { get; private set; }
 
         /// <summary>Rivals of the race by place, first to last, without those out of it.</summary>
@@ -139,6 +146,23 @@ namespace RivalCars.Heat
             return true;
         }
 
+        /// <summary>Has one rival come ahead for a duel. False off the freeway, too slow, or with a race or a challenger on.</summary>
+        public bool CallDuel(int now, Ped player)
+        {
+            Vehicle car = player.CurrentVehicle;
+            if (Busy || spawner.Busy || spot >= 0 || Challenged || car == null || car.Speed < DuelSpeed || !CopDriver.OnMap(fleet, car))
+            {
+                return false;
+            }
+            spawner.Call(now, player, 1, true);
+            calledAt = now;
+            duelCalled = true;
+            return true;
+        }
+
+        /// <summary>A rival is on its way to challenge the player, or does.</summary>
+        bool Challenged => fleet.Rivals.Any(r => IsDriving(r) && r.Challenger != null && r.Challenger.Active && r.Time < ChallengeTime);
+
         /// <summary>
         /// At a race spot, has rivals come ahead, or from behind where that fails, until a race starts. Call each frame. True when
         /// the player comes to one.
@@ -154,7 +178,7 @@ namespace RivalCars.Heat
             bool came = false;
             if (spot < 0)
             {
-                spot = calledAt >= 0 ? -1 : spots.Ahead(at, way, Math.Max(LeastSpotRange, car.Speed * SpotTime));
+                spot = calledAt >= 0 || Challenged ? -1 : spots.Ahead(at, way, Math.Max(LeastSpotRange, car.Speed * SpotTime));
                 if (spot >= 0 && !CopDriver.OnMap(fleet, car))
                 {
                     spot = -1;
@@ -273,22 +297,28 @@ namespace RivalCars.Heat
             bool atSpot = spot >= 0;
             Gather(spawner.Called, player);
             List<Rival> here = spawner.Called.Where(r => IsDriving(r) && r.Car.Position.DistanceTo(player.Position) < (atSpot ? SpotRange : CallRange)).ToList();
-            if (here.Count == 0)
+            bool forDuel = duelCalled, close = here.Any(r => r.Car.Position.DistanceTo(player.Position) < CallNear);
+            if (here.Count == 0 || (forDuel && !close && now - calledAt > DuelCallMs))
             {
                 calledAt = -1;
+                duelCalled = false;
                 LetGo();
-                if (!atSpot)
+                if (forDuel)
+                {
+                    log(here.Count == 0 ? "duel: no rival came" : "duel: the player isn't there");
+                }
+                else if (!atSpot)
                 {
                     fleet.Say("No rivals came");
                 }
                 return false;
             }
-            if ((now - calledAt < CallMs && !spotPassed && !here.Any(r => r.Car.Position.DistanceTo(player.Position) < CallNear)) || now < nextTry)
+            if ((!close && (forDuel || (now - calledAt < CallMs && !spotPassed))) || now < nextTry)
             {
                 return false;
             }
             nextTry = now + TryMs;
-            if (Start(now, player, config, hot, here))
+            if (Start(now, player, config, hot, here, forDuel && here.Count == 1))
             {
                 return true;
             }
@@ -296,6 +326,7 @@ namespace RivalCars.Heat
             if (!atSpot)
             {
                 calledAt = -1;
+                duelCalled = false;
                 LetGo();
             }
             return false;
@@ -344,7 +375,7 @@ namespace RivalCars.Heat
                 Function.Call(Hash.SET_WAYPOINT_OFF);
                 RouteGuide.Show(way, config.GuideWidth);
             }
-            log(string.Format(CultureInfo.InvariantCulture, "{6}: {0} rivals, {1:0} m, {2} roads, to {3:0}, {4:0}{5}", rivals.Count, route.Length, route.Roads.Count, route.Goal.X, route.Goal.Y, hot ? ", hot" : "", duel != null ? "1v1 race" : "race"));
+            log(string.Format(CultureInfo.InvariantCulture, "{6}: {0} rivals, {1:0} m, {2} roads, to {3:0}, {4:0}{5}", rivals.Count, route.Length, route.Roads.Count, route.Goal.X, route.Goal.Y, hot ? ", hot" : "", duel != null ? "duel" : "race"));
             return true;
         }
 
@@ -469,13 +500,13 @@ namespace RivalCars.Heat
             if (now >= nextDuelLog || end != RaceEnd.None)
             {
                 nextDuelLog = now + DuelLogMs;
-                log(string.Format(CultureInfo.InvariantCulture, "1v1 race: lead {0:0} m, {1:0} s left, player {2:0} km/h, rival {3:0} km/h{4}{5}", duel.Lead, duel.TimeLeft, player.Speed * Rival.ToKmh,
+                log(string.Format(CultureInfo.InvariantCulture, "duel: lead {0:0} m, {1:0} s left, player {2:0} km/h, rival {3:0} km/h{4}{5}", duel.Lead, duel.TimeLeft, player.Speed * Rival.ToKmh,
                     gone ? 0f : rival.Kmh, own.HasValue ? "" : ", player off the route", gone ? ", rival out" : other.HasValue ? "" : ", rival off the route"));
             }
             return end;
         }
 
-        /// <summary>Makes the route of a 1v1 race longer before the leader gets to its end. own and other are what's left for both, m.</summary>
+        /// <summary>Makes the route of a duel longer before the leader gets to its end. own and other are what's left for both, m.</summary>
         void Extend(int now, float? own, float? other, HeatConfig config)
         {
             float first = Math.Min(own ?? float.MaxValue, other ?? float.MaxValue), last = Math.Max(own ?? 0f, other ?? 0f);
@@ -489,7 +520,7 @@ namespace RivalCars.Heat
             {
                 if (first < DuelEnd)
                 {
-                    log("1v1 race: the road ends");
+                    log("duel: the road ends");
                     duel.Stop();
                 }
                 return;
@@ -501,7 +532,7 @@ namespace RivalCars.Heat
             {
                 RouteGuide.Show(way, config.GuideWidth);
             }
-            log(string.Format(CultureInfo.InvariantCulture, "1v1 race: route longer, {0:0} m, {1} roads, to {2:0}, {3:0}", route.Length, route.Roads.Count, route.Goal.X, route.Goal.Y));
+            log(string.Format(CultureInfo.InvariantCulture, "duel: route longer, {0:0} m, {1} roads, to {2:0}, {3:0}", route.Length, route.Roads.Count, route.Goal.X, route.Goal.Y));
         }
 
         /// <summary>On other roads than the race's, looks for the shortest way from there.</summary>
@@ -532,7 +563,7 @@ namespace RivalCars.Heat
         void LeaveSpot()
         {
             spot = calledAt = -1;
-            spotPassed = false;
+            spotPassed = duelCalled = false;
             LetGo();
         }
 
