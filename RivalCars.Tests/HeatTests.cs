@@ -59,8 +59,8 @@ namespace RivalCars.Tests
                 Assert.Equal(0.5f, c.HeatBonus);
                 Assert.True(c.Pressure);
                 Assert.Equal(new[] { 20f, 20f, 15f, 3f, 0f }, new[] { c.PressureTime, c.PressureFade, c.SlipRange, c.SlipFactor, c.SlipBoost });
-                Assert.Equal(new[] { 12f, 0.6f, 0.9f, 0.5f, 15f }, new[] { c.RattledTime, c.RattledSpin, c.RattledGrip, c.RattledForfeit, c.BumpSpeed });
-                Assert.Equal(250, c.RivalOut);
+                Assert.Equal(new[] { 12f, 0.6f, 0.9f, 0.5f, 3f, 15f }, new[] { c.RattledTime, c.RattledSpin, c.RattledGrip, c.RattledFallBack, c.FallBackTime, c.BumpSpeed });
+                Assert.Equal(250, c.RivalMistake);
                 Assert.Equal(25, c.LeastShown);
                 Assert.True(c.Drift && c.AirTime && c.NearMiss);
                 Assert.Equal(new[] { 10f, 15f, 8f, 0.3f, 10f, 1f, 10f, 0.5f }, new[] { c.StuntPoints, c.DriftAngle, c.DriftSpeed, c.AirMinTime, c.AirSpeed, c.NearMissGap, c.NearMissSpeed, c.NearMissTime });

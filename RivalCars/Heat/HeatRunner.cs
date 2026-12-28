@@ -1031,10 +1031,6 @@ namespace RivalCars.Heat
                 if (rival.Wreck != null && rivalHits.TryGetValue(rival.Id, out int hit) && now - hit < RivalHitMs)
                 {
                     rivalHits.Remove(rival.Id);
-                    if (race.IsTakenOut(rival))
-                    {
-                        continue;
-                    }
                     Gain("Rival wrecked", score.RivalWreck(heat.Level), false, RunSound.Takedown);
                 }
             }
@@ -1058,10 +1054,9 @@ namespace RivalCars.Heat
             foreach ((Rival rival, PressureChange change) in pressure.Update(dt, ride, racing, config))
             {
                 log.Event(I($"pressure: {rival.Label}, {rival.Setup.Name}, composure {rival.Setup.Composure:0.00}: {change} at {rival.Kmh:0} km/h, grip {rival.GripUsed * 100f:0}%"));
-                if (change == PressureChange.SpinsOut || change == PressureChange.GivesUp)
+                if (change == PressureChange.SpinsOut || change == PressureChange.FallsBack)
                 {
-                    race.TakeOut(rival);
-                    Gain((rival.Name.Length > 0 ? rival.Name : "A rival") + (change == PressureChange.GivesUp ? " gave up" : " spun out"), score.RivalOut(heat.Level), false, RunSound.Takedown);
+                    Gain((rival.Name.Length > 0 ? rival.Name : "A rival") + (change == PressureChange.FallsBack ? " fell back" : " spun out"), score.RivalMistake(heat.Level), false, RunSound.Takedown);
                 }
             }
         }
@@ -1173,6 +1168,7 @@ namespace RivalCars.Heat
                 readSettings,
                 () => fleet.Messages = null,
                 () => intro.End("run over"),
+                pressure.Clear,
                 race.End,
                 GameHud.Show,
                 map.LogScripts,
@@ -1301,6 +1297,7 @@ namespace RivalCars.Heat
             int lost = score.Lose();
             intro.End("reset");
             goAt = -1;
+            pressure.Clear();
             race.End();
             voices.Lose(now, busted);
             Vector3 at = player.Position;

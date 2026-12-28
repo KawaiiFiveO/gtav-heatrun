@@ -3,8 +3,8 @@ using GTA.Math;
 
 namespace RivalCars.Heat
 {
-    /// <summary>What changed for a rival in a frame: it can make a mistake from now on, spins out in a curve, gives up, or has calmed down.</summary>
-    enum PressureChange { None, Rattled, SpinsOut, GivesUp, Calmed }
+    /// <summary>What changed for a rival in a frame: it can make a mistake from now on, spins out in a curve, falls back, or has calmed down.</summary>
+    enum PressureChange { None, Rattled, SpinsOut, FallsBack, Calmed }
 
     /// <summary>
     /// The player behind a rival: Behind is by Rival.IsFollowedBy. Gap is between bumpers, and Side between middles, m; Grip is the
@@ -14,6 +14,31 @@ namespace RivalCars.Heat
     {
         public bool Behind;
         public float Gap, Side, Grip;
+    }
+
+    /// <summary>A rival that falls back eases off for a time, then drives on. No game calls.</summary>
+    sealed class FallBack
+    {
+        /// <summary>How hard it slows down, m/s², and slowest, as a share of its cruising speed.</summary>
+        const float Ease = 6f, Slowest = 0.6f;
+
+        readonly float time, speed, least;
+        float passed;
+
+        /// <summary>time is s; speed is the rival's now, and cruise with the road clear, m/s.</summary>
+        public FallBack(float time, float speed, float cruise)
+        {
+            this.time = time;
+            this.speed = speed;
+            least = cruise * Slowest;
+        }
+
+        /// <summary>One frame. Returns the highest speed now, m/s; null once it's over.</summary>
+        public float? Update(float dt)
+        {
+            passed += dt;
+            return passed < time ? Math.Max(least, speed - Ease * passed) : (float?)null;
+        }
     }
 
     /// <summary>Pressure on a rival of a race: fills while the player follows it, and once full, it's rattled for a time. No game calls.</summary>
@@ -66,19 +91,24 @@ namespace RivalCars.Heat
             rattled -= dt;
             if (enters && random.NextDouble() < config.RattledSpin)
             {
+                Empty();
                 return PressureChange.SpinsOut;
             }
             if (IsRattled)
             {
                 return PressureChange.None;
             }
-            if (random.NextDouble() < config.RattledForfeit)
+            if (random.NextDouble() < config.RattledFallBack)
             {
-                return PressureChange.GivesUp;
+                Empty();
+                return PressureChange.FallsBack;
             }
             Level = Half;
             return PressureChange.Calmed;
         }
+
+        /// <summary>The rival made its mistake, and starts over.</summary>
+        public void Empty() => Level = rattled = 0f;
 
         /// <summary>The player's hit, by closing speed, km/h, knocks the rival loose.</summary>
         public bool IsKnockedBy(float closing) => IsRattled && closing >= config.BumpSpeed;

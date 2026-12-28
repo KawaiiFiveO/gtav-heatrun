@@ -17,6 +17,9 @@ namespace RivalCars.Heat
 
         sealed class Followed
         {
+            public Rival Rival;
+            /// <summary>Null while it doesn't fall back.</summary>
+            public FallBack FallBack;
             public PressureGauge Gauge;
             /// <summary>The player's velocity against the rival's in the last frame, from before a hit, m/s.</summary>
             public Vector3 Push;
@@ -38,9 +41,21 @@ namespace RivalCars.Heat
 
         public void Clear()
         {
-            followed.Clear();
+            foreach (int id in followed.Keys.ToList())
+            {
+                Forget(id);
+            }
             Shown = null;
             Gauge = null;
+        }
+
+        void Forget(int id)
+        {
+            if (followed[id].FallBack != null)
+            {
+                followed[id].Rival.SlowTo = 0f;
+            }
+            followed.Remove(id);
         }
 
         /// <summary>One frame of a race. racing are the rivals still in it. Returns what changed; a rival knocked loose spins out, too.</summary>
@@ -49,13 +64,20 @@ namespace RivalCars.Heat
             var changes = new List<(Rival, PressureChange)>();
             foreach (int gone in followed.Keys.Where(id => !racing.Any(r => r.Id == id)).ToList())
             {
-                followed.Remove(gone);
+                Forget(gone);
             }
             foreach (Rival rival in racing)
             {
                 if (!followed.TryGetValue(rival.Id, out Followed state))
                 {
-                    followed[rival.Id] = state = new Followed { Gauge = new PressureGauge(config, random, rival.Setup.Composure) };
+                    followed[rival.Id] = state = new Followed { Rival = rival, Gauge = new PressureGauge(config, random, rival.Setup.Composure) };
+                }
+                if (state.FallBack != null)
+                {
+                    float? most = state.FallBack.Update(dt);
+                    state.FallBack = most.HasValue ? state.FallBack : null;
+                    rival.SlowTo = (most ?? 0f) * Rival.ToKmh;
+                    continue;
                 }
                 Vector3 push = player.Velocity - rival.Car.Velocity;
                 PressureChange change = state.Gauge.Update(dt, ViewOf(rival, player));
@@ -63,8 +85,13 @@ namespace RivalCars.Heat
                 {
                     rival.SpinOut(SpinTime);
                 }
+                else if (change == PressureChange.FallsBack)
+                {
+                    state.FallBack = new FallBack(config.FallBackTime, rival.Car.Speed, rival.Cruise);
+                }
                 else if (state.Gauge.IsRattled && Knocks(rival, player, state, push))
                 {
+                    state.Gauge.Empty();
                     change = PressureChange.SpinsOut;
                 }
                 state.Push = push;

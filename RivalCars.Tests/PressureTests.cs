@@ -92,9 +92,9 @@ namespace RivalCars.Tests
         [Theory]
         [InlineData(100, false)]
         [InlineData(0, true)]
-        public void ItEndsWithGivingUpOrCalmingDown(int forfeit, bool calms)
+        public void ItEndsWithFallingBackOrCalmingDown(int chance, bool calms)
         {
-            PressureGauge gauge = Rattled($"[Pressure]\nRattledForfeit = {forfeit}\n");
+            PressureGauge gauge = Rattled($"[Pressure]\nRattledFallBack = {chance}\n");
             var changes = new List<PressureChange>();
             float time = 0f;
             while (changes.Count == 0 && time < 100f)
@@ -102,10 +102,31 @@ namespace RivalCars.Tests
                 time += Dt;
                 changes.AddRange(new[] { gauge.Update(Dt, Away) }.Where(c => c != PressureChange.None));
             }
-            Assert.Equal(calms ? PressureChange.Calmed : PressureChange.GivesUp, Assert.Single(changes));
+            Assert.Equal(calms ? PressureChange.Calmed : PressureChange.FallsBack, Assert.Single(changes));
             Assert.InRange(time, Config.RattledTime - 0.2f, Config.RattledTime + 0.2f);
             Assert.False(gauge.IsRattled);
-            Assert.True(!calms || gauge.Level == 0.5f);
+            Assert.Equal(calms ? 0.5f : 0f, gauge.Level);
+        }
+
+        [Fact]
+        public void AfterASpinTheGaugeStartsOver()
+        {
+            PressureGauge gauge = Rattled("[Pressure]\nRattledSpin = 100\n");
+            Assert.Equal(PressureChange.SpinsOut, gauge.Update(Dt, new PressureView { Behind = true, Grip = 1f }));
+            Assert.Equal((0f, false), (gauge.Level, gauge.IsRattled));
+        }
+
+        [Fact]
+        public void ARivalFallsBackForAShortTimeAndThenDrivesOn()
+        {
+            var fall = new FallBack(3f, 70f, 75f);
+            float?[] speeds = Enumerable.Range(1, 80).Select(i => fall.Update(Dt)).ToArray();
+            Assert.InRange(speeds.Count(s => s.HasValue) * Dt, 2.9f, 3.05f);
+            Assert.All(speeds.Skip(60), s => Assert.Null(s));
+            float[] slow = speeds.Where(s => s.HasValue).Select(s => s.Value).ToArray();
+            Assert.InRange(slow[0], 69f, 70f);
+            Assert.Equal(slow.OrderByDescending(s => s), slow);
+            Assert.True(slow.Last() >= 45f && slow.Last() < 60f, $"{slow.Last()} m/s");
         }
 
         [Fact]

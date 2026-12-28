@@ -43,7 +43,7 @@ minutes, whoever is ahead wins. The handbrake skips the animation at its start.
 Drifts, jumps, and near misses with traffic also earn points.
 
 In a race, follow a rival closely to fill the gauge under their name, fastest in their slipstream. Once
-it's full, they're rattled: they may spin out in a curve, give up, or be knocked loose with a bump.
+it's full, they're rattled: they may spin out in a curve, fall back, or be knocked loose with a bump.
 
 The GPS at the top right lists your next turns, by shortest time: to the goal in a race, to your
 waypoint if you set one, to a Gas Station when your car is damaged or your stake is high, or to the

@@ -11,12 +11,12 @@ namespace RivalCars
     {
         /// <summary>
         /// Each profile over the road map with the player close behind and no traffic: how often a hard curve comes in a rival's
-        /// rattled time, from every second of the drive; and how it ends, with the player in the slipstream all the way.
+        /// rattled time, from every second of the drive; and how often it spins out, or that or falls back, with the player in the slipstream all the way.
         /// </summary>
         static void Pressure(RoadMap map, HeatConfig config, int runs, float minutes, float topKmh)
         {
             Console.WriteLine($"rattled for {config.RattledTime:0} s; hard curves use {config.RattledGrip * 100f:0}% of the grip or more; {topKmh:0} km/h");
-            Console.WriteLine($"{"profile",-17} {"curves/min",10} {"one in time",11} {"spins out",9} {"out in all",10} {"gauge full",10}   grip used 50, 90, 99%");
+            Console.WriteLine($"{"profile",-17} {"curves/min",10} {"one in time",11} {"spins out",9} {"in all",10} {"gauge full",10}   grip used 50, 90, 99%");
             foreach (Style style in Style.Presets)
             {
                 var grips = new List<float>[runs];
@@ -38,7 +38,7 @@ namespace RivalCars
                             change = gauge.Update(1f / 60f, new PressureView { Behind = true, Grip = grip[i] });
                         }
                         spins += change == PressureChange.SpinsOut ? 1 : 0;
-                        outs += change == PressureChange.SpinsOut || change == PressureChange.GivesUp ? 1 : 0;
+                        outs += change == PressureChange.SpinsOut || change == PressureChange.FallsBack ? 1 : 0;
                     }
                 }
                 List<float> all = grips.SelectMany(g => g).OrderBy(g => g).ToList();

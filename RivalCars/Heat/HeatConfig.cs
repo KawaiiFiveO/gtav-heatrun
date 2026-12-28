@@ -47,7 +47,7 @@ namespace RivalCars.Heat
 
         /// <summary>1st to 3rd place in a race.</summary>
         public int[] Races;
-        public int Takedown, CleanTakedown, ComboStep, TrapPerKmh, Escape, EscapePerSecond, RivalWreck, RivalOut, Roadblock;
+        public int Takedown, CleanTakedown, ComboStep, TrapPerKmh, Escape, EscapePerSecond, RivalWreck, RivalMistake, Roadblock;
         /// <summary>For each % of Heat past a full meter at the highest level.</summary>
         public int ExcessHeat;
         /// <summary>s.</summary>
@@ -141,8 +141,8 @@ namespace RivalCars.Heat
         public float PressureTime, PressureFade;
         /// <summary>Longest slipstream, m; how many times as fast the gauge fills in it; and the player's extra acceleration in it, as a share of their car's.</summary>
         public float SlipRange, SlipFactor, SlipBoost;
-        /// <summary>A rival is rattled this long, s, and spins out in a hard curve, or gives up at the end, at these chances, 0 to 1.</summary>
-        public float RattledTime, RattledSpin, RattledForfeit;
+        /// <summary>A rival is rattled this long, s, and spins out in a hard curve, or falls back at the end, at these chances, 0 to 1; and how long it eases off then, s.</summary>
+        public float RattledTime, RattledSpin, RattledFallBack, FallBackTime;
         /// <summary>Share of its grip that a rival uses in a hard curve.</summary>
         public float RattledGrip;
         /// <summary>Least closing speed of a hit that knocks a rattled rival loose, km/h.</summary>
@@ -293,7 +293,7 @@ namespace RivalCars.Heat
                 Escape = Points(ini, "Escape", 300),
                 EscapePerSecond = Points(ini, "EscapePerSecond", 10),
                 RivalWreck = Points(ini, "RivalWreck", 250),
-                RivalOut = Points(ini, "RivalOut", 250),
+                RivalMistake = Points(ini, "RivalMistake", 250),
                 Roadblock = Points(ini, "Roadblock", 150),
                 ExcessHeat = Points(ini, "ExcessHeat", 2),
                 HotRace = Clamp(ini.GetValue("Score", "HotRace", 1.5f), 1f, 10f),
@@ -318,7 +318,8 @@ namespace RivalCars.Heat
                 RattledTime = Clamp(ini.GetValue("Pressure", "RattledTime", 12f), 1f, 120f),
                 RattledSpin = Percent(ini, "Pressure", "RattledSpin", 60f) / 100f,
                 RattledGrip = Clamp(ini.GetValue("Pressure", "RattledGrip", 90f), 10f, 300f) / 100f,
-                RattledForfeit = Percent(ini, "Pressure", "RattledForfeit", 50f) / 100f,
+                RattledFallBack = Percent(ini, "Pressure", "RattledFallBack", 50f) / 100f,
+                FallBackTime = Clamp(ini.GetValue("Pressure", "FallBackTime", 3f), 0.5f, 30f),
                 BumpSpeed = Clamp(ini.GetValue("Pressure", "BumpSpeed", 15f), 1f, 200f),
                 Patrols = Levels(ini, "Patrols", 0f, 12f, 2, 3, 4, 4, 5, 6).Select(n => (int)n).ToArray(),
                 Cops = Levels(ini, "Cops", 1f, 12f, 2, 3, 4, 5, 6, 8).Select(n => (int)n).ToArray(),
