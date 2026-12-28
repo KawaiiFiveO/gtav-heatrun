@@ -69,6 +69,46 @@ namespace RivalCars.Tests
 
         static Style Fast => new Style { CarHits = 0f, WallHits = 0f };
 
+        /// <summary>A vehicle ahead on a straight road, m to the right of the car.</summary>
+        [Theory]
+        [InlineData(1, 0f, 25f, true)]
+        [InlineData(1, 0.8f, 25f, true)]
+        [InlineData(1, 5.5f, 25f, false)]
+        [InlineData(1, 0f, 80f, false)]
+        [InlineData(-1, 0f, 0f, false)]
+        public void DodgesOnlyVehiclesInItsWay(int id, float beside, float speed, bool dodges)
+        {
+            List<RoadNode> nodes = Enumerable.Range(0, 60).Select(i => new RoadNode(new Vector3(0f, i * 25f, 0f), new Vector3(0f, 1f, 0f), RoadNode.HighwayFlag).With(Lanes.OneWay(3))).ToList();
+            var driver = new RoadDriver(1f, 2.4f, new CarLimits(), new Style { CarHits = 0f, WallHits = 0f, Drift = 0f, Wander = 0f }, new HumanRoads(), 1);
+            Vector3 position = new Vector3(0f, 100f, 0f), velocity = new Vector3(0f, 60f, 0f);
+            bool dodged = false;
+            Obstacle? ahead = null;
+            // Settles on its line first.
+            for (int frame = 0; frame < 420; frame++)
+            {
+                float time = frame * Dt - 3f;
+                if (frame % 6 == 0)
+                {
+                    var traffic = new List<Obstacle>();
+                    if (time >= 0f)
+                    {
+                        traffic.Add(ahead ?? new Obstacle(id, position + new Vector3(beside, 100f, 0f), new Vector3(0f, speed, 0f), 1f, 2.4f, false));
+                        ahead = traffic[0];
+                    }
+                    driver.Plan(frame * Dt, nodes, position, velocity, traffic, (p, d, l, s) => new Room(-9f, 9f));
+                }
+                velocity = driver.Step(frame * Dt, Dt, position, velocity, Flatland.Flat(velocity), false).Velocity;
+                position += velocity * Dt;
+                if (ahead is Obstacle o)
+                {
+                    ahead = new Obstacle(o.Id, o.Position + o.Velocity * Dt, o.Velocity, o.HalfWidth, o.HalfLength, false);
+                }
+                Assert.False(driver.Dodging && time < 0f);
+                dodged |= driver.Dodging;
+            }
+            Assert.Equal(dodges, dodged);
+        }
+
         [Fact]
         public void ReachesItsCarsTopSpeedAndNoMore()
         {

@@ -3,16 +3,16 @@ using GTA.Math;
 
 namespace RivalCars.Heat
 {
-    /// <summary>What changed for a rival in a frame: it can make a mistake from now on, spins out in a curve, falls back, or has calmed down.</summary>
+    /// <summary>What changed for a rival in a frame: it can make a mistake from now on, spins out in a curve or while it dodges a vehicle, falls back, or has calmed down.</summary>
     enum PressureChange { None, Rattled, SpinsOut, FallsBack, Calmed }
 
     /// <summary>
     /// The player behind a rival: Behind is by Rival.IsFollowedBy. Gap is between bumpers, and Side between middles, m; Grip is the
-    /// share of the rival's grip in use.
+    /// share of the rival's grip in use, and Dodging is by RoadDriver.
     /// </summary>
     struct PressureView
     {
-        public bool Behind;
+        public bool Behind, Dodging;
         public float Gap, Side, Grip;
     }
 
@@ -46,12 +46,14 @@ namespace RivalCars.Heat
     {
         /// <summary>In line with a rival, m; and share of RattledGrip under which a hard curve is over.</summary>
         const float InLine = 2f, CurveOver = 0.6f;
+        /// <summary>A dodge is over after this long without one, s.</summary>
+        const float DodgeOver = 1f;
         /// <summary>Left after a rival calms down.</summary>
         const float Half = 0.5f;
 
         readonly HeatConfig config;
         readonly Random random;
-        float rattled;
+        float rattled, sinceDodge = float.MaxValue;
         bool inCurve;
 
         /// <summary>composure is the profile's.</summary>
@@ -77,6 +79,8 @@ namespace RivalCars.Heat
         {
             bool curve = view.Grip >= config.RattledGrip, enters = curve && !inCurve;
             inCurve = curve || (inCurve && view.Grip >= config.RattledGrip * CurveOver);
+            bool dodges = view.Dodging && sinceDodge > DodgeOver;
+            sinceDodge = view.Dodging ? 0f : sinceDodge + dt;
             if (!IsRattled)
             {
                 Level += view.Behind ? dt / (config.PressureTime * Composure) * (IsInSlipstream(view, config) ? config.SlipFactor : 1f) : -dt / config.PressureFade;
@@ -89,7 +93,7 @@ namespace RivalCars.Heat
                 return PressureChange.Rattled;
             }
             rattled -= dt;
-            if (enters && random.NextDouble() < config.RattledSpin)
+            if ((enters && random.NextDouble() < config.RattledSpin) || (dodges && random.NextDouble() < config.RattledDodge))
             {
                 Empty();
                 return PressureChange.SpinsOut;

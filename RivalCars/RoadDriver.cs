@@ -134,6 +134,8 @@ namespace RivalCars
         /// <summary>Slides smaller than this aren't drifts, deg; a drift is let go of while dodging faster than this, m/s.</summary>
         const float LeastSlide = 12f, DriftDodge = 2f;
         const float MaxSlide = 32f, MinDriftSpeed = 18f;
+        /// <summary>A vehicle it would hit within this time is dodged by moving aside, s.</summary>
+        const float DodgeTime = 3f;
         /// <summary>
         /// Wrong-side runs on two-way roads: each stretch this long, m, is one with a chance of the style's Oncoming times
         /// RunChance; moving over takes RunEase, m, and curves tighter than RunRadius, m, aren't used.
@@ -198,7 +200,7 @@ namespace RivalCars
         readonly Dictionary<int, bool> judged = new Dictionary<int, bool>();
 
         float[] limit = Array.Empty<float>(), line = Array.Empty<float>(), slide = Array.Empty<float>(), throttle = Array.Empty<float>();
-        bool wallMistake;
+        bool wallMistake, inWay;
         double nextCarHit, nextWallHit, travelled, lastPlanned = -1, lastCurve = -1e6;
         float sliding;
         /// <summary>Share of a wrong-side run at each point, 0 to 1.</summary>
@@ -259,6 +261,8 @@ namespace RivalCars
         public bool WrongSide { get; private set; }
         /// <summary>The slide shown now, deg.</summary>
         public float Sliding => sliding;
+        /// <summary>It moves aside for a vehicle in its way.</summary>
+        public bool Dodging { get; private set; }
 
         /// <summary>
         /// Plans the path; call about 10 times a second. measure gives the room at a point of the road, from its position,
@@ -311,6 +315,7 @@ namespace RivalCars
             Roll(here.Along, wait, bestTarget);
             SetNudges(seen, bestNudge, wait, here.Along);
             Explain(seen, here.Along);
+            inWay = seen.Exists(s => IsInWay(s, here));
             if (wallMistake && travelled > nextWallHit + 400f)
             {
                 wallMistake = false;
@@ -1263,6 +1268,14 @@ namespace RivalCars
             }
         }
 
+        /// <summary>A vehicle, and not a wall, that the car would hit soon where it is across the road now.</summary>
+        bool IsInWay(Seen s, Spot here)
+        {
+            float gap = s.Along - here.Along - halfLength - s.What.HalfLength, closing = speed - s.Speed;
+            return s.What.Id >= 0 && gap > 0f && gap < closing * DodgeTime
+                && Math.Abs(SideOf(s, gap / closing, 0, here.Along) - here.Side) < halfWidth + s.What.HalfWidth + SideSpace;
+        }
+
         void Explain(List<Seen> seen, float along)
         {
             float curve = limit[Index(along)];
@@ -1333,6 +1346,7 @@ namespace RivalCars
 
             Sample(now, out float side, out float rate, out float dodge);
             Side = here.Side;
+            Dodging = inWay && Math.Abs(dodge) >= DriftDodge;
             WrongSide = wrongSide.Length > 0 && wrongSide[Index(here.Along)] > 0.5f;
             Error = here.Side - side;
             float most = Math.Min(10f, 1f + speed * 0.5f);

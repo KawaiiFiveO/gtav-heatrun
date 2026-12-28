@@ -37,13 +37,12 @@ Heat level increases, the police get stronger, but you also earn more points.
 Rivals spawn continuously on the freeways, while cops drive much faster and more aggressively.
 They also take increased damage, so slam them into the walls, and keep driving nonstop!
 
-Sometimes, a single rival comes for a Duel, a 1v1 race with no goal: get 200 m ahead to win. After 2
-minutes, whoever is ahead wins. The handbrake skips the animation at its start.
+Sometimes, a single rival comes for a Duel, a 1v1 race with no finish line: get 200 m ahead to win.
 
 Drifts, jumps, and near misses with traffic also earn points.
 
-In a race, follow a rival closely to fill the gauge under their name, fastest in their slipstream. Once
-it's full, they're rattled: they may spin out in a curve, fall back, or be knocked loose with a bump.
+In a race, follow a rival closely to fill their Pressure gauge. Once it's full, they're rattled:
+they may spin out in a curve or while dodging traffic, fall back, or be knocked loose with a bump.
 
 The GPS at the top right lists your next turns, by shortest time: to the goal in a race, to your
 waypoint if you set one, to a Gas Station when your car is damaged or your stake is high, or to the

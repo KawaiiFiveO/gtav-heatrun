@@ -143,8 +143,8 @@ namespace RivalCars.Heat
         public float PressureTime, PressureFade;
         /// <summary>Longest slipstream, m; how many times as fast the gauge fills in it; and the player's extra acceleration in it, as a share of their car's.</summary>
         public float SlipRange, SlipFactor, SlipBoost;
-        /// <summary>A rival is rattled this long, s, and spins out in a hard curve, or falls back at the end, at these chances, 0 to 1; and how long it eases off then, s.</summary>
-        public float RattledTime, RattledSpin, RattledFallBack, FallBackTime;
+        /// <summary>A rival is rattled this long, s, and spins out in a hard curve, or while it dodges a vehicle, or falls back at the end, at these chances, 0 to 1; and how long it eases off then, s.</summary>
+        public float RattledTime, RattledSpin, RattledDodge, RattledFallBack, FallBackTime;
         /// <summary>Share of its grip that a rival uses in a hard curve.</summary>
         public float RattledGrip;
         /// <summary>Least closing speed of a hit that knocks a rattled rival loose, km/h.</summary>
@@ -316,9 +316,10 @@ namespace RivalCars.Heat
                 PressureFade = Clamp(ini.GetValue("Pressure", "PressureFade", 20f), 1f, 600f),
                 SlipRange = Clamp(ini.GetValue("Pressure", "SlipRange", 15f), 0f, 45f),
                 SlipFactor = Clamp(ini.GetValue("Pressure", "SlipFactor", 3f), 1f, 20f),
-                SlipBoost = Percent(ini, "Pressure", "SlipBoost", 0f) / 100f,
+                SlipBoost = Percent(ini, "Pressure", "SlipBoost", 1f) / 100f,
                 RattledTime = Clamp(ini.GetValue("Pressure", "RattledTime", 12f), 1f, 120f),
                 RattledSpin = Percent(ini, "Pressure", "RattledSpin", 60f) / 100f,
+                RattledDodge = Percent(ini, "Pressure", "RattledDodge", 80f) / 100f,
                 RattledGrip = Clamp(ini.GetValue("Pressure", "RattledGrip", 90f), 10f, 300f) / 100f,
                 RattledFallBack = Percent(ini, "Pressure", "RattledFallBack", 50f) / 100f,
                 FallBackTime = Clamp(ini.GetValue("Pressure", "FallBackTime", 3f), 0.5f, 30f),

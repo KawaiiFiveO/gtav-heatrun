@@ -62,10 +62,8 @@ namespace RivalCars
             }
         }
 
-        static void Tour(RoadMap map, Style style, float density, int seed, float seconds, HashSet<int> driven)
+        static List<MapCar> MakeTraffic(RoadMap map, float density, Random random)
         {
-            const float Dt = 1f / 60f;
-            var random = new Random(seed * 101);
             var traffic = new List<MapCar>();
             foreach (MapRoad r in map.Roads)
             {
@@ -76,6 +74,14 @@ namespace RivalCars
                     traffic.Add(new MapCar { Id = traffic.Count, Road = r.Index, Node = node, Past = s - r.Along[node], Speed = 20f + (float)random.NextDouble() * 10f, Lane = (float)random.NextDouble() * 0.999f, HalfWidth = truck ? 1.3f : 1f, HalfLength = truck ? 5f : 2.4f });
                 }
             }
+            return traffic;
+        }
+
+        static void Tour(RoadMap map, Style style, float density, int seed, float seconds, HashSet<int> driven)
+        {
+            const float Dt = 1f / 60f;
+            var random = new Random(seed * 101);
+            List<MapCar> traffic = MakeTraffic(map, density, random);
             MapRoad first = map.Roads.Where(r => r.Length > 200f).OrderBy(r => random.Next()).First();
             var plan = new RoutePlan(map, seed) { Shortcuts = 0.25f };
             var driver = new RoadDriver(1f, 2.4f, new CarLimits(), style, human, seed);

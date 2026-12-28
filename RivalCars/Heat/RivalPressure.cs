@@ -109,7 +109,7 @@ namespace RivalCars.Heat
         static PressureView ViewOf(Rival rival, Vehicle player)
         {
             bool behind = rival.IsFollowedBy(player, out float back, out float side);
-            return new PressureView { Behind = behind, Gap = back - (Rival.SizeOf(rival.Car).Y + Rival.SizeOf(player).Y) / 2f, Side = side, Grip = rival.GripUsed };
+            return new PressureView { Behind = behind, Gap = back - (Rival.SizeOf(rival.Car).Y + Rival.SizeOf(player).Y) / 2f, Side = side, Grip = rival.GripUsed, Dodging = rival.Road?.Dodging == true };
         }
 
         /// <summary>A hard enough hit by the player, which turns the rival's car.</summary>

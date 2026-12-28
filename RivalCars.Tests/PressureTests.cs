@@ -109,6 +109,21 @@ namespace RivalCars.Tests
         }
 
         [Fact]
+        public void EachDodgeIsOneChance()
+        {
+            // One dodge with a short break in it, then another.
+            bool[] dodges = Enumerable.Range(0, 100).Select(i => (i >= 5 && i < 15) || (i >= 20 && i < 25) || i >= 60).ToArray();
+            int[] spins = Enumerable.Range(0, 2000).Select(seed =>
+            {
+                PressureGauge gauge = Rattled("[Pressure]\nRattledDodge = 80\n", seed);
+                return Array.FindIndex(dodges, d => gauge.Update(Dt, new PressureView { Behind = true, Dodging = d }) == PressureChange.SpinsOut);
+            }).ToArray();
+            Assert.Equal(new[] { -1, 5, 60 }, spins.Distinct().OrderBy(s => s));
+            Assert.InRange(spins.Count(s => s == 5), 1500, 1700);
+            Assert.Equal(PressureChange.None, New("[Pressure]\nRattledDodge = 100\n").Update(Dt, new PressureView { Behind = true, Dodging = true }));
+        }
+
+        [Fact]
         public void AfterASpinTheGaugeStartsOver()
         {
             PressureGauge gauge = Rattled("[Pressure]\nRattledSpin = 100\n");
