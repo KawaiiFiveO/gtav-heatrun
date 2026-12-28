@@ -41,7 +41,7 @@ To package the builds for both editions into `dist/`:
 python release/package.py heatrun <version> dist
 ```
 
-To build and deploy to the game's `scripts/` folder, run `deploy.ps1 -Rivals`.
+To build and deploy to the game's `scripts/` folder, run `deploy.ps1`.
 
 ## Mods
 
