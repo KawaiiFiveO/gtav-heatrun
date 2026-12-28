@@ -438,6 +438,60 @@ namespace RivalCars.Tests
         }
     }
 
+    public class RaceJoinTests
+    {
+        /// <summary>Whether a rival at left, m, joins within a time, s, racers from 4000 to 4100 m.</summary>
+        static bool Joins(RaceJoin join, float? left, float time = 3f, int rival = 7, float first = 4000f, float last = 4100f)
+        {
+            bool joins = false;
+            for (float t = 0f; t < time; t += 0.1f)
+            {
+                joins |= join.Update(rival, 0.1f, left, first, last);
+            }
+            return joins;
+        }
+
+        static RaceJoin Always() => new RaceJoin(new Random(1), 1f, 2500f);
+
+        [Fact]
+        public void OnlyRivalsAmongTheRacersJoin()
+        {
+            Assert.True(Joins(Always(), 4050f));
+            Assert.True(Joins(Always(), 3980f));
+            Assert.True(Joins(Always(), 4120f));
+            Assert.False(Joins(Always(), 3900f));
+            Assert.False(Joins(Always(), 4200f));
+            Assert.False(Joins(Always(), null));
+        }
+
+        [Fact]
+        public void NoneJoinOnceTheFirstIsCloseToTheGoal()
+        {
+            Assert.True(Joins(Always(), 2550f, first: 2510f, last: 2600f));
+            Assert.False(Joins(Always(), 2550f, first: 2500f, last: 2600f));
+            Assert.False(Joins(Always(), 2490f, first: 2510f, last: 2600f));
+        }
+
+        [Fact]
+        public void PassingByIsNotJoining()
+        {
+            RaceJoin join = Always();
+            Assert.False(Joins(join, 4050f, 1.5f));
+            Assert.False(Joins(join, 4500f, 0.2f));
+            Assert.False(Joins(join, 4050f, 1.5f));
+        }
+
+        [Fact]
+        public void EachRivalHasOneChance()
+        {
+            Assert.False(Joins(new RaceJoin(new Random(1), 0f, 2500f), 4050f));
+            RaceJoin half = new RaceJoin(new Random(1), 0.5f, 2500f), again = Always();
+            Assert.InRange(Enumerable.Range(0, 1000).Count(i => Joins(half, 4050f, 10f, i)), 450, 550);
+            Assert.True(Joins(again, 4050f));
+            Assert.False(Joins(again, 4050f));
+        }
+    }
+
     public class RaceTests
     {
         static readonly HeatConfig Config = HeatSettings.From("");
@@ -464,6 +518,19 @@ namespace RivalCars.Tests
             Assert.Equal(RaceEnd.Finished, race.Update(1f, At(5f), 0f, new[] { At(-900f, true), At(100f) }));
             Assert.Equal(2, race.Place);
             Assert.True(race.Hot);
+        }
+
+        [Fact]
+        public void ARivalThatJoinsCounts()
+        {
+            var race = new Race(Config, 1, false);
+            race.Update(1f, At(3000f), 0f, new[] { At(3100f) });
+            Assert.Equal((1, 2), (race.Place, race.Field));
+            race.Join();
+            race.Update(1f, At(2900f), 0f, new[] { At(3000f), At(2850f) });
+            Assert.Equal((2, 3), (race.Place, race.Field));
+            race.Update(1f, At(500f), 0f, new[] { At(600f), At(10f) });
+            Assert.True(race.IsDone(1) && !race.IsDone(0));
         }
 
         [Fact]

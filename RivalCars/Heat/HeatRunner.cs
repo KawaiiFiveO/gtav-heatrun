@@ -756,6 +756,10 @@ namespace RivalCars.Heat
                 return;
             }
             RaceEnd end = race.Update(now, dt, ride, config);
+            foreach (Rival rival in race.Joined)
+            {
+                Say((rival.Name.Length > 0 ? rival.Name : "A rival") + " joined the race", MessageKind.Info, RunSound.Start);
+            }
             if (end == RaceEnd.None)
             {
                 return;

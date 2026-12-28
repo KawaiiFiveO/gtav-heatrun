@@ -60,6 +60,7 @@ namespace RivalCars.Heat
         RaceRoute route, way;
         Race race;
         Duel duel;
+        RaceJoin join;
         int nextExtension, nextDuelLog;
         Blip blip;
         Vector3? ownWaypoint;
@@ -111,6 +112,9 @@ namespace RivalCars.Heat
 
         /// <summary>Rivals still racing, and how far the player is ahead of each, m; below 0 behind.</summary>
         public IReadOnlyList<(Rival Rival, float Lead)> Leads { get; private set; } = Array.Empty<(Rival, float)>();
+
+        /// <summary>Rivals that joined the race in this frame.</summary>
+        public IReadOnlyList<Rival> Joined { get; private set; } = Array.Empty<Rival>();
 
         /// <summary>The next fork, close enough to show; null for none.</summary>
         public Fork? Fork { get; private set; }
@@ -305,15 +309,7 @@ namespace RivalCars.Heat
             }
             rivals.Clear();
             rivals.AddRange(field.Where(r => r.Wreck == null && r.Car.Exists()));
-            foreach (Rival rival in rivals)
-            {
-                raced.Add(rival.Id);
-                rival.Challenger = null;
-                rival.HeadStart = null;
-                // No slowing for radar in a race.
-                rival.Brake = null;
-                rival.RaceRoads = route.Roads;
-            }
+            rivals.ForEach(Enter);
             if (spot >= 0)
             {
                 spots.Use(spot);
@@ -325,6 +321,7 @@ namespace RivalCars.Heat
             LeaveSpot();
             race = new Race(config, rivals.Count, hot);
             duel = alone && rivals.Count == 1 ? new Duel(config.DuelLead, config.DuelTime) : null;
+            join = new RaceJoin(fleet.Random, config.JoinChance, config.JoinUntil);
             nextExtension = now;
             nextDuelLog = now + DuelLogMs;
             Left = route.Length;
@@ -348,6 +345,33 @@ namespace RivalCars.Heat
             return true;
         }
 
+        void Enter(Rival rival)
+        {
+            raced.Add(rival.Id);
+            rival.Challenger = null;
+            rival.HeadStart = null;
+            // No slowing for radar in a race.
+            rival.Brake = null;
+            rival.ChallengeCap = float.MaxValue;
+            rival.RaceRoads = route.Roads;
+        }
+
+        /// <summary>Others driving among the racers can join. racing has the distances to the goal of those still in the race, m.</summary>
+        void LookForJoining(float dt, IReadOnlyCollection<float> racing)
+        {
+            float first = racing.Min(), last = racing.Max();
+            List<Rival> joining = fleet.Rivals.Where(r => IsDriving(r) && !rivals.Contains(r)
+                && join.Update(r.Id, dt, route.Left(r.Car.Position, CopDriver.WayOf(r.Car)), first, last)).ToList();
+            Joined = joining;
+            foreach (Rival rival in joining)
+            {
+                Enter(rival);
+                rivals.Add(rival);
+                race.Join();
+                log(string.Format(CultureInfo.InvariantCulture, "{0} joins the race, {1:0} km/h, {2:0} m to the goal, racers from {3:0} to {4:0} m", rival.Label, rival.Kmh, route.Left(rival.Car.Position, CopDriver.WayOf(rival.Car)) ?? 0f, first, last));
+            }
+        }
+
         /// <summary>With no goal, there's no waypoint to set.</summary>
         bool GuidesByRoute(HeatConfig config) => config.Guide == RaceGuide.Route || (duel != null && config.Guide != RaceGuide.None);
 
@@ -360,6 +384,7 @@ namespace RivalCars.Heat
         /// <summary>One frame of a race.</summary>
         public RaceEnd Update(int now, float dt, Vehicle player, HeatConfig config)
         {
+            Joined = Array.Empty<Rival>();
             if (duel != null)
             {
                 return UpdateDuel(now, dt, player, config);
@@ -397,6 +422,10 @@ namespace RivalCars.Heat
             Standings = RivalRow.Order(own.Left, Enumerable.Range(0, rivals.Count).Where(i => !field[i].Out || race.IsDone(i))
                 .Select(i => (rivals[i].Name, rivals[i].CarName, field[i].Left, race.IsDone(i))));
             Leads = Enumerable.Range(0, rivals.Count).Where(i => !field[i].Out && !race.IsDone(i)).Select(i => (rivals[i], field[i].Left - own.Left)).ToList();
+            if (end == RaceEnd.None)
+            {
+                LookForJoining(dt, Leads.Select(l => l.Lead + own.Left).Append(own.Left).ToList());
+            }
             return end;
         }
 
@@ -533,6 +562,7 @@ namespace RivalCars.Heat
             WayLine = Array.Empty<Vector3>();
             race = null;
             duel = null;
+            Joined = Array.Empty<Rival>();
             Fork = null;
             met = 0f;
             if (blip != null && blip.Exists())

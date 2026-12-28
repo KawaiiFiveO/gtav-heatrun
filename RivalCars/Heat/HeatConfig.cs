@@ -163,6 +163,9 @@ namespace RivalCars.Heat
         public RaceGuide Guide;
         /// <summary>Width of the line of RaceGuide.Route.</summary>
         public int GuideWidth;
+        /// <summary>Share of rivals driving among a race's that join it, 0 to 1; and distance to the goal from which none do, m.</summary>
+        public float JoinChance, JoinUntil;
+
         /// <summary>Share of challenges by a single rival that are a 1v1 race, 0 to 1; lead that wins one, m; and its longest time, s.</summary>
         public float DuelChance, DuelLead, DuelTime;
         /// <summary>A race ends for a player who goes the wrong way this long, and with everyone else at the goal this long, s; 0 for never.</summary>
@@ -346,6 +349,8 @@ namespace RivalCars.Heat
                 GasStake = (int)Clamp(ini.GetValue("Gps", "GasStake", 20000f), 0f, 10000000f),
                 Guide = Enum.TryParse(ini.GetValue("Race", "Guide", "Route").Trim(), true, out RaceGuide guide) && Enum.IsDefined(typeof(RaceGuide), guide) ? guide : RaceGuide.Route,
                 GuideWidth = (int)Clamp(ini.GetValue("Race", "GuideWidth", 20f), 1f, 100f),
+                JoinChance = Percent(ini, "Race", "JoinChance", 50f) / 100f,
+                JoinUntil = Clamp(ini.GetValue("Race", "JoinUntil", 2.5f), 0f, 20f) * 1000f,
                 DuelChance = Percent(ini, "Race", "DuelChance", 50f) / 100f,
                 DuelLead = Clamp(ini.GetValue("Race", "DuelLead", 200f), 50f, 400f),
                 DuelTime = Clamp(ini.GetValue("Race", "DuelTime", 120f), 20f, 1800f),

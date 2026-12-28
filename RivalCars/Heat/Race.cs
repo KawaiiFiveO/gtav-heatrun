@@ -18,7 +18,7 @@ namespace RivalCars.Heat
     sealed class Race
     {
         readonly HeatConfig config;
-        readonly bool[] done;
+        readonly List<bool> done;
         /// <summary>The player going the wrong way shows after this long, s; back on their way, it's made up for this many times as fast.</summary>
         const float WarnAfter = 1f, MakeUp = 2f;
         float time, wrong, alone;
@@ -27,10 +27,9 @@ namespace RivalCars.Heat
         public Race(HeatConfig config, int rivals, bool hot)
         {
             this.config = config;
-            done = new bool[rivals];
+            done = new List<bool>(new bool[rivals]);
             Hot = hot;
             Place = 1;
-            Field = rivals + 1;
         }
 
         public bool Hot { get; }
@@ -38,7 +37,10 @@ namespace RivalCars.Heat
         /// <summary>The player's, 1 for first.</summary>
         public int Place { get; private set; }
 
-        public int Field { get; }
+        public int Field => done.Count + 1;
+
+        /// <summary>One more rival, last in the order given to Update.</summary>
+        public void Join() => done.Add(false);
 
         /// <summary>Time until the race is forfeited, for a player going the wrong way, s; null while they don't.</summary>
         public float? ForfeitIn => config.RaceForfeit > 0f && wrong > WarnAfter ? Math.Max(0f, config.RaceForfeit - wrong) : (float?)null;
@@ -52,7 +54,7 @@ namespace RivalCars.Heat
             time += dt;
             Turn(dt, against);
             int finished = 0, ahead = 0, driving = 0;
-            for (int i = 0; i < done.Length; i++)
+            for (int i = 0; i < done.Count; i++)
             {
                 done[i] |= !rivals[i].Out && AtGoal(rivals[i]);
                 finished += done[i] ? 1 : 0;
