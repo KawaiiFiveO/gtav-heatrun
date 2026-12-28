@@ -8,8 +8,8 @@ namespace RivalCars.Heat
         readonly HeatConfig config;
         readonly int oldBest;
         int comboEnd;
-        /// <summary>Of a point, from excess Heat.</summary>
-        float rest;
+        /// <summary>Of a point, from excess Heat, and from stunts.</summary>
+        float rest, stuntRest;
 
         /// <summary>best is the most winnings of a run in the same mode.</summary>
         public RunScore(HeatConfig config, int best)
@@ -67,6 +67,15 @@ namespace RivalCars.Heat
             rest += percent * config.ExcessHeat;
             int points = (int)rest;
             rest -= points;
+            return Add(points, 0);
+        }
+
+        /// <summary>Time in a stunt, s: whole points, with what's left kept for the next.</summary>
+        public int Stunt(float seconds, int heat)
+        {
+            stuntRest += seconds * config.StuntPoints * (1f + config.HeatBonus * heat);
+            int points = (int)stuntRest;
+            stuntRest -= points;
             return Add(points, 0);
         }
 

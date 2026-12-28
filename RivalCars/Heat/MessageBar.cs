@@ -31,6 +31,20 @@ namespace RivalCars.Heat
             }
         }
 
+        /// <summary>Keeps a message whose value changes: held is the one from the last call, null for a new one. Returns the one shown.</summary>
+        public Message Hold(int now, Message held, string text, string value, MessageKind kind)
+        {
+            // Others push it out.
+            if (held == null || !messages.Contains(held))
+            {
+                Add(now, text, value, kind);
+                return messages[messages.Count - 1];
+            }
+            held.Value = value;
+            held.At = Math.Max(held.At, now - FadeMs);
+            return held;
+        }
+
         /// <summary>Those to show now, oldest first, each from 0 for faded out to 1.</summary>
         public IEnumerable<(Message Message, float Shown)> Rows(int now)
         {

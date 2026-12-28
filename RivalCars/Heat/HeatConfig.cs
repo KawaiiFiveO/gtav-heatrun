@@ -127,6 +127,12 @@ namespace RivalCars.Heat
         public bool Explode;
         public bool CopBlips;
 
+        /// <summary>Points per second of a stunt, and the stunts that count.</summary>
+        public float StuntPoints;
+        public bool Drift, AirTime, NearMiss;
+        /// <summary>Least slide, deg, and speed, m/s, of a drift; time in the air, s, and speed, m/s, of a jump; and largest gap, m, and least relative speed, m/s, of a near miss, and time it counts, s.</summary>
+        public float DriftAngle, DriftSpeed, AirMinTime, AirSpeed, NearMissGap, NearMissSpeed, NearMissTime;
+
         /// <summary>Busted under this speed, km/h, with police this close, m, for this long, s.</summary>
         public float BustSpeed, BustRange, BustTime;
         /// <summary>Damage factor of the run car.</summary>
@@ -275,6 +281,17 @@ namespace RivalCars.Heat
                 Roadblock = Points(ini, "Roadblock", 150),
                 ExcessHeat = Points(ini, "ExcessHeat", 2),
                 HotRace = Clamp(ini.GetValue("Score", "HotRace", 1.5f), 1f, 10f),
+                StuntPoints = Clamp(ini.GetValue("Stunts", "StuntPoints", 10f), 0f, 10000f),
+                Drift = ini.GetValue("Stunts", "Drift", true),
+                AirTime = ini.GetValue("Stunts", "AirTime", true),
+                NearMiss = ini.GetValue("Stunts", "NearMiss", true),
+                DriftAngle = Clamp(ini.GetValue("Stunts", "DriftAngle", 15f), 1f, 90f),
+                DriftSpeed = Clamp(ini.GetValue("Stunts", "DriftSpeed", 8f), 1f, 100f),
+                AirMinTime = Clamp(ini.GetValue("Stunts", "AirMinTime", 0.3f), 0f, 10f),
+                AirSpeed = Clamp(ini.GetValue("Stunts", "AirSpeed", 10f), 0f, 100f),
+                NearMissGap = Clamp(ini.GetValue("Stunts", "NearMissGap", 1f), 0.1f, 5f),
+                NearMissSpeed = Clamp(ini.GetValue("Stunts", "NearMissSpeed", 10f), 0f, 100f),
+                NearMissTime = Clamp(ini.GetValue("Stunts", "NearMissTime", 0.5f), 0f, 10f),
                 Patrols = Levels(ini, "Patrols", 0f, 12f, 2, 3, 4, 4, 5, 6).Select(n => (int)n).ToArray(),
                 Cops = Levels(ini, "Cops", 1f, 12f, 2, 3, 4, 5, 6, 8).Select(n => (int)n).ToArray(),
                 RoadPatrol = Levels(ini, "RoadPatrol", 0f, 6f, 1, 1, 2, 2, 3, 3).Select(n => (int)n).ToArray(),

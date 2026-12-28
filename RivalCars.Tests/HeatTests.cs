@@ -57,6 +57,8 @@ namespace RivalCars.Tests
                 Assert.Equal(60.0, c.PitSpin * 180.0 / Math.PI, 3);
                 Assert.Equal(new[] { 15f, 3f, 0.3f, 20f, 5f, 0.5f }, new[] { c.HeatTakedown, c.HeatTrap, c.HeatTrapPer10, c.HeatEscape, c.HeatEscapeTakedown, c.HeatChase });
                 Assert.Equal(0.5f, c.HeatBonus);
+                Assert.True(c.Drift && c.AirTime && c.NearMiss);
+                Assert.Equal(new[] { 10f, 15f, 8f, 0.3f, 10f, 1f, 10f, 0.5f }, new[] { c.StuntPoints, c.DriftAngle, c.DriftSpeed, c.AirMinTime, c.AirSpeed, c.NearMissGap, c.NearMissSpeed, c.NearMissTime });
                 Assert.Equal(new[] { 1000, 500, 250 }, c.Races);
                 Assert.Equal(new[] { 200, 100, 5, 300, 10, 250 }, new[] { c.Takedown, c.ComboStep, c.TrapPerKmh, c.Escape, c.EscapePerSecond, c.RivalWreck });
                 Assert.Equal(new[] { 10f, 1.5f, 200f }, new[] { c.ComboTime, c.HotRace, c.TrapSpeed });
@@ -322,6 +324,32 @@ namespace RivalCars.Tests
             Assert.Equal(1f, shown[2]);
             Assert.InRange(shown[3], 0.4f, 0.6f);
             Assert.InRange(shown[4], 0f, 0.1f);
+        }
+
+        [Fact]
+        public void AMessageThatCountsUpStaysUntilItsLastChange()
+        {
+            var bar = new MessageBar();
+            Heat.Message drift = null;
+            for (int now = 1000; now <= 9000; now += 20)
+            {
+                drift = bar.Hold(now, drift, "Drift", "+" + now, MessageKind.Points);
+            }
+            (Heat.Message message, float shown) = Assert.Single(bar.Rows(9000));
+            Assert.Equal(("+9000", 1f), (message.Value, shown));
+            Assert.Single(bar.Rows(12700));
+            Assert.Empty(bar.Rows(13000));
+        }
+
+        [Fact]
+        public void AMessageThatCountsUpComesBackAfterOthersPushItOut()
+        {
+            var bar = new MessageBar();
+            Heat.Message drift = bar.Hold(1000, null, "Drift", "+1", MessageKind.Points);
+            Enumerable.Range(0, MessageBar.MostRows).ToList().ForEach(i => bar.Add(1100, "m" + i, "", MessageKind.Info));
+            Assert.DoesNotContain(bar.Rows(1200), r => r.Message == drift);
+            drift = bar.Hold(1300, drift, "Drift", "+2", MessageKind.Points);
+            Assert.Equal(new[] { "m1", "m2", "Drift" }, bar.Rows(1400).Select(r => r.Message.Text));
         }
 
         [Fact]
@@ -658,6 +686,19 @@ namespace RivalCars.Tests
             clean.Takedown(true);
             rammed.Takedown(false);
             Assert.Equal(new[] { 10f, 15f }, new[] { clean.Meter, rammed.Meter });
+        }
+
+        [Fact]
+        public void StuntsEarnPointsByTimeWithTheHeatBonus()
+        {
+            HeatConfig config = HeatSettings.From("[Stunts]\nStuntPoints = 50\n[Heat]\nHeatBonus = 50\n");
+            foreach ((int heat, int expected) in new[] { (0, 100), (2, 200) })
+            {
+                var score = new RunScore(config, 0);
+                int points = Enumerable.Range(0, 120).Sum(i => score.Stunt(1f / 60f, heat));
+                Assert.InRange(points, expected - 1, expected);
+                Assert.Equal(points, score.Stakes);
+            }
         }
 
         [Fact]

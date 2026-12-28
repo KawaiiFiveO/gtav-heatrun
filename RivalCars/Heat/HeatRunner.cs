@@ -79,6 +79,8 @@ namespace RivalCars.Heat
         RunScore score;
         RunRules rules = new RunRules(RunMode.Endless, 0);
         RunCar car;
+        Stunts stunts;
+        StuntWatch stuntWatch;
         int now, nextLog, nextRoad, nextShare, trapUntil;
         /// <summary>Textures and rectangles of the HUD in the last frame, and the most in a frame of the run, as of the last log of it.</summary>
         int lastDrawn, mostDrawn;
@@ -411,6 +413,7 @@ namespace RivalCars.Heat
             {
                 LearnGears(dt, player);
                 UpdateRace(dt, player.CurrentVehicle);
+                UpdateStunts(dt, player);
             }
             if (goAt >= 0)
             {
@@ -665,6 +668,8 @@ namespace RivalCars.Heat
             bests.Load();
             records.Load();
             score = new RunScore(config, bests[rules.Mode]);
+            stunts = new Stunts(config);
+            stuntWatch = new StuntWatch(config);
             pursuit.End();
             bust.Clear();
             car = new RunCar(vehicle, config.PlayerDamage, config.CosmeticDamage, config.MostDent);
@@ -1015,6 +1020,33 @@ namespace RivalCars.Heat
                     rivalHits.Remove(rival.Id);
                     Gain("Rival wrecked", score.RivalWreck(heat.Level), false, RunSound.Takedown);
                 }
+            }
+        }
+
+        /// <summary>Points for drifts, time in the air, and near misses in the run car, each with a message that counts up.</summary>
+        void UpdateStunts(float dt, Ped player)
+        {
+            StuntView view = default;
+            if (config.StuntPoints > 0f && car.IsUsable && car.Car.Driver == player && StuntWatch.Counts(car.Car))
+            {
+                view = stuntWatch.Look(now, car.Car);
+            }
+            else
+            {
+                stuntWatch.Clear();
+            }
+            Stunt stunt = stunts.Update(dt, view);
+            if (stunt != null)
+            {
+                stunt.Points += score.Stunt(dt, heat.Level);
+                if (stunt.Shows)
+                {
+                    stunt.Message = messages.Hold(now, stunt.Message, stunt.Name, I($"+{stunt.Points:N0}"), MessageKind.Points);
+                }
+            }
+            foreach (Stunt over in stunts.Ended.Where(s => s.Shows))
+            {
+                log.Event(I($"{over.Name.ToLowerInvariant()}: {over.Time:0.0} s, +{over.Points}"));
             }
         }
 
