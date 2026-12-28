@@ -986,7 +986,7 @@ namespace RivalCars.Heat
                 End();
                 return;
             }
-            log.Event(I($"reset done: car {scene.Restored}, dead {player.IsDead}, at {player.Position.X:0}, {player.Position.Y:0}, game's blue {message.GameBlue.R} {message.GameBlue.G} {message.GameBlue.B}"));
+            log.Event(I($"reset done: car {scene.Restored}, dead {player.IsDead}, at {player.Position.X:0}, {player.Position.Y:0}"));
             if (!scene.Restored)
             {
                 Deny("Car not created");
