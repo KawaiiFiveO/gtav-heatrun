@@ -127,6 +127,8 @@ namespace RivalCars.Heat
         public bool Explode;
         public bool CopBlips;
 
+        /// <summary>Stunts and speed traps worth fewer points have no message.</summary>
+        public int LeastShown;
         /// <summary>Points per second of a stunt, and the stunts that count.</summary>
         public float StuntPoints;
         public bool Drift, AirTime, NearMiss;
@@ -295,6 +297,7 @@ namespace RivalCars.Heat
                 Roadblock = Points(ini, "Roadblock", 150),
                 ExcessHeat = Points(ini, "ExcessHeat", 2),
                 HotRace = Clamp(ini.GetValue("Score", "HotRace", 1.5f), 1f, 10f),
+                LeastShown = Points(ini, "LeastShown", 25),
                 StuntPoints = Clamp(ini.GetValue("Stunts", "StuntPoints", 10f), 0f, 10000f),
                 Drift = ini.GetValue("Stunts", "Drift", true),
                 AirTime = ini.GetValue("Stunts", "AirTime", true),

@@ -73,6 +73,14 @@ namespace RivalCars.Tests
         }
 
         [Fact]
+        public void OnlyStuntsWorthEnoughHaveAMessageAndNoNearMiss()
+        {
+            Stunt Of(StuntKind kind, int points) => new Stunt { Kind = kind, Points = points };
+            Assert.Equal(new[] { false, true, true, false }, new[] { Of(StuntKind.Drift, 24), Of(StuntKind.Drift, 25), Of(StuntKind.AirTime, 90), Of(StuntKind.NearMiss, 90) }.Select(s => s.Shows(25)));
+            Assert.False(Of(StuntKind.Drift, 0).Shows(0));
+        }
+
+        [Fact]
         public void ADriftThatChangesSidesIsOneStunt()
         {
             var stunts = new Stunts(HeatSettings.From(""));

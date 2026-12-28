@@ -27,8 +27,8 @@ namespace RivalCars.Heat
         /// <summary>Since it last counted, s.</summary>
         public float Idle;
 
-        /// <summary>Short slides in curves have no message.</summary>
-        public bool Shows => Time >= 0.25f && Points > 0;
+        /// <summary>It has a message from this many points on; near misses have none.</summary>
+        public bool Shows(int least) => Kind != StuntKind.NearMiss && Points > 0 && Points >= least;
 
         public string Name => Kind == StuntKind.AirTime ? "Air time" : Kind == StuntKind.NearMiss ? "Near miss" : "Drift";
     }

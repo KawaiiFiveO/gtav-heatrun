@@ -1082,12 +1082,12 @@ namespace RivalCars.Heat
             if (stunt != null)
             {
                 stunt.Points += score.Stunt(dt, heat.Level);
-                if (stunt.Shows)
+                if (stunt.Shows(config.LeastShown))
                 {
                     stunt.Message = messages.Hold(now, stunt.Message, stunt.Name, I($"+{stunt.Points:N0}"), MessageKind.Points);
                 }
             }
-            foreach (Stunt over in stunts.Ended.Where(s => s.Shows))
+            foreach (Stunt over in stunts.Ended.Where(s => s.Points > 0))
             {
                 log.Event(I($"{over.Name.ToLowerInvariant()}: {over.Time:0.0} s, +{over.Points}"));
             }
@@ -1198,7 +1198,8 @@ namespace RivalCars.Heat
                 police.Adopt(now, officer, config, heat.Level);
                 if (kmh >= config.TrapSpeed)
                 {
-                    Gain(I($"Speed trap, {kmh} km/h"), score.Trap(kmh, heat.Level), heat.Trap(kmh), RunSound.SpeedTrap);
+                    int points = score.Trap(kmh, heat.Level);
+                    Gain(I($"Speed trap, {kmh} km/h"), points, heat.Trap(kmh), RunSound.SpeedTrap, points < config.LeastShown);
                 }
             }
         }
@@ -1278,11 +1279,15 @@ namespace RivalCars.Heat
             }
         }
 
-        void Gain(string what, int points, bool levelUp, RunSound sound)
+        /// <summary>quiet is for no message.</summary>
+        void Gain(string what, int points, bool levelUp, RunSound sound, bool quiet = false)
         {
             int excess = score.ExcessHeat(heat.TakeExcess());
             log.Event(I($"{what} +{points}, excess Heat +{excess}, Heat {heat.Level}, meter {heat.Meter:0}"));
-            Say(what, MessageKind.Points, sound, I($"+{points:N0}"), excess > 0 ? I($"+{excess:N0}") : "");
+            if (!quiet)
+            {
+                Say(what, MessageKind.Points, sound, I($"+{points:N0}"), excess > 0 ? I($"+{excess:N0}") : "");
+            }
             if (levelUp)
             {
                 SayHeat();
