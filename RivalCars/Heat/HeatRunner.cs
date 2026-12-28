@@ -997,7 +997,7 @@ namespace RivalCars.Heat
             }
             else if (place <= config.Races.Length)
             {
-                Gain(alone ? "Duel won" : Race.Ordinal(place) + " place", score.Race(place, hot, heat.Level), heat.Race(place), place == 1 ? RunSound.RaceWon : RunSound.RacePlaced);
+                Gain(alone ? "Rival defeated" : Race.Ordinal(place) + " place", score.Race(place, hot, heat.Level), heat.Race(place), place == 1 ? RunSound.RaceWon : RunSound.RacePlaced);
             }
             else
             {
