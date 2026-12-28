@@ -515,12 +515,14 @@ namespace RivalCars.Tests
             Assert.Equal(new[] { GpsAim.Repair, GpsAim.Waypoint, GpsAim.Goal }, new[] { Pick("Auto", free), Pick("Auto", waypoint), Pick("Auto", racing) });
             Assert.Equal(new[] { GpsAim.Race, GpsAim.Waypoint, GpsAim.Goal }, new[] { Pick("Races", free), Pick("Races", waypoint), Pick("Races", racing) });
             Assert.Equal(new[] { GpsAim.None, GpsAim.None, GpsAim.Goal }, new[] { Pick("InRace", free), Pick("InRace", waypoint), Pick("InRace", racing) });
+            Assert.Equal(new[] { GpsAim.None, GpsAim.Waypoint, GpsAim.Goal }, new[] { Pick("InRaceWaypoint", free), Pick("InRaceWaypoint", waypoint), Pick("InRaceWaypoint", racing) });
             Assert.Equal(new[] { GpsAim.None, GpsAim.None, GpsAim.None }, new[] { Pick("Off", free), Pick("Off", waypoint), Pick("Off", racing) });
         }
 
         [Theory]
         [InlineData("Races")]
         [InlineData("InRace")]
+        [InlineData("InRaceWaypoint")]
         public void TheKeyLeadsPastTheSetting(string use)
         {
             HeatConfig config = HeatSettings.From("[Gps]\nMode = " + use + "\n");
@@ -547,6 +549,7 @@ namespace RivalCars.Tests
         [Theory]
         [InlineData("Auto")]
         [InlineData("Races")]
+        [InlineData("InRaceWaypoint")]
         public void OutsideARunItLeadsToTheWaypointOnly(string use)
         {
             HeatConfig config = HeatSettings.From("[Gps]\nMode = " + use + "\n");

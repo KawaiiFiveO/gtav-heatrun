@@ -344,6 +344,26 @@ namespace RivalCars.Tests
             public int GetHashCode((float X, float Y) at) => 0;
         }
 
+        [Theory]
+        [InlineData(TurnKind.KeepLeft, "sign_left", "turn_keep_left")]
+        [InlineData(TurnKind.KeepRight, "sign_right", "turn_keep_right")]
+        [InlineData(TurnKind.Straight, "sign_up", "turn_straight")]
+        public void ForksHaveASignOrTheGpsArrow(object kind, string sign, string arrow)
+        {
+            List<string> Names(string setting)
+            {
+                HeatConfig config = HeatSettings.From("[Race]\n" + setting + "\n");
+                var draw = new RecordingDraw(config, Usual, true);
+                Show(draw, () => HeatHud.DrawNext(config, Row((TurnKind)kind, 180f, ""), true));
+                return draw.Items.Select(i => i.Name).ToList();
+            }
+            List<string> signs = Names(""), arrows = Names("ForkGpsArrows = true");
+            Assert.Contains(sign, signs);
+            Assert.DoesNotContain(arrow, signs);
+            Assert.Contains(arrow, arrows);
+            Assert.DoesNotContain(arrows, n => n != null && n.StartsWith("sign", StringComparison.Ordinal));
+        }
+
         /// <summary>The next turn takes the place of Heat and points, under the compass and not over its distances.</summary>
         [Fact]
         public void AloneTheNextTurnIsRightUnderTheCompass()

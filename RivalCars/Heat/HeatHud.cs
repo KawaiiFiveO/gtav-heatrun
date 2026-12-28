@@ -337,7 +337,7 @@ namespace RivalCars.Heat
         /// <summary>The GPS's next turn, as a fork's sign or an arrow. alone is with no Heat, points, or race under the compass.</summary>
         public static void DrawNext(HeatConfig config, GpsRow turn, bool racing, bool alone = false)
         {
-            if (turn.Kind <= TurnKind.KeepRight)
+            if (turn.Kind <= TurnKind.KeepRight && !config.ForkGpsArrows)
             {
                 DrawWay(config, new Fork { Distance = turn.Distance, Side = turn.Kind == TurnKind.KeepLeft ? -1 : turn.Kind == TurnKind.KeepRight ? 1 : 0 }, null, racing, alone);
                 return;
@@ -347,7 +347,7 @@ namespace RivalCars.Heat
 
         static float ArrowAt(bool racing, bool alone) => alone ? ArrowAloneRow : racing ? ArrowRaceRow : ArrowRow;
 
-        /// <summary>An arrow and the distance to a turn that's no fork, in the place of a fork's sign.</summary>
+        /// <summary>An arrow and the distance to a turn, in the place of a fork's sign.</summary>
         public static void DrawTurn(HeatConfig config, GpsRow turn, bool racing, bool alone = false)
         {
             const float Size = 88f, Plainer = 73f, Below = 63f, Letters = 14.8f;
@@ -359,7 +359,7 @@ namespace RivalCars.Heat
             }
             else
             {
-                DrawPlainArrow(y, Plainer, turn.Kind == TurnKind.Left || turn.Kind == TurnKind.SharpLeft ? -1 : turn.Kind == TurnKind.UTurn ? 0 : 1, Guide);
+                DrawPlainArrow(y, Plainer, SideOf(turn.Kind), Guide);
             }
             string text = WordsOf(turn.Kind) + "   " + Until(turn.Distance);
             Draw.Band(0f, y + Below, Draw.WidthOf(text, Letters) + 170f, 30f, Shade);
@@ -473,6 +473,24 @@ namespace RivalCars.Heat
                     return "turn_around";
                 default:
                     return "turn_straight";
+            }
+        }
+
+        /// <summary>-1 for left, 1 for right, and 0 for neither.</summary>
+        static int SideOf(TurnKind kind)
+        {
+            switch (kind)
+            {
+                case TurnKind.KeepLeft:
+                case TurnKind.Left:
+                case TurnKind.SharpLeft:
+                    return -1;
+                case TurnKind.KeepRight:
+                case TurnKind.Right:
+                case TurnKind.SharpRight:
+                    return 1;
+                default:
+                    return 0;
             }
         }
 

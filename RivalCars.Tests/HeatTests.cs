@@ -66,6 +66,7 @@ namespace RivalCars.Tests
                 Assert.Equal(5, c.Spots);
                 Assert.Equal(180f, c.SpotsMove);
                 Assert.Equal(GpsUse.Auto, c.Gps);
+                Assert.False(c.ForkGpsArrows);
                 Assert.Equal(Keys.Shift | Keys.F8, c.GpsKey);
                 Assert.Empty(c.GpsPad);
                 Assert.False(c.PadComboOrder);
@@ -160,6 +161,7 @@ namespace RivalCars.Tests
         [Theory]
         [InlineData("Races", GpsUse.Races)]
         [InlineData(" inrace ", GpsUse.InRace)]
+        [InlineData("InRaceWaypoint", GpsUse.InRaceWaypoint)]
         [InlineData("off", GpsUse.Off)]
         [InlineData("7", GpsUse.Auto)]
         [InlineData("other", GpsUse.Auto)]

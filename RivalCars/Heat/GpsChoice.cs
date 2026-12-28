@@ -1,7 +1,7 @@
 namespace RivalCars.Heat
 {
-    /// <summary>Where the GPS leads by itself, from HeatRun.ini: anywhere; anywhere but stations; to a race's goal only; or nowhere.</summary>
-    enum GpsUse { Auto, Races, InRace, Off }
+    /// <summary>Where the GPS leads by itself, from HeatRun.ini: anywhere; anywhere but stations; to a race's goal only; to that and the waypoint; or nowhere.</summary>
+    enum GpsUse { Auto, Races, InRace, InRaceWaypoint, Off }
 
     /// <summary>What the player set the GPS to with its key; Auto goes by GpsUse.</summary>
     enum GpsMode { Auto, Race, Gas, Waypoint, Off }
@@ -79,7 +79,7 @@ namespace RivalCars.Heat
                 case GpsMode.Waypoint:
                     return GpsAim.Waypoint;
                 default:
-                    return config.Gps == GpsUse.InRace ? GpsAim.None : needs.HasWaypoint ? GpsAim.Waypoint : station != GpsAim.None && config.Gps == GpsUse.Auto ? station : race;
+                    return config.Gps == GpsUse.InRace ? GpsAim.None : needs.HasWaypoint ? GpsAim.Waypoint : config.Gps == GpsUse.InRaceWaypoint ? GpsAim.None : station != GpsAim.None && config.Gps == GpsUse.Auto ? station : race;
             }
         }
 
@@ -89,7 +89,7 @@ namespace RivalCars.Heat
             switch (mode)
             {
                 case GpsMode.Auto:
-                    return use == GpsUse.Races ? "Races only" : use == GpsUse.InRace ? "In races only" : "Auto";
+                    return use == GpsUse.Races ? "Races only" : use == GpsUse.InRace ? "In races only" : use == GpsUse.InRaceWaypoint ? "Goal and waypoint" : "Auto";
                 case GpsMode.Race:
                     return "Nearest race";
                 case GpsMode.Gas:
