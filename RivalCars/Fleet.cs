@@ -108,17 +108,22 @@ namespace RivalCars
 
         public void Update(int now, float dt)
         {
-            float weather = Config.InRain(Function.Call<float>(Hash.GET_RAIN_LEVEL));
             Radar.Prune(now);
             foreach (Rival rival in Rivals)
             {
-                rival.Weather = weather;
-                rival.SlowSpeed = Config.SlowSpeed;
-                rival.FollowChance = Config.FollowChance;
-                rival.Planned.Shortcuts = Config.ShortcutChance;
-                rival.Challenger?.Update(now, dt);
-                rival.Update(now, dt);
+                Update(rival, now, dt);
             }
+        }
+
+        /// <summary>For one that's not in Rivals, too.</summary>
+        public void Update(Rival rival, int now, float dt)
+        {
+            rival.Weather = Config.InRain(Function.Call<float>(Hash.GET_RAIN_LEVEL));
+            rival.SlowSpeed = Config.SlowSpeed;
+            rival.FollowChance = Config.FollowChance;
+            rival.Planned.Shortcuts = Config.ShortcutChance;
+            rival.Challenger?.Update(now, dt);
+            rival.Update(now, dt);
         }
 
         /// <summary>The roads have been read, in the background since the script started.</summary>

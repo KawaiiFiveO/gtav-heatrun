@@ -90,6 +90,7 @@ namespace RivalCars.Tests
             Assert.Equal(new[] { "Intervall" }, settings.Values.Keys);
             Assert.Equal(3, settings.Problems.Count);
             Assert.Contains("Intervall isn't in RivalCars.ini", settings.Problems);
+            Assert.Empty(RunSettings.ForRivalCars("[RivalCars]\nAutopilot = F4\nAutopilotProfile = fast\n", "").Values);
             Assert.Empty(RunSettings.ForRadarDetector("[RadarDetector]\nMute = F1\nOn = false\n", "").Values);
         }
 
@@ -153,6 +154,8 @@ namespace RivalCars.Tests
                 foreach (Config c in new[] { empty, read })
                 {
                     Assert.False(c.TestKeys || c.Overlay || c.Lines || c.Log);
+                    Assert.Equal(Keys.None, c.Autopilot);
+                    Assert.Equal("player", c.AutopilotProfile);
                 }
             }
         }
@@ -173,7 +176,10 @@ namespace RivalCars.Tests
                     Assert.Equal(1.6f, c.Speed, 4);
                     Assert.Equal(0f, c.RainSlowdown);
                     c = Config.Load(dir.File("c.ini", "[Rivals]\nPower = Ctrl+F7\nMaxRivals = 40\nInterval = 0\nGroupChance = 120\nChallengeMaxSpeed = 20\nAheadSpeed = 120\nDetectorChance = 150\nSlowSpeed = 5\nNameTags = -20\nRange = 20\n"
-                        + "[Advantage]\nShow = false\nX = 120\nSize = 0\n[Cars]\nModels = por959, f4090 ,\nExclude = adder\n"));
+                        + "[Advantage]\nShow = false\nX = 120\nSize = 0\n[Cars]\nModels = por959, f4090 ,\nExclude = adder\n"
+                        + "[Debug]\nAutopilot = Shift+F9\nAutopilotProfile = 7AV0-ZYS9-HYZY-QPRT \n"));
+                    Assert.Equal(Keys.Shift | Keys.F9, c.Autopilot);
+                    Assert.Equal("7AV0-ZYS9-HYZY-QPRT", c.AutopilotProfile);
                     Assert.Equal(Keys.Control | Keys.F7, c.Power);
                     Assert.Equal(6, c.MaxRivals);
                     Assert.Equal(10f, c.Interval);
@@ -226,6 +232,15 @@ namespace RivalCars.Tests
                     Assert.Equal(0.5f, Style.LoadAll(dir.Path).Single(s => s.Name == "fast").Pace);
                 }
             });
+        }
+
+        [Fact]
+        public void FindsAProfileByNameOrCode()
+        {
+            Assert.Equal("reckless", Style.Find(Style.Presets, "Reckless").Name);
+            Assert.Equal(1.035f, Style.Find(Style.Presets, "7AV0-ZYS9-HYZY-QPRT").Pace, 3);
+            Assert.Null(Style.Find(Style.Presets, "player"));
+            Assert.Null(Style.Find(Style.Presets, ""));
         }
 
         [Fact]

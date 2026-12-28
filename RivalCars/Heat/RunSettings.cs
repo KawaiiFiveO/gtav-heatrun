@@ -10,7 +10,7 @@ namespace RivalCars.Heat
     sealed class RunSettings
     {
         /// <summary>Settings a run doesn't change: on and off, keys, and the player's learned profile.</summary>
-        static readonly string[] RivalCarsOwn = { "On", "Power", "TestKeys", "Learn", "LearnDistance", "Relearn", "PlayerName" };
+        static readonly string[] RivalCarsOwn = { "On", "Power", "TestKeys", "Autopilot", "AutopilotProfile", "Learn", "LearnDistance", "Relearn", "PlayerName" };
         static readonly string[] RadarDetectorOwn = { "On", "Power", "Mute", "Hide", "Mark", "Unmark", "MarkSpots" };
 
         RunSettings()

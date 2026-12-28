@@ -55,6 +55,9 @@ namespace RivalCars
         /// <summary>Rivals don't come the other way.</summary>
         public bool SameWayOnly { get; set; }
 
+        /// <summary>Rivals can challenge the player.</summary>
+        public bool Challenges { get; set; } = true;
+
         /// <summary>Cars are loading.</summary>
         public bool Busy => cars.Count > 0;
 
@@ -107,7 +110,8 @@ namespace RivalCars
             Choose(now, player, count);
         }
 
-        static bool Driving(Ped player)
+        /// <summary>At the wheel of a car or motorcycle, with no mission or cutscene.</summary>
+        public static bool Driving(Ped player)
         {
             Vehicle car = player.CurrentVehicle;
             return car != null && car.Driver == player && (car.Model.IsCar || car.Model.IsBike) && !Function.Call<bool>(Hash.GET_MISSION_FLAG)
@@ -319,7 +323,7 @@ namespace RivalCars
                 Called.Add(rival);
             }
             // One challenger in a group.
-            else if (kind == SpawnKind.Overtaking && choice.Car == cars[0].Car && choice.Name == cars[0].Name && fleet.Random.NextDouble() < fleet.Config.ChallengeChance)
+            else if (Challenges && kind == SpawnKind.Overtaking && choice.Car == cars[0].Car && choice.Name == cars[0].Name && fleet.Random.NextDouble() < fleet.Config.ChallengeChance)
             {
                 rival.Challenger = new Challenger(rival, fleet.Random, fleet.Config.ChallengeMaxSpeed / ToKmh, fleet.Say, log);
             }

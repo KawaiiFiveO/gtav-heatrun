@@ -107,6 +107,9 @@ namespace RivalCars.Heat
         /// <summary>A run is on.</summary>
         public bool On => car != null;
 
+        /// <summary>Called right before a run starts.</summary>
+        public Action Starting { get; set; }
+
         /// <summary>No rivals of Rival Cars' own come meanwhile.</summary>
         public bool Racing => race.Busy || intro.On;
 
@@ -633,6 +636,7 @@ namespace RivalCars.Heat
                 Deny("No run during a " + busy);
                 return;
             }
+            Starting?.Invoke();
             log.Retry();
             freeHud.Stop();
             ReadConfig();
