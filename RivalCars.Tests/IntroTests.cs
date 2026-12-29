@@ -78,7 +78,7 @@ namespace RivalCars.Tests
                     float dt = 1f / random.Next(30, 120);
                     for (int c = 0; c < 2; c++)
                     {
-                        Motion m = path.Step(along[c], speed, dt, at[c], way[c]);
+                        Motion m = path.Step(along[c], speed, dt, at[c], way[c], time > 2.5f);
                         if (time > 2.5f)
                         {
                             worst = Math.Max(worst, Vector3.Distance2D(at[c], path.At(along[c])));
@@ -93,6 +93,34 @@ namespace RivalCars.Tests
                 }
                 Assert.True(worst < 0.1f, $"{node.Position}: {worst:0.00} m");
                 Assert.InRange(at[0].DistanceTo(at[1]), 17f, 21f);
+            }
+        }
+
+        [Fact]
+        public void ASpeedometerStaysAtOneNumberWithUnevenFrames()
+        {
+            const float Kmh = 3.6f;
+            var random = new Random(3);
+            // A straight road, and frames of 13 to 20 ms, each known only once it's over.
+            IntroPath path = IntroPath.Make(d => d < -60f || d > 700f ? (RoadNode?)null : new RoadNode(new Vector3(0f, d, 0f), new Vector3(0f, 1f, 0f), 0), Vector3.Zero, 600f);
+            foreach (float wanted in new[] { 100f, 144.6f, 180f })
+            {
+                float speed = path.SpeedFor(wanted / Kmh, Time, 20f), along = path.Start, last = 0.016f, off = 0f;
+                Assert.Equal(Math.Floor(wanted + 0.01), speed * Kmh, 2);
+                Vector3 at = path.At(along);
+                var shown = new HashSet<double>();
+                for (float time = 0f; time < Time; time += last)
+                {
+                    float next = 0.013f + 0.007f * (float)random.NextDouble();
+                    Motion m = path.Step(along, speed, last, at, new Vector3(0f, 1f, 0f), true);
+                    at += new Vector3(m.Velocity.X, m.Velocity.Y, 0f) * next;
+                    shown.Add(Math.Round(m.Velocity.Length() * Kmh));
+                    along += speed * last;
+                    off = Math.Max(off, Vector3.Distance2D(at, path.At(along)));
+                    last = next;
+                }
+                Assert.Equal(new[] { Math.Round(speed * Kmh) }, shown);
+                Assert.True(off < 0.6f, $"{off:0.00} m");
             }
         }
 

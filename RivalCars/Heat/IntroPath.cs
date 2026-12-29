@@ -16,6 +16,8 @@ namespace RivalCars.Heat
         const float SideAccel = 9f;
         /// <summary>How fast a car gets to its place, 1/s, and the most, m/s, along the road and to its side.</summary>
         const float Rate = 3f, MostAlong = 8f, MostAside = 4f;
+        /// <summary>Of a car that's settled, along the road, this close to its place, m: frame times that differ would show on a speedometer.</summary>
+        const float SlowRate = 0.4f, Close = 0.6f;
         const float Wheelbase = 2.7f, TurnRate = 6f, MostTurn = 2.5f, MostSteering = 30f;
 
         readonly Line line;
@@ -105,7 +107,12 @@ namespace RivalCars.Heat
             return eased;
         }
 
-        /// <summary>The highest even speed up to wanted, m/s, for a time, s, for a car up to gap in front of the player, m.</summary>
+        static float Pull(float gap, bool settled) => !settled ? Rate * gap : SlowRate * gap + (Rate - SlowRate) * Math.Sign(gap) * Math.Max(0f, Math.Abs(gap) - Close);
+
+        /// <summary>
+        /// The highest even speed up to wanted, m/s, for a time, s, for a car up to gap in front of the player, m. It's a whole
+        /// number of km/h, for a speedometer that rounds to stay at one.
+        /// </summary>
         public float SpeedFor(float wanted, float time, float gap)
         {
             const float Least = 10f, Step = 0.5f;
@@ -124,7 +131,8 @@ namespace RivalCars.Heat
                 }
                 speed -= Step;
             }
-            return speed;
+            const float Whole = 0.01f;
+            return (float)Math.Floor(speed * Rival.ToKmh + Whole) / Rival.ToKmh;
         }
 
         public Vector3 At(float along) => line.At(along);
@@ -134,10 +142,10 @@ namespace RivalCars.Heat
         public Spot Locate(Vector3 place) => line.Locate(place);
 
         /// <summary>For a car whose place now is along, m, at a speed, m/s, until the next frame, dt later, s.</summary>
-        public Motion Step(float along, float speed, float dt, Vector3 position, Vector3 forward)
+        public Motion Step(float along, float speed, float dt, Vector3 position, Vector3 forward, bool settled)
         {
             Vector3 way = line.TangentAt(along), right = Flatland.Right(way), gap = line.At(along) - position;
-            float ahead = Limit(Rate * Vector3.Dot(gap, way), MostAlong), aside = Limit(Rate * Vector3.Dot(gap, right), MostAside);
+            float ahead = Limit(Pull(Vector3.Dot(gap, way), settled), MostAlong), aside = Limit(Rate * Vector3.Dot(gap, right), MostAside);
             float curve = line.CurvatureAt(along), yaw = Limit(speed * curve + TurnRate * Flatland.Turn(Flatland.Flat(forward), way), MostTurn);
             Vector3 next = line.At(along + 8f), at = line.At(along);
             float flat = Flatland.Flatten(next - at).Length();

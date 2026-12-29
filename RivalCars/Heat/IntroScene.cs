@@ -288,7 +288,7 @@ namespace RivalCars.Heat
         float Drive(Vehicle car, float along, float at, float dt)
         {
             Vector3 position = car.Position;
-            CarMotion.Apply(car, path.Step(along, at, dt, position, car.ForwardVector), dt);
+            CarMotion.Apply(car, path.Step(along, at, dt, position, car.ForwardVector, time > Settled), dt);
             return Vector3.Distance2D(position, path.At(along));
         }
 
