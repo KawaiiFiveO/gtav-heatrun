@@ -534,6 +534,17 @@ namespace RivalCars.Tests
             Assert.Equal(("Left", "Right"), Of(Array.Empty<uint>(), Array.Empty<uint>(), north, north));
         }
 
+        [Fact]
+        public void EachForkSoundsOnceAsItComesUpAndAsItIsPicked()
+        {
+            var sounds = new ForkSounds();
+            ForkSign Sign(MapRoad from, bool picked) => new ForkSign { From = from, Picked = picked };
+            var signs = new ForkSign?[] { null, Sign(One, false), Sign(One, false), null, Sign(One, false), Sign(One, true), null, Sign(One, true), Sign(Two, true), Sign(Three, false) };
+            Assert.Equal(new[] { RunSound.None, RunSound.Fork, RunSound.None, RunSound.None, RunSound.None, RunSound.ForkPicked, RunSound.None, RunSound.None, RunSound.ForkPicked, RunSound.Fork }, signs.Select(sounds.Next));
+            sounds.Clear();
+            Assert.Equal(RunSound.Fork, sounds.Next(Sign(Three, false)));
+        }
+
         /// <summary>At every fork of the map, both signs say something else.</summary>
         [Fact]
         public void SignsOfTheMapsForksDiffer()

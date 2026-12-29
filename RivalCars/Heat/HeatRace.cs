@@ -564,7 +564,7 @@ namespace RivalCars.Heat
                 (string Left, string Right) roads = NamesAt(fork);
                 RaceRoute next = side == fork.Side ? null : route.Taking(fork, side < 0 ? fork.LeftRoad : fork.RightRoad, last, DuelRoute + last - first, fleet.Random);
                 side = next == null ? fork.Side : side;
-                picked[fork.From] = new ForkSign { Left = roads.Left, Right = roads.Right, Side = side, Picked = true };
+                picked[fork.From] = new ForkSign { From = fork.From, Left = roads.Left, Right = roads.Right, Side = side, Picked = true };
                 log(string.Format(CultureInfo.InvariantCulture, "duel: {0} picks {1}, {2}, {3:0} m before the fork, player {4:0} km/h, rival {5:0} km/h, lead {6:0} m{7}", pick.Mine ? "player" : "rival", side < 0 ? "left" : "right",
                     side < 0 ? roads.Left : roads.Right, first - fork.Left, player.Speed * Rival.ToKmh, rival.Kmh, (other ?? first) - (own ?? first), next != null ? ", another route" : ""));
                 if (next != null)
@@ -610,7 +610,7 @@ namespace RivalCars.Heat
                 return null;
             }
             (string Left, string Right) roads = NamesAt(open);
-            return new ForkSign { Left = roads.Left, Right = roads.Right, Side = pick.Mine ? pick.Side : 0, Distance = Math.Max(0f, pick.ToLine), Chooser = pick.Mine ? "" : rival.Name.Length > 0 ? rival.Name : "Rival" };
+            return new ForkSign { From = open.From, Left = roads.Left, Right = roads.Right, Side = pick.Mine ? pick.Side : 0, Distance = Math.Max(0f, pick.ToLine), Chooser = pick.Mine ? "" : rival.Name.Length > 0 ? rival.Name : "Rival" };
         }
 
         (string Left, string Right) NamesAt(ForkChoice fork)

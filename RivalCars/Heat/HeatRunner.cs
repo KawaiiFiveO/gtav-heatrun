@@ -40,6 +40,7 @@ namespace RivalCars.Heat
         readonly BestScores bests;
         readonly DuelRecords records;
         readonly DuelPlan duels = new DuelPlan();
+        readonly ForkSounds forkSounds = new ForkSounds();
         readonly RunVoices voices;
         readonly RunGps gps;
         readonly RunMap map;
@@ -985,9 +986,11 @@ namespace RivalCars.Heat
             }
             if (!race.On)
             {
+                forkSounds.Clear();
                 return;
             }
             RaceEnd end = race.Update(now, dt, ride, config);
+            sounds.Want(now, forkSounds.Next(race.Sign));
             foreach (Rival rival in race.Joined)
             {
                 Say((rival.Name.Length > 0 ? rival.Name : "A rival") + " joined the race", MessageKind.Info, RunSound.Start);

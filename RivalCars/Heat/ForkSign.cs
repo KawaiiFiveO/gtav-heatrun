@@ -9,6 +9,8 @@ namespace RivalCars.Heat
     struct ForkSign
     {
         public string Left, Right;
+        /// <summary>The road that ends at the fork.</summary>
+        public MapRoad From;
         /// <summary>-1 for the left road, 1 for the right: the one that's picked, or on the player's side while they choose; 0 for neither.</summary>
         public int Side;
         public bool Picked;
@@ -48,6 +50,33 @@ namespace RivalCars.Heat
             string[] names = { "North", "Northeast", "East", "Southeast", "South", "Southwest", "West", "Northwest" };
             int point = (int)Math.Round(Math.Atan2(way.X, way.Y) / (2.0 * Math.PI) * points);
             return names[(point + points) % points * (8 / points)];
+        }
+    }
+
+    /// <summary>Sounds as a fork's signs come up, and as one is picked, once each for a fork. No game calls.</summary>
+    sealed class ForkSounds
+    {
+        MapRoad from;
+        bool picked;
+
+        /// <summary>Call each frame, with null for no sign.</summary>
+        public RunSound Next(ForkSign? sign)
+        {
+            // A sign can be gone for a moment, such as with the player off the route.
+            if (!(sign is ForkSign shown) || (shown.From == from && shown.Picked == picked))
+            {
+                return RunSound.None;
+            }
+            from = shown.From;
+            picked = shown.Picked;
+            return picked ? RunSound.ForkPicked : RunSound.Fork;
+        }
+
+        /// <summary>For another race.</summary>
+        public void Clear()
+        {
+            from = null;
+            picked = false;
         }
     }
 }
