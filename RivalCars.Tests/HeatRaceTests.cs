@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using GTA.Math;
@@ -342,6 +343,212 @@ namespace RivalCars.Tests
             Assert.True(plan.KeepTo(longer.Roads));
             int[] wanted = longer.Roads.Select(r => r.Index).ToArray(), all = plan.Roads.ToArray();
             Assert.Equal(wanted, all.Skip(Array.IndexOf(all, wanted[0])).Take(wanted.Length));
+        }
+    }
+
+    public class ForkChoiceTests
+    {
+        static readonly RoadMap Map = RoadMap.Load(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "roadmap.csv"), new HumanRoads());
+
+        /// <summary>A route from every freeway, with the forks on it.</summary>
+        static IEnumerable<(RaceRoute Route, List<ForkChoice> Forks)> Routes()
+        {
+            var random = new Random(9);
+            foreach (MapRoad road in Map.Roads.Where(r => r.Highway && !r.Street && !r.LaneChange && r.Length > 250f))
+            {
+                RaceRoute route = RaceRoute.Make(Map, road.Nodes[1].Position, road.Nodes[1].Direction, 5000f, random);
+                yield return (route, route.Choices(route.Length));
+            }
+        }
+
+        static float To(ForkChoice fork, float left) => left - fork.Left;
+
+        [Fact]
+        public void EachForkHasTheRoutesRoadAndAnotherThatIsNoStreet()
+        {
+            var from = new HashSet<int>();
+            foreach ((RaceRoute route, List<ForkChoice> forks) in Routes())
+            {
+                Assert.Equal(forks.OrderByDescending(f => f.Left).Select(f => f.Left), forks.Select(f => f.Left));
+                foreach (ForkChoice fork in forks)
+                {
+                    from.Add(fork.From.Index);
+                    Assert.NotEqual(fork.LeftRoad, fork.RightRoad);
+                    Assert.False(fork.LeftRoad.Street || fork.RightRoad.Street);
+                    Assert.Contains(fork.LeftRoad.Index, fork.From.Next);
+                    Assert.Contains(fork.RightRoad.Index, fork.From.Next);
+                    Assert.Equal(route.Roads[route.Roads.ToList().IndexOf(fork.From) + 1], fork.Side < 0 ? fork.LeftRoad : fork.RightRoad);
+                }
+            }
+            Assert.InRange(from.Count, 20, 40);
+        }
+
+        [Fact]
+        public void TakingTheOtherRoadKeepsTheWayToTheForkAndBothCarsPlaces()
+        {
+            int taken = 0;
+            foreach ((RaceRoute route, List<ForkChoice> forks) in Routes().Where(r => r.Forks.Count > 0))
+            {
+                ForkChoice fork = forks[0];
+                MapRoad other = fork.Side < 0 ? fork.RightRoad : fork.LeftRoad;
+                RaceRoute next = route.Taking(fork, other, route.Length, 5000f, new Random(2));
+                if (next == null)
+                {
+                    continue;
+                }
+                taken++;
+                Assert.True(next.Length > 4999f, $"{next.Length:0} m from road {fork.From.Index} to {other.Index}");
+                int at = next.Roads.ToList().IndexOf(fork.From);
+                Assert.Equal(other, next.Roads[at + 1]);
+                Assert.Equal(route.Roads.Take(at + 1), next.Roads.Take(at + 1));
+                ForkChoice same = next.Choices(next.Length).First();
+                Assert.Equal((fork.From, -fork.Side), (same.From, same.Side));
+                Assert.Equal(route.Length - fork.Left, next.Length - same.Left, 0);
+                // A rival on the old route changes to it.
+                var plan = new RoutePlan(Map, 3);
+                RoadNode start = route.Roads[0].Nodes[1];
+                Assert.True(plan.Update(start.Position, start.Direction) && plan.KeepTo(route.Roads) && plan.KeepTo(next.Roads));
+                Assert.Contains(other.Index, plan.Roads);
+            }
+            Assert.True(taken > 20);
+        }
+
+        [Fact]
+        public void TheWayShowsUpToTheForkThatIsNotPicked()
+        {
+            foreach ((RaceRoute route, List<ForkChoice> forks) in Routes().Where(r => r.Forks.Count > 1))
+            {
+                RoadNode start = route.Roads[0].Nodes[1];
+                Vector3 end = forks[1].From.Nodes[forks[1].From.Nodes.Length - 1].Position;
+                Assert.True(route.Line(250, forks[1].From).Last().DistanceTo(end) < 1f);
+                Assert.True(route.Line(250).Last().DistanceTo(route.Goal) < 1f);
+                Assert.All(route.Turns(start.Position, start.Direction, 20, forks[1].From), t => Assert.True(t.Left > forks[1].Left + 1f));
+                Assert.Null(route.NextFork(start.Position, start.Direction, route.Roads[0]));
+            }
+        }
+
+        [Fact]
+        public void TheSideIsFromTheMiddleOfTheRoad()
+        {
+            RaceRoute route = Routes().First().Route;
+            RoadNode place = route.Roads[0].Nodes[2];
+            Vector3 way = Flatland.Flat(place.Position - route.Roads[0].Nodes[1].Position);
+            Assert.InRange(route.SideAt(place.Position + Flatland.Right(way) * 4f, way).Value, 3f, 5f);
+            Assert.InRange(route.SideAt(place.Position - Flatland.Right(way) * 4f, way).Value, -5f, -3f);
+            Assert.Null(route.SideAt(new Vector3(9000f, 9000f, 0f), way));
+        }
+
+        static readonly MapRoad One = new MapRoad { Index = 1 }, Two = new MapRoad { Index = 2 }, Three = new MapRoad { Index = 3 };
+
+        static ForkChoice At(MapRoad from, float left, int side = 1) => new ForkChoice { From = from, Left = left, Side = side };
+
+        /// <summary>Both cars drive at 50 m/s from own and other, m to the goal. Gives what's picked, and the first car's distance to the fork then, m.</summary>
+        static (int? Side, float Far) Drive(ForkPick pick, List<ForkChoice> forks, float own, float other, float beside, float speed = 50f)
+        {
+            for (float driven = 0f; driven < 3000f; driven += speed * 0.02f)
+            {
+                float a = own - driven, b = other - driven, first = Math.Min(a, b);
+                List<ForkChoice> ahead = forks.Where(f => f.Left < first).ToList();
+                if (ahead.Count == 0)
+                {
+                    return (null, 0f);
+                }
+                if (pick.Update(ahead, a, b, speed, speed, beside) is int side)
+                {
+                    return (side, To(ahead[0], first));
+                }
+            }
+            return (null, 0f);
+        }
+
+        [Theory]
+        [InlineData(3000f, 3040f, -4f, -1)]
+        [InlineData(3000f, 3040f, 4f, 1)]
+        // In the middle, the route's own road; the rival, ahead, takes it too.
+        [InlineData(3000f, 3040f, 0f, 1)]
+        [InlineData(3040f, 3000f, -4f, 1)]
+        public void TheFirstCarPicksAtTheLine(float own, float other, float beside, int side)
+        {
+            var pick = new ForkPick(4f);
+            (int? picked, float far) = Drive(pick, new List<ForkChoice> { At(One, 2000f) }, own, other, beside);
+            Assert.Equal(side, picked);
+            Assert.InRange(far, 198f, 200f);
+            Assert.Equal(own < other, pick.Mine);
+            Assert.Null(pick.Open);
+        }
+
+        [Fact]
+        public void TheLineIsNeverTooClose() => Assert.InRange(Drive(new ForkPick(3f), new List<ForkChoice> { At(One, 2000f) }, 3000f, 3100f, 4f, 30f).Far, 149f, 150f);
+
+        [Fact]
+        public void ACarOffTheRouteDoesNotPick()
+        {
+            var pick = new ForkPick(3f);
+            var forks = new List<ForkChoice> { At(One, 2000f) };
+            Assert.Null(pick.Update(forks, null, 2600f, 50f, 50f, -4f));
+            Assert.False(pick.Mine);
+            Assert.Null(pick.Update(forks, null, null, 50f, 50f, -4f));
+            Assert.Equal(1, pick.Update(forks, null, 2140f, 50f, 50f, -4f));
+        }
+
+        [Fact]
+        public void ForksTooCloseToChooseAtAreGiven()
+        {
+            var pick = new ForkPick(3f);
+            // 150 m to the line and 100 m to choose are needed.
+            Assert.Null(Drive(pick, new List<ForkChoice> { At(One, 2000f) }, 2240f, 2300f, -4f).Side);
+            Assert.Null(pick.Open);
+            pick = new ForkPick(3f);
+            var forks = new List<ForkChoice> { At(One, 2000f), At(Two, 1800f), At(Three, 1000f) };
+            Assert.Null(pick.Update(forks, 2600f, 2700f, 50f, 50f, -4f));
+            Assert.Equal(One, pick.FirstOpen(forks));
+            Assert.Equal(-1, pick.Update(forks, 2150f, 2250f, 50f, 50f, -4f));
+            pick.Update(forks, 2149f, 2249f, 50f, 50f, -4f);
+            Assert.Equal(Three, pick.FirstOpen(forks));
+            Assert.Null(pick.Update(forks.Skip(1).ToList(), 1990f, 2090f, 50f, 50f, -4f));
+            Assert.Null(pick.Open);
+            pick.Update(forks.Skip(2).ToList(), 1790f, 1890f, 50f, 50f, -4f);
+            Assert.Equal(Three, pick.Open.Value.From);
+        }
+
+        [Fact]
+        public void ZeroGivesNoChoice()
+        {
+            var pick = new ForkPick(0f);
+            var forks = new List<ForkChoice> { At(One, 2000f) };
+            Assert.Null(Drive(pick, forks, 3000f, 3100f, -4f).Side);
+            Assert.Null(pick.FirstOpen(forks));
+        }
+
+        [Fact]
+        public void SignsNameWhatTheRoadsDoNotShare()
+        {
+            Vector3 north = new Vector3(0f, 1f, 0f), east = new Vector3(1f, 0f, 0f), northeast = new Vector3(0.5f, 0.8f, 0f);
+            (string, string) Of(uint[] left, uint[] right, Vector3 a, Vector3 b) => ForkSign.NamesOf(left, right, a, b, n => "Road " + n);
+            Assert.Equal(("Road 1", "Road 2"), Of(new uint[] { 1 }, new uint[] { 2, 1 }, north, east));
+            Assert.Equal(("Road 1", "Road 3"), Of(new uint[] { 1, 2 }, new uint[] { 1, 3, 2 }, north, east));
+            Assert.Equal(("Road 1 North", "Road 1 East"), Of(new uint[] { 1, 2 }, new uint[] { 1, 2 }, north, east));
+            Assert.Equal(("Road 1 North", "Road 1 Northeast"), Of(new uint[] { 1 }, new uint[] { 1 }, north, northeast));
+            Assert.Equal(("Road 1 Left", "Road 1 Right"), Of(new uint[] { 1 }, new uint[] { 1 }, north, north));
+            Assert.Equal(("Left", "Road 2"), Of(Array.Empty<uint>(), new uint[] { 2 }, north, east));
+            Assert.Equal(("Left", "Right"), Of(Array.Empty<uint>(), Array.Empty<uint>(), north, north));
+        }
+
+        /// <summary>At every fork of the map, both signs say something else.</summary>
+        [Fact]
+        public void SignsOfTheMapsForksDiffer()
+        {
+            var same = new List<int>();
+            foreach (ForkChoice fork in Routes().SelectMany(r => r.Forks).GroupBy(f => f.From).Select(g => g.First()))
+            {
+                (string left, string right) = ForkSign.NamesOf(Map.NamesAhead(fork.LeftRoad, 4000f), Map.NamesAhead(fork.RightRoad, 4000f),
+                    Map.WayOf(fork.LeftRoad.Index, 600f, false), Map.WayOf(fork.RightRoad.Index, 600f, false), n => n.ToString("x8", CultureInfo.InvariantCulture));
+                if (left == right)
+                {
+                    same.Add(fork.From.Index);
+                }
+            }
+            Assert.True(same.Count == 0, "the same at the end of roads " + string.Join(", ", same));
         }
     }
 

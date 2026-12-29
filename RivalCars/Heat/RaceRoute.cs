@@ -14,6 +14,17 @@ namespace RivalCars.Heat
         public uint Street;
     }
 
+    /// <summary>A fork with a road to pick on each side, and no streets.</summary>
+    struct ForkChoice
+    {
+        /// <summary>The road that ends at the fork, and those that start there.</summary>
+        public MapRoad From, LeftRoad, RightRoad;
+        /// <summary>From the fork to the goal, m.</summary>
+        public float Left;
+        /// <summary>Of the route's own road: -1 for left, 1 for right.</summary>
+        public int Side;
+    }
+
     /// <summary>A race's roads over the road map, from the player to the goal. No game calls.</summary>
     sealed class RaceRoute
     {
@@ -31,6 +42,8 @@ namespace RivalCars.Heat
         readonly List<float> starts = new List<float>();
         /// <summary>By distance from the first road's start, m.</summary>
         readonly List<Fork> forks = new List<Fork>();
+        /// <summary>First to last.</summary>
+        readonly List<ForkChoice> choices = new List<ForkChoice>();
         /// <summary>From the first road's start, m.</summary>
         float startAlong, goalAlong;
         MapRoad goalRoad;
@@ -94,7 +107,20 @@ namespace RivalCars.Heat
         /// The same roads from left, m before the goal, and others after them, to be distance long, m, from there; as long as
         /// it gets where the roads end. Roads passed before can come again.
         /// </summary>
-        public RaceRoute Extended(float left, float distance, Random random)
+        public RaceRoute Extended(float left, float distance, Random random) => Grown(roads, left, distance, random);
+
+        /// <summary>
+        /// The same with another road from a fork on, whose choice is one of this route's. Null where the way to the fork has that
+        /// road already.
+        /// </summary>
+        public RaceRoute Taking(ForkChoice fork, MapRoad road, float left, float distance, Random random)
+        {
+            List<MapRoad> kept = roads.Take(roads.IndexOf(fork.From) + 1).ToList();
+            return kept.Contains(road) ? null : Grown(kept.Append(road).ToList(), left, distance, random);
+        }
+
+        /// <summary>From left, m before the goal, on; kept is the same as this route's up to there.</summary>
+        RaceRoute Grown(List<MapRoad> kept, float left, float distance, Random random)
         {
             const int Tries = 12;
             float along = Math.Max(0f, goalAlong - left);
@@ -104,7 +130,7 @@ namespace RivalCars.Heat
             for (int i = 0; i < Tries && !(best?.Length >= distance - 1f); i++)
             {
                 var route = new RaceRoute(map);
-                roads.Skip(first).ToList().ForEach(route.Add);
+                kept.Skip(first).ToList().ForEach(route.Add);
                 route.Grow(along - starts[first], distance, random);
                 best = best == null || route.Length > best.Length ? route : best;
             }
@@ -142,23 +168,24 @@ namespace RivalCars.Heat
             FindForks();
         }
 
-        /// <summary>Places on it from its start to the goal, up to most of them.</summary>
-        public List<Vector3> Line(int most)
+        /// <summary>Places on it from its start to the goal, or to the end of the road until, up to most of them.</summary>
+        public List<Vector3> Line(int most, MapRoad until = null)
         {
             var points = new List<Vector3>();
+            float end = Math.Min(goalAlong, EndOf(until));
             for (int r = 0; r < roads.Count; r++)
             {
                 for (int i = 0; i < roads[r].Nodes.Length; i++)
                 {
                     float at = starts[r] + roads[r].Along[i];
                     // A road starts at the last node of the one before.
-                    if (at >= startAlong && at < goalAlong && (i > 0 || r == 0))
+                    if (at >= startAlong && at < end && (i > 0 || r == 0))
                     {
                         points.Add(roads[r].Nodes[i].Position);
                     }
                 }
             }
-            points.Add(Goal);
+            points.Add(end < goalAlong ? until.Nodes[until.Nodes.Length - 1].Position : Goal);
             return RouteLine.Of(points, most);
         }
 
@@ -189,17 +216,40 @@ namespace RivalCars.Heat
         /// <summary>The same for a car facing either way.</summary>
         public float? LeftFor(Vector3 position, Vector3 way) => Left(position, way) ?? Left(position, -way);
 
-        /// <summary>The next fork before the goal; null for none, or off the route.</summary>
-        public Fork? NextFork(Vector3 position, Vector3 way)
+        /// <summary>From the first road's start to a road's end, m; the largest number for none, or one that's not on the route.</summary>
+        float EndOf(MapRoad road)
+        {
+            int at = road == null ? -1 : roads.IndexOf(road);
+            return at < 0 ? float.MaxValue : starts[at] + road.Length;
+        }
+
+        /// <summary>The forks where a road can be picked, for a car with left to go, m.</summary>
+        public List<ForkChoice> Choices(float left) => choices.Where(c => c.Left < left).ToList();
+
+        /// <summary>How far a place is to the right of the middle of the route's road, m; null off the route, or against it.</summary>
+        public float? SideAt(Vector3 position, Vector3 way)
+        {
+            if (!map.Find(position, Flatland.Flat(way), Reach, out MapRoad road, out float along, out _, r => roads.Contains(r)))
+            {
+                return null;
+            }
+            int node = Math.Max(1, Array.FindIndex(road.Along, a => a >= along));
+            Vector3 from = road.Nodes[node - 1].Position;
+            return Vector3.Dot(position - from, Flatland.Right(Flatland.Flat(road.Nodes[node].Position - from)));
+        }
+
+        /// <summary>The next fork before the goal, or before the end of the road until; null for none, or off the route.</summary>
+        public Fork? NextFork(Vector3 position, Vector3 way, MapRoad until = null)
         {
             float? along = Along(position, way);
-            int next = along.HasValue ? forks.FindIndex(f => f.Distance > along) : -1;
+            float end = EndOf(until);
+            int next = along.HasValue ? forks.FindIndex(f => f.Distance > along && f.Distance < end) : -1;
             return next < 0 ? (Fork?)null : new Fork { Distance = forks[next].Distance - along.Value, Side = forks[next].Side };
         }
 
-        /// <summary>The next forks before the goal, for the GPS; null off the route, or against it.</summary>
-        public List<GpsTurn> Turns(Vector3 position, Vector3 way, int most) => !(Along(position, way) is float along) ? null
-            : forks.Where(f => f.Distance > along).Take(most)
+        /// <summary>The next forks before the goal, or before the end of the road until, for the GPS; null off the route, or against it.</summary>
+        public List<GpsTurn> Turns(Vector3 position, Vector3 way, int most, MapRoad until = null) => !(Along(position, way) is float along) ? null
+            : forks.Where(f => f.Distance > along && f.Distance < EndOf(until)).Take(most)
                 .Select(f => new GpsTurn { Distance = f.Distance - along, Left = goalAlong - f.Distance, Kind = f.Side < 0 ? TurnKind.KeepLeft : f.Side > 0 ? TurnKind.KeepRight : TurnKind.Straight, Street = f.Street }).ToList();
 
         /// <summary>Gives the node a distance ahead on the route, m; null near the goal or past it. Null off the route.</summary>
@@ -244,8 +294,27 @@ namespace RivalCars.Heat
                 if (SideOf(roads[i - 1], roads[i]) is int side)
                 {
                     forks.Add(new Fork { Distance = starts[i], Side = side, Street = roads.Skip(i).Select(r => r.Name).FirstOrDefault(n => n != 0) });
+                    if (ChoiceAt(roads[i - 1], roads[i]) is ForkChoice choice)
+                    {
+                        choice.Left = goalAlong - starts[i];
+                        choices.Add(choice);
+                    }
                 }
             }
+        }
+
+        /// <summary>The road to take next and another that parts from it; null where only streets do.</summary>
+        ForkChoice? ChoiceAt(MapRoad from, MapRoad to)
+        {
+            foreach (MapRoad other in from.Next.Select(n => map.Roads[n]).Where(r => r != to && !r.LaneChange && !r.Street && !to.Street))
+            {
+                float side = Parting(to, other);
+                if (side != 0f)
+                {
+                    return new ForkChoice { From = from, LeftRoad = side < 0f ? other : to, RightRoad = side < 0f ? to : other, Side = side < 0f ? 1 : -1 };
+                }
+            }
+            return null;
         }
 
         /// <summary>Side of the road to take next among those that part from it; null where none does.</summary>

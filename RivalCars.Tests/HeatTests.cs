@@ -40,6 +40,7 @@ namespace RivalCars.Tests
                 Assert.Equal(Keys.None, c.Intro);
                 Assert.False(c.NoPolice);
                 Assert.Equal("", c.DuelRival);
+                Assert.Equal(new[] { 8f, 3f }, new[] { c.ForkArrow, c.ForkPick });
                 Assert.True(c.DuelIntro);
                 Assert.Equal(0.25f, c.DuelVolume);
                 Assert.Equal(new[] { 0.5f, 2500f, 0.5f, 300f, 200f, 120f }, new[] { c.JoinChance, c.JoinUntil, c.DuelChance, c.DuelEvery, c.DuelLead, c.DuelTime });

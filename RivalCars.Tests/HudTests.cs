@@ -418,8 +418,41 @@ namespace RivalCars.Tests
             Assert.EndsWith("3.4 km", Text(null, null, null));
         }
 
+        static ForkSign Fork(int side, bool picked, string chooser = "") => new ForkSign { Left = "Los Santos Freeway", Right = "Elysian Fields Fwy", Side = side, Picked = picked, Distance = 180f, Chooser = chooser };
+
+        [Fact]
+        public void AForkShowsBothRoadsUntilOneIsPicked()
+        {
+            HeatConfig config = HeatSettings.From("");
+            string[] Texts(ForkSign sign)
+            {
+                var draw = new RecordingDraw(config, Usual, false);
+                Show(draw, () => HeatHud.DrawFork(config, sign));
+                return draw.Items.Where(i => i.Name == "text").Select(i => i.Text).ToArray();
+            }
+            Assert.Equal(new[] { "LOS SANTOS FREEWAY", "ELYSIAN FIELDS FWY", "CHOOSE ROUTE   180 m" }, Texts(Fork(-1, false)));
+            Assert.Equal("SONOSHEE CHOOSES   180 m", Texts(Fork(0, false, "Sonoshee")).Last());
+            Assert.Equal(new[] { "LOS SANTOS FREEWAY", "KEEP LEFT   180 m" }, Texts(Fork(-1, true)));
+            Assert.Equal(new[] { "ELYSIAN FIELDS FWY", "KEEP RIGHT   180 m" }, Texts(Fork(1, true)));
+        }
+
+        [Fact]
+        public void OnlyTheSignOnThePlayersSideIsLit()
+        {
+            HeatConfig config = HeatSettings.From("");
+            int[] Shares(int side)
+            {
+                var draw = new RecordingDraw(config, Usual, true);
+                Show(draw, () => HeatHud.DrawFork(config, Fork(side, false)));
+                return new[] { "turn_keep_left", "turn_keep_right" }.Select(n => (int)draw.Items.Single(i => i.Name == n).Color.A).ToArray();
+            }
+            Assert.True(Shares(-1)[0] > Shares(-1)[1]);
+            Assert.True(Shares(1)[1] > Shares(1)[0]);
+            Assert.Equal(Shares(0)[0], Shares(0)[1]);
+        }
+
         /// <summary>A duel, ahead of the rival.</summary>
-        static RecordingDraw Dueling(float lead, bool textured = true)
+        static RecordingDraw Dueling(float lead, bool textured = true, ForkSign? fork = null)
         {
             HeatConfig config = HeatSettings.From("");
             var duel = new Duel(200f, 120f);
@@ -431,7 +464,11 @@ namespace RivalCars.Tests
                 HeatHud.DrawCompass(config, Stations(), 0, Vector3.Zero, 20f, null);
                 HeatHud.DrawScore(config, BarOf(new HeatMeter(config)), new RunScore(config, 0));
                 HeatHud.DrawDuel(config, duel);
-                HeatHud.DrawGps(config, Way(GpsAim.Forks, 3400f, Row(TurnKind.KeepLeft, 450f, "Los Santos Fwy"), Row(TurnKind.KeepRight, 1200f, "Olympic Fwy")));
+                if (fork.HasValue)
+                {
+                    HeatHud.DrawFork(config, fork.Value);
+                }
+                HeatHud.DrawGps(config, fork?.Picked == false ? new GpsView { Aim = GpsAim.Forks } : Way(GpsAim.Forks, 3400f, Row(TurnKind.KeepLeft, 450f, "Los Santos Fwy"), Row(TurnKind.KeepRight, 1200f, "Olympic Fwy")));
                 HeatHud.DrawCar(config, new RunRules(RunMode.Endless, 0), 0.9f, 1f);
                 HeatHud.DrawArrows(config, new[] { Arrow("Sonoshee", 0.12f, 60f) }, false);
             });
@@ -1027,7 +1064,7 @@ namespace RivalCars.Tests
         {
             string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "hud");
             Directory.CreateDirectory(folder);
-            foreach ((string name, RecordingDraw draw) in new[] { ("chase", Busy(Usual, true)), ("busted", Caught(Usual, true)), ("search", Search()), ("ramp", Ramp()), ("free-roam", FreeRoaming()), ("off-road", OffRoad()), ("arrows", Trailed()), ("pressure", Pressed()), ("duel", Dueling(85f)), ("duel-behind", Dueling(-120f)), ("start-1", Starting(0.12f)), ("start-2", Starting(0.42f)), ("start-3", Starting(0.72f)), ("start-4", Starting(2f)), ("count-3", Counting(2.6f, "Shift to 3")), ("count-go", Counting(-0.3f, null)), ("plain", Busy(Usual, false)), ("game-font", Busy(Usual, true, "[Hud]\nFont = Game\n")), ("no-health", Busy(Usual, true, "[Hud]\nCarHealth = Never\n")) })
+            foreach ((string name, RecordingDraw draw) in new[] { ("chase", Busy(Usual, true)), ("busted", Caught(Usual, true)), ("search", Search()), ("ramp", Ramp()), ("free-roam", FreeRoaming()), ("off-road", OffRoad()), ("arrows", Trailed()), ("pressure", Pressed()), ("duel", Dueling(85f)), ("duel-behind", Dueling(-120f)), ("fork-choose", Dueling(85f, true, Fork(-1, false))), ("fork-rival", Dueling(-60f, true, Fork(0, false, "Sonoshee"))), ("fork-picked", Dueling(85f, true, Fork(-1, true))), ("fork-right", Dueling(-60f, true, Fork(1, true))), ("start-1", Starting(0.12f)), ("start-2", Starting(0.42f)), ("start-3", Starting(0.72f)), ("start-4", Starting(2f)), ("count-3", Counting(2.6f, "Shift to 3")), ("count-go", Counting(-0.3f, null)), ("plain", Busy(Usual, false)), ("game-font", Busy(Usual, true, "[Hud]\nFont = Game\n")), ("no-health", Busy(Usual, true, "[Hud]\nCarHealth = Never\n")) })
             {
                 string[] rows = draw.Items.Select(i => string.Join("\t", new object[] { i.Name, i.X, i.Y, i.Width, i.Height, i.U1, i.V1, i.U2, i.V2, i.Color.R, i.Color.G, i.Color.B, i.Color.A, i.Layer, i.Text, i.Turn }
                     .Select(v => Convert.ToString(v, CultureInfo.InvariantCulture)))).ToArray();

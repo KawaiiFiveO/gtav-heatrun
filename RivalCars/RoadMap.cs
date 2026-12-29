@@ -316,6 +316,21 @@ namespace RivalCars
             return from + (to - from) * Math.Max(0f, Math.Min(1f, (along - road.Along[node - 1]) / Math.Max(0.1f, road.Along[node] - road.Along[node - 1])));
         }
 
+        /// <summary>Hashes of the names of a road and those after it, up to a distance, m, going straight on at forks; each once, in order.</summary>
+        public List<uint> NamesAhead(MapRoad road, float distance)
+        {
+            var names = new List<uint>();
+            var passed = new HashSet<MapRoad>();
+            for (float gone = 0f; gone < distance && passed.Add(road); gone += road.Length, road = Straightest(road.Next, road.Nodes[road.Nodes.Length - 1].Direction, false))
+            {
+                if (road.Name != 0 && !names.Contains(road.Name))
+                {
+                    names.Add(road.Name);
+                }
+            }
+            return names;
+        }
+
         /// <summary>The road a distance from a road's start is on, and the distance along that one, m.</summary>
         float GoOn(ref MapRoad road, float distance)
         {

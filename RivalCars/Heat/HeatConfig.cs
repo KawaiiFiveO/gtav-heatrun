@@ -163,6 +163,9 @@ namespace RivalCars.Heat
         public float RaceShortest, RaceLongest, GoalRadius, RaceLeave, RaceTimeout;
         /// <summary>A sign or an arrow shows the next fork or turn this long before it, s; 0 for never.</summary>
         public float ForkArrow;
+
+        /// <summary>In a duel, the first car picks the road this long before a fork, s; 0 for no choice.</summary>
+        public float ForkPick;
         /// <summary>At forks, that's the GPS's arrow in place of a road sign.</summary>
         public bool ForkGpsArrows;
         /// <summary>The HUD shows outside a run, too; and the key that turns it on and off.</summary>
@@ -404,6 +407,7 @@ namespace RivalCars.Heat
                 RaceLeave = Clamp(ini.GetValue("Race", "RaceLeave", 1000f), 100f, 10000f),
                 RaceTimeout = Clamp(ini.GetValue("Race", "RaceTimeout", 400f), 30f, 3600f),
                 ForkArrow = Clamp(ini.GetValue("Race", "ForkArrow", 8f), 0f, 60f),
+                ForkPick = Clamp(ini.GetValue("Race", "ForkPick", 3f), 0f, 10f),
                 ForkGpsArrows = ini.GetValue("Race", "ForkGpsArrows", false),
                 FreeHud = ini.GetValue("FreeRoam", "Hud", false),
                 FreeHudKey = KeyName.TryParse(ini.GetValue("FreeRoam", "Key", "Ctrl+Shift+F8"), out Keys freeKey) ? freeKey : Keys.None,

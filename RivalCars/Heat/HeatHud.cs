@@ -14,7 +14,7 @@ namespace RivalCars.Heat
     static class HeatHud
     {
         static readonly Color Plain = Color.White, Soft = Color.FromArgb(205, 210, 222), Dark = Color.FromArgb(12, 12, 20), Unlit = Color.FromArgb(200, 90, 94, 110),
-            Hot = Color.FromArgb(255, 30, 112), Safe = Color.FromArgb(60, 235, 205), Pink = Color.FromArgb(255, 110, 160), Money = Color.FromArgb(246, 236, 84), Bad = Color.FromArgb(255, 50, 50), Hurt = Color.FromArgb(255, 92, 92), Guide = Color.FromArgb(0, 138, 78), Own = Color.FromArgb(186, 104, 255), Warning = Color.FromArgb(255, 200, 0), Badge = Color.FromArgb(255, 70, 70), Calm = Color.FromArgb(70, 150, 255);
+            Hot = Color.FromArgb(255, 30, 112), Safe = Color.FromArgb(60, 235, 205), Pink = Color.FromArgb(255, 110, 160), Money = Color.FromArgb(246, 236, 84), Bad = Color.FromArgb(255, 50, 50), Hurt = Color.FromArgb(255, 92, 92), Guide = Color.FromArgb(0, 138, 78), Own = Color.FromArgb(186, 104, 255), Warning = Color.FromArgb(255, 200, 0), Badge = Color.FromArgb(255, 70, 70), Calm = Color.FromArgb(70, 150, 255), Blue = Color.FromArgb(40, 110, 255);
         /// <summary>Of bands.</summary>
         static readonly Color Shade = Color.FromArgb(165, Dark), HotBand = Color.FromArgb(190, 8, 78), SafeBand = Color.FromArgb(0, 112, 100), PlainBand = Color.FromArgb(62, 48, 255), BadBand = Color.FromArgb(176, 10, 22), MoneyBand = Color.FromArgb(104, 88, 0);
         /// <summary>Health shows in red under this.</summary>
@@ -429,6 +429,56 @@ namespace RivalCars.Heat
             string text = way + "   " + Compass.Distance(fork.Distance);
             Draw.Band(0f, y + Below, Draw.WidthOf(text, Letters) + 170f, 30f, Shade);
             Draw.Text(text, 0f, y + Below, Letters, Plain, Align.Center);
+        }
+
+        /// <summary>
+        /// At a fork of a duel, a sign for each road, pink for left and blue for right, with the one on the player's side lit while
+        /// they choose; then only the one that's picked.
+        /// </summary>
+        public static void DrawFork(HeatConfig config, ForkSign sign)
+        {
+            const float Row = 180f, Wide = 300f, Apart = 14f, Below = 46f, Letters = 14.8f;
+            Draw.At(config.CompassX, config.CompassY, config.HudScale);
+            foreach (int side in new[] { -1, 1 }.Where(s => !sign.Picked || s == sign.Side))
+            {
+                float left = sign.Picked ? -Wide / 2f : side < 0 ? -Apart / 2f - Wide : Apart / 2f;
+                DrawRoad(left, Row, Wide, side, side < 0 ? sign.Left : sign.Right, side == sign.Side);
+            }
+            string way = !sign.Picked ? sign.Chooser.Length > 0 ? sign.Chooser.ToUpperInvariant() + " CHOOSES" : "CHOOSE ROUTE" : sign.Side < 0 ? "KEEP LEFT" : "KEEP RIGHT";
+            string text = way + "   " + Compass.Distance(sign.Distance);
+            Draw.Band(0f, Row + Below, Draw.WidthOf(text, Letters) + 170f, 30f, Shade);
+            Draw.Text(text, 0f, Row + Below, Letters, Plain, Align.Center);
+        }
+
+        /// <summary>One of a fork's signs, from its left end, middle down; side is -1 for left and 1 for right.</summary>
+        static void DrawRoad(float x, float y, float wide, int side, string name, bool lit)
+        {
+            const float High = 46f, Edge = 2f, Arrow = 36f, Inside = 32f, Most = 16.5f, Least = 11f, Room = 14f;
+            Color color = side < 0 ? Hot : Blue;
+            float top = y - High / 2f;
+            if (lit)
+            {
+                foreach ((float around, int alpha) in new[] { (12f, 26), (8f, 40), (4f, 62) })
+                {
+                    Draw.Block(x - around, top - around, wide + 2f * around, High + 2f * around, Color.FromArgb(alpha, color));
+                }
+            }
+            Draw.Block(x, top, wide, High, Color.FromArgb(lit ? 235 : 105, color));
+            Color edge = Color.FromArgb(lit ? 245 : 110, Plain), letters = Color.FromArgb(lit ? 255 : 170, Plain);
+            Draw.Block(x, top, wide, Edge, edge);
+            Draw.Block(x, top + High - Edge, wide, Edge, edge);
+            Draw.Block(x, top + Edge, Edge, High - 2f * Edge, edge);
+            Draw.Block(x + wide - Edge, top + Edge, Edge, High - 2f * Edge, edge);
+            Draw.Texture(side < 0 ? "turn_keep_left" : "turn_keep_right", side < 0 ? x + Inside : x + wide - Inside, y, Arrow, Arrow, letters);
+            // Long names are smaller.
+            float free = wide - Inside - Arrow / 2f - 2f * Room, height = Most;
+            name = name.ToUpperInvariant();
+            while (height > Least && Draw.WidthOf(name, height) > free)
+            {
+                height -= 0.5f;
+            }
+            float shift = (Inside + Arrow / 2f) / 2f;
+            Draw.Text(Draw.Fit(name, height, free), x + wide / 2f - side * shift, y, height, letters, Align.Center);
         }
 
         /// <summary>The GPS's next turn, as a fork's sign or an arrow. alone is with no Heat, points, or race under the compass.</summary>

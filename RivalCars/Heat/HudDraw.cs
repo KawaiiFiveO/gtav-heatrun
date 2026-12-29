@@ -220,6 +220,21 @@ namespace RivalCars.Heat
             }
         }
 
+        /// <summary>A rectangle from its top left corner, behind text.</summary>
+        public void Block(float x, float y, float width, float height, Color color)
+        {
+            // The band's middle, which doesn't fade.
+            const float From = 0.49f, To = 0.51f;
+            if (Textured)
+            {
+                Put("band", originX + (x + width / 2f) * scale, originY + (y + height / 2f) * scale, width * scale, height * scale, From, 0f, To, 1f, color, Behind);
+            }
+            else
+            {
+                Fill(x, y, width, height, color);
+            }
+        }
+
         /// <summary>A strip that fades out to the right, from its left end, middle down; or with toLeft, to the left, from its right end.</summary>
         public void Strip(float x, float y, float width, float height, Color color, bool toLeft = false)
         {

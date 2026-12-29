@@ -38,6 +38,7 @@ Rivals spawn continuously on the freeways, while cops drive much faster and more
 They also take increased damage, so slam them into the walls, and keep driving nonstop!
 
 Sometimes, a single rival comes for a Duel, a 1v1 race with no finish line: get 200 m ahead to win.
+Whoever is ahead chooses the road at forks: drive on its side of the road to pick it.
 
 Drifts, jumps, and near misses with traffic also earn points.
 

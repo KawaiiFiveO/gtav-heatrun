@@ -8,13 +8,13 @@ namespace RivalCars.Heat
     static class RouteGuide
     {
         /// <summary>The game's limit isn't documented.</summary>
-        const int MostPoints = 60;
+        public const int MostPoints = 60;
         /// <summary>The HUD's color.</summary>
         const int Yellow = 12;
 
-        public static void Show(RaceRoute route, int width)
+        /// <summary>line has up to MostPoints.</summary>
+        public static void Show(IReadOnlyList<Vector3> line, int width)
         {
-            List<Vector3> line = route.Line(MostPoints);
             Function.Call(Hash.CLEAR_GPS_CUSTOM_ROUTE);
             Function.Call(Hash.START_GPS_CUSTOM_ROUTE, Yellow, true, true);
             foreach (Vector3 point in line)

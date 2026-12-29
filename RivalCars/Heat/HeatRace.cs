@@ -66,6 +66,13 @@ namespace RivalCars.Heat
         Race race;
         Duel duel;
         RaceJoin join;
+        /// <summary>Of a duel; null for other races.</summary>
+        ForkPick pick;
+        /// <summary>Signs of a duel's forks that are picked, by the road that ends there.</summary>
+        readonly Dictionary<MapRoad, ForkSign> picked = new Dictionary<MapRoad, ForkSign>();
+        /// <summary>The way shows up to the fork at its end, which isn't picked yet; null for all of it. And the names at the fork being chosen at.</summary>
+        MapRoad until, named;
+        (string Left, string Right) names;
         int nextExtension, nextDuelLog;
         Blip blip;
         Vector3? ownWaypoint;
@@ -142,6 +149,9 @@ namespace RivalCars.Heat
 
         /// <summary>The next fork, close enough to show; null for none.</summary>
         public Fork? Fork { get; private set; }
+
+        /// <summary>The next fork of a duel with a road to pick, or that's picked, close enough to show; null for none.</summary>
+        public ForkSign? Sign { get; private set; }
 
         /// <summary>Those still driving; none with no race on.</summary>
         public IReadOnlyList<Rival> Rivals => rivals.Where(IsDriving).ToList();
@@ -373,6 +383,9 @@ namespace RivalCars.Heat
             race = new Race(config, rivals.Count, hot);
             duel = alone && rivals.Count == 1 ? new Duel(config.DuelLead, config.DuelTime) : null;
             join = new RaceJoin(fleet.Random, config.JoinChance, config.JoinUntil);
+            pick = duel != null ? new ForkPick(config.ForkPick) : null;
+            picked.Clear();
+            until = pick?.FirstOpen(route.Choices(route.Length));
             nextExtension = now;
             nextDuelLog = now + DuelLogMs;
             Left = route.Length;
@@ -382,7 +395,7 @@ namespace RivalCars.Heat
                 Function.Call(Hash.SET_BLIP_SPRITE, blip.Handle, Flag);
             }
             way = route;
-            WayLine = way.Line(MostWayPoints);
+            WayLine = way.Line(MostWayPoints, until);
             guided = config.Guide != RaceGuide.None;
             ownWaypoint = guided && Game.IsWaypointActive ? World.WaypointPosition : (Vector3?)null;
             nextWaypoint = now;
@@ -390,7 +403,7 @@ namespace RivalCars.Heat
             if (GuidesByRoute(config))
             {
                 Function.Call(Hash.SET_WAYPOINT_OFF);
-                RouteGuide.Show(way, config.GuideWidth);
+                RouteGuide.Show(way.Line(RouteGuide.MostPoints, until), config.GuideWidth);
             }
             log(string.Format(CultureInfo.InvariantCulture, "{6}: {0} rivals, {1:0} m, {2} roads, to {3:0}, {4:0}{5}", rivals.Count, route.Length, route.Roads.Count, route.Goal.X, route.Goal.Y, hot ? ", hot" : "", duel != null ? "duel" : "race"));
             return true;
@@ -430,7 +443,7 @@ namespace RivalCars.Heat
         public static float ForkRange(float speed, HeatConfig config) => Math.Max(LeastForkRange, speed * config.ForkArrow);
 
         /// <summary>The next forks on the way to the goal; null for a player on none of the race's roads.</summary>
-        public List<GpsTurn> Turns(Vector3 position, Vector3 facing, int most) => way.Turns(position, facing, most);
+        public List<GpsTurn> Turns(Vector3 position, Vector3 facing, int most) => way.Turns(position, facing, most, until);
 
         /// <summary>One frame of a race.</summary>
         public RaceEnd Update(int now, float dt, Vehicle player, HeatConfig config)
@@ -482,7 +495,7 @@ namespace RivalCars.Heat
 
         Fork? ForkAhead(Vector3 at, Vector3 facing, float speed, HeatConfig config)
         {
-            Fork? next = config.ForkArrow > 0f ? way.NextFork(at, facing) : null;
+            Fork? next = config.ForkArrow > 0f ? way.NextFork(at, facing, until) : null;
             return next.HasValue && next.Value.Distance < ForkRange(speed, config) ? next : null;
         }
 
@@ -494,6 +507,7 @@ namespace RivalCars.Heat
             if (!gone)
             {
                 Extend(now, route.LeftFor(at, facing), route.LeftFor(rival.Car.Position, CopDriver.WayOf(rival.Car)), config);
+                PickRoad(player, rival, config);
             }
             float? own = route.LeftFor(at, facing), other = gone ? null : route.LeftFor(rival.Car.Position, CopDriver.WayOf(rival.Car));
             RaceEnd end = duel.Update(dt, own, other, gone ? 0f : rival.Car.Position.DistanceTo(at), gone);
@@ -523,6 +537,94 @@ namespace RivalCars.Heat
             return end;
         }
 
+        void ShowWay(HeatConfig config)
+        {
+            WayLine = way.Line(MostWayPoints, until);
+            if (GuidesByRoute(config))
+            {
+                RouteGuide.Show(way.Line(RouteGuide.MostPoints, until), config.GuideWidth);
+            }
+        }
+
+        /// <summary>Whoever is first picks the road at a duel's next fork, for both.</summary>
+        void PickRoad(Vehicle player, Rival rival, HeatConfig config)
+        {
+            Vector3 at = player.Position, facing = CopDriver.WayOf(player);
+            float? own = route.LeftFor(at, facing), other = route.LeftFor(rival.Car.Position, CopDriver.WayOf(rival.Car));
+            if (!own.HasValue && !other.HasValue)
+            {
+                Sign = null;
+                return;
+            }
+            float first = Math.Min(own ?? float.MaxValue, other ?? float.MaxValue), last = Math.Max(own ?? 0f, other ?? 0f);
+            List<ForkChoice> ahead = route.Choices(first);
+            if (pick.Update(ahead, own, other, player.Speed, rival.Car.Speed, route.SideAt(at, facing) ?? 0f) is int side)
+            {
+                ForkChoice fork = ahead[0];
+                (string Left, string Right) roads = NamesAt(fork);
+                RaceRoute next = side == fork.Side ? null : route.Taking(fork, side < 0 ? fork.LeftRoad : fork.RightRoad, last, DuelRoute + last - first, fleet.Random);
+                side = next == null ? fork.Side : side;
+                picked[fork.From] = new ForkSign { Left = roads.Left, Right = roads.Right, Side = side, Picked = true };
+                log(string.Format(CultureInfo.InvariantCulture, "duel: {0} picks {1}, {2}, {3:0} m before the fork, player {4:0} km/h, rival {5:0} km/h, lead {6:0} m{7}", pick.Mine ? "player" : "rival", side < 0 ? "left" : "right",
+                    side < 0 ? roads.Left : roads.Right, first - fork.Left, player.Speed * Rival.ToKmh, rival.Kmh, (other ?? first) - (own ?? first), next != null ? ", another route" : ""));
+                if (next != null)
+                {
+                    route = way = next;
+                    rival.RaceRoads = route.Roads;
+                    own = route.LeftFor(at, facing);
+                }
+                ahead = route.Choices(Math.Min(own ?? float.MaxValue, route.LeftFor(rival.Car.Position, CopDriver.WayOf(rival.Car)) ?? float.MaxValue));
+                until = pick.FirstOpen(ahead);
+                ShowWay(config);
+            }
+            else if (pick.FirstOpen(ahead) is MapRoad open ? open != until : until != null)
+            {
+                until = pick.FirstOpen(ahead);
+                ShowWay(config);
+            }
+            List<ForkChoice> shown = route.Choices(last);
+            foreach (MapRoad passed in picked.Keys.Where(r => !shown.Any(f => f.From == r)).ToList())
+            {
+                picked.Remove(passed);
+            }
+            Sign = own.HasValue && config.ForkArrow > 0f ? SignAt(own.Value, player.Speed, rival, config) : null;
+        }
+
+        /// <summary>For the player with left to go, m, at a speed, m/s.</summary>
+        ForkSign? SignAt(float left, float speed, Rival rival, HeatConfig config)
+        {
+            const float Seen = 2f;
+            float range = Math.Max(ForkRange(speed, config), speed * (config.ForkPick + Seen));
+            List<ForkChoice> own = route.Choices(left);
+            if (own.Count == 0 || left - own[0].Left > range)
+            {
+                return null;
+            }
+            if (picked.TryGetValue(own[0].From, out ForkSign sign))
+            {
+                sign.Distance = left - own[0].Left;
+                return sign;
+            }
+            if (!(pick.Open is ForkChoice open) || open.From != own[0].From)
+            {
+                return null;
+            }
+            (string Left, string Right) roads = NamesAt(open);
+            return new ForkSign { Left = roads.Left, Right = roads.Right, Side = pick.Mine ? pick.Side : 0, Distance = Math.Max(0f, pick.ToLine), Chooser = pick.Mine ? "" : rival.Name.Length > 0 ? rival.Name : "Rival" };
+        }
+
+        (string Left, string Right) NamesAt(ForkChoice fork)
+        {
+            const float Leads = 4000f, Heading = 600f;
+            if (named != fork.From)
+            {
+                named = fork.From;
+                names = ForkSign.NamesOf(fleet.Map.NamesAhead(fork.LeftRoad, Leads), fleet.Map.NamesAhead(fork.RightRoad, Leads),
+                    fleet.Map.WayOf(fork.LeftRoad.Index, Heading, false), fleet.Map.WayOf(fork.RightRoad.Index, Heading, false), n => GameApi.NameOfStreet(unchecked((int)n)));
+            }
+            return names;
+        }
+
         /// <summary>Makes the route of a duel longer before the leader gets to its end. own and other are what's left for both, m.</summary>
         void Extend(int now, float? own, float? other, HeatConfig config)
         {
@@ -544,11 +646,7 @@ namespace RivalCars.Heat
             }
             route = way = next;
             rivals[0].RaceRoads = route.Roads;
-            WayLine = way.Line(MostWayPoints);
-            if (GuidesByRoute(config))
-            {
-                RouteGuide.Show(way, config.GuideWidth);
-            }
+            ShowWay(config);
             log(string.Format(CultureInfo.InvariantCulture, "duel: route longer, {0:0} m, {1} roads, to {2:0}, {3:0}", route.Length, route.Roads.Count, route.Goal.X, route.Goal.Y));
         }
 
@@ -570,7 +668,7 @@ namespace RivalCars.Heat
             log(string.Format(CultureInfo.InvariantCulture, "race: {0}, {1:0} m to the goal", way == route ? "back on the route" : "another way", way.Left(at, facing) ?? 0f));
             if (config.Guide == RaceGuide.Route)
             {
-                RouteGuide.Show(way, config.GuideWidth);
+                RouteGuide.Show(way.Line(RouteGuide.MostPoints), config.GuideWidth);
             }
         }
 
@@ -613,6 +711,10 @@ namespace RivalCars.Heat
             WayLine = Array.Empty<Vector3>();
             race = null;
             duel = null;
+            pick = null;
+            picked.Clear();
+            until = null;
+            Sign = null;
             Joined = Array.Empty<Rival>();
             Fork = null;
             met = 0f;

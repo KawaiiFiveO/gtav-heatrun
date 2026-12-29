@@ -592,9 +592,14 @@ namespace RivalCars.Heat
         /// <summary>The next thing to steer for: a fork or a turn on the way, or the gap in a roadblock.</summary>
         void DrawWay(Entity target)
         {
-            const float BlockTime = 8f, LeastRange = 300f;
+            const float BlockTime = 8f, LeastRange = 300f, Same = 5f;
             Fork? block = police.BlockGap;
             GpsRow? turn = NextTurn(target);
+            ForkSign? sign = target is Vehicle ? race.Sign : null;
+            if (sign?.Picked == true && turn?.Distance < sign.Value.Distance - Same)
+            {
+                sign = null;
+            }
             if (block?.Distance > Math.Max(LeastRange, target.Speed * BlockTime))
             {
                 block = null;
@@ -605,9 +610,13 @@ namespace RivalCars.Heat
                 voices.Want(now, CopLine.Roadblock);
             }
             blockShown = block.HasValue;
-            if (block.HasValue && !(turn?.Distance < block.Value.Distance))
+            if (block.HasValue && !((sign?.Distance ?? turn?.Distance) < block.Value.Distance))
             {
                 HeatHud.DrawWay(config, block.Value, "ROADBLOCK, GAP ", race.On);
+            }
+            else if (sign.HasValue)
+            {
+                HeatHud.DrawFork(config, sign.Value);
             }
             else if (turn.HasValue)
             {
