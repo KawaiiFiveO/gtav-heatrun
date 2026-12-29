@@ -27,8 +27,9 @@ namespace RivalCars.Heat
         const int Most = 30;
 
         readonly Dictionary<int, Color> colors = new Dictionary<int, Color>();
+        readonly SortedDictionary<string, int> leftOut = new SortedDictionary<string, int>();
         List<GameBlip> shown = new List<GameBlip>();
-        int nextRead;
+        int nextRead, found;
 
         /// <summary>Police aren't on the minimap, by Radar Detector.</summary>
         static bool PoliceHidden => AppDomain.CurrentDomain.GetData(SharedData.PoliceHidden) is bool hidden && hidden;
@@ -42,6 +43,8 @@ namespace RivalCars.Heat
             if (now >= nextRead)
             {
                 nextRead = now + ReadMs;
+                found = 0;
+                leftOut.Clear();
                 shown = Nearest(Read(others, minimal), player, reach, Most);
             }
             foreach (GameBlip blip in shown)
@@ -56,6 +59,9 @@ namespace RivalCars.Heat
                 yield return mark;
             }
         }
+
+        /// <summary>For logs: the last read, with blips left out by reason.</summary>
+        public string Describe() => FormattableString.Invariant($"blips: {found} found, {shown.Count} near enough; left out: {(leftOut.Count == 0 ? "none" : string.Join(", ", leftOut.Select(p => p.Key + " " + p.Value)))}");
 
         public void Reset()
         {
@@ -74,18 +80,33 @@ namespace RivalCars.Heat
             bool policeHidden = PoliceHidden;
             foreach (Blip blip in World.GetAllBlips())
             {
+                found++;
                 int handle = blip.Handle, sprite = Function.Call<int>(Hash.GET_BLIP_SPRITE, handle), type = Function.Call<int>(Hash.GET_BLIP_INFO_ID_TYPE, handle);
-                if (type == Radius || !BlipLook.Shows(sprite) || (policeHidden && BlipLook.IsPolice(sprite)) || !BlipLook.OnMinimap(Function.Call<int>(Hash.GET_BLIP_INFO_ID_DISPLAY, handle)) || Function.Call<int>(Hash.GET_BLIP_ALPHA, handle) == 0)
+                if (type == Radius || !BlipLook.Shows(sprite) || (policeHidden && BlipLook.IsPolice(sprite)))
                 {
+                    LeaveOut("kind");
+                    continue;
+                }
+                int display = Function.Call<int>(Hash.GET_BLIP_INFO_ID_DISPLAY, handle);
+                if (!BlipLook.OnMinimap(display))
+                {
+                    LeaveOut("display " + display);
+                    continue;
+                }
+                if (Function.Call<int>(Hash.GET_BLIP_ALPHA, handle) == 0)
+                {
+                    LeaveOut("clear");
                     continue;
                 }
                 int entity = type <= LastEntity ? Function.Call<int>(Hash.GET_BLIP_INFO_ID_ENTITY_INDEX, handle) : 0;
                 if (entity != 0 && (others.Contains(entity) || !GameApi.Exists(entity)))
                 {
+                    LeaveOut("entity");
                     continue;
                 }
                 if (minimal && !BlipLook.IsMinimal(sprite, entity != 0 && type != Object, Function.Call<bool>(Hash.DOES_BLIP_HAVE_GPS_ROUTE, handle)))
                 {
+                    LeaveOut("minimal");
                     continue;
                 }
                 MapMark mark = BlipLook.MarkOf(sprite);
@@ -95,6 +116,8 @@ namespace RivalCars.Heat
                 yield return new GameBlip { Handle = handle, Entity = entity, Mark = mark, Flashes = Function.Call<bool>(Hash.IS_BLIP_FLASHING, handle) };
             }
         }
+
+        void LeaveOut(string why) => leftOut[why] = (leftOut.TryGetValue(why, out int count) ? count : 0) + 1;
 
         static Vector3 PlaceOf(int blip) => Function.Call<Vector3>(Hash.GET_BLIP_INFO_ID_COORD, blip);
 

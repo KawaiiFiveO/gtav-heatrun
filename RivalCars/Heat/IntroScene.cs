@@ -40,7 +40,7 @@ namespace RivalCars.Heat
         Model model;
         /// <summary>height is the front car's middle over the road, m.</summary>
         float time, speed, height, wanted, ownAlong, rivalAlong, ownOff, rivalOff, most, ownFrom;
-        int side, cam, loadUntil, nextClear, taken, removed;
+        int side, cam, loadUntil, nextClear, taken, removed, rendering, switches;
         /// <summary>The player is in front.</summary>
         bool ahead;
 
@@ -133,7 +133,7 @@ namespace RivalCars.Heat
             own = player;
             rival = other;
             time = most = 0f;
-            taken = removed = nextClear = 0;
+            taken = removed = nextClear = switches = 0;
             speed = player.Speed;
             height = Math.Max(0.2f, Math.Min(1.2f, Front.HeightAboveGround));
             ownFrom = path.Start;
@@ -213,9 +213,11 @@ namespace RivalCars.Heat
                     HideCamera();
                     time = MoveTime;
                     stage = Stage.Hold;
+                    rendering = Function.Call<int>(Hash.GET_RENDERING_CAM);
                 }
                 return false;
             }
+            WatchCamera();
             if (time < MoveTime + HoldTime)
             {
                 return false;
@@ -344,6 +346,14 @@ namespace RivalCars.Heat
             Function.Call(Hash.RENDER_SCRIPT_CAMS, true, false, 0, true, false, 0);
         }
 
+        /// <summary>For the log: camera switches during the countdown.</summary>
+        void WatchCamera()
+        {
+            int before = rendering;
+            rendering = Function.Call<int>(Hash.GET_RENDERING_CAM);
+            switches += rendering == before ? 0 : 1;
+        }
+
         void HideCamera()
         {
             if (cam != 0)
@@ -428,7 +438,7 @@ namespace RivalCars.Heat
                 rival.Led = false;
             }
             float apart = own.Exists() && rival.Car.Exists() ? own.Position.DistanceTo(rival.Car.Position) : 0f;
-            log(I($"intro: over, {why}, {time:0.0} s, {ownAlong - ownFrom:0} m, {speed * Rival.ToKmh:0} km/h, {apart:0.0} m apart, wanted {IntroCamera.LastGap:0}; most off the way after {Settled} s {most:0.00} m, last {ownOff:0.00} and {rivalOff:0.00} m; {removed} vehicles removed"));
+            log(I($"intro: over, {why}, {time:0.0} s, {ownAlong - ownFrom:0} m, {speed * Rival.ToKmh:0} km/h, {apart:0.0} m apart, wanted {IntroCamera.LastGap:0}; most off the way after {Settled} s {most:0.00} m, last {ownOff:0.00} and {rivalOff:0.00} m; {removed} vehicles removed; camera switched {switches} times in the countdown, last {rendering}"));
         }
 
         static string I(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);

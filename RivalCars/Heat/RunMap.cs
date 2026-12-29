@@ -24,7 +24,7 @@ namespace RivalCars.Heat
         readonly ScriptChanges scriptChanges = new ScriptChanges();
         readonly RunGps gps;
         readonly GameBlips blips;
-        int nextName;
+        int nextName, nextBlipLog;
         string street = "", areaName = "";
 
         public RunMap(Fleet fleet, CopFleet police, StationList stations, RaceSpots spots, HeatRace race, RunGps gps, HeatLog log, GameBlips blips = null)
@@ -50,7 +50,7 @@ namespace RivalCars.Heat
             mapWatch.Reset();
             scriptWatch.Reset();
             scriptChanges.Reset();
-            nextName = 0;
+            nextName = nextBlipLog = 0;
             blips?.Reset();
         }
 
@@ -101,12 +101,24 @@ namespace RivalCars.Heat
             {
                 var others = new HashSet<int>(fleet.Rivals.Select(r => r.Car.Handle)) { target.Handle };
                 scene.Marks.AddRange(blips.Marks(now, at, Math.Max(config.MapNear, config.MapFar), others, scene.Flash, config.FreeIcons == MapIcons.Minimal));
+                LogBlips(now, scene, config);
             }
             else if (config.CopBlips)
             {
                 MarkPolice(scene);
             }
             MapHud.Show(config, scene);
+        }
+
+        /// <summary>Outside a run.</summary>
+        void LogBlips(int now, MapScene scene, HeatConfig config)
+        {
+            const int BlipLogMs = 5000;
+            if (log.On && now >= nextBlipLog)
+            {
+                nextBlipLog = now + BlipLogMs;
+                log.Event(FormattableString.Invariant($"{blips.Describe()}; {scene.Marks.Count} marks, icons {config.FreeIcons}, heatrun.ytd {(HeatHud.Draw.Textured ? "loaded" : "not loaded")}, at {scene.Player.X:0}, {scene.Player.Y:0}"));
+            }
         }
 
         /// <summary>The waypoint, gas stations, and the race's goal or the race spots.</summary>

@@ -19,11 +19,13 @@ namespace RivalCars.Heat
         readonly StationList stations = new StationList();
         readonly RunGps gps;
         readonly RunMap map;
+        readonly HeatLog log;
         readonly HurtWatch hurt = new HurtWatch();
         bool failed;
 
         public FreeHud(Fleet fleet, CopFleet police, HeatRace race, HeatLog log)
         {
+            this.log = log;
             var spots = new RaceSpots();
             gps = new RunGps(fleet, stations, spots, race, log.Event);
             map = new RunMap(fleet, police, stations, spots, race, gps, log, new GameBlips());
@@ -56,6 +58,7 @@ namespace RivalCars.Heat
             if (!On)
             {
                 On = true;
+                log.On = config.Log;
                 map.Reset();
                 hurt.Reset();
             }
