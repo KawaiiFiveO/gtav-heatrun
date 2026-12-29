@@ -597,6 +597,19 @@ namespace RivalCars.Tests
             Assert.InRange(draw.Count, 40, 150);
         }
 
+        [Theory]
+        [InlineData("Always")]
+        [InlineData("Hurt")]
+        public void OnFootOnlyThePlayersHealthShows(string shown)
+        {
+            var draw = new RecordingDraw(HeatSettings.From("[Hud]\nCarHealth = " + shown + "\n"), Usual, false);
+            void Draw(float life) => HeatHud.DrawCar(HeatSettings.From("[Hud]\nCarHealth = " + shown + "\n"), new RunRules(RunMode.Endless, 0), null, life, true, default, 1f);
+            Show(draw, () => Draw(1f));
+            Assert.Empty(draw.Items);
+            Show(draw, () => Draw(0.6f));
+            Assert.Equal(new[] { "YOU" }, draw.Items.Where(i => i.Name == "text").Select(i => i.Text));
+        }
+
         [Fact]
         public void TheGpsMovesDownWhole()
         {

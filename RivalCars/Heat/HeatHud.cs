@@ -157,8 +157,9 @@ namespace RivalCars.Heat
         /// <summary>
         /// The run car's health, with the repairs left where they're counted; and the player's, on foot. sway is the map's, for over
         /// it. hurt is HurtWatch's, for a car's health that isn't always there: repairs then have its place, and it's over them.
+        /// car is null for the player's alone.
         /// </summary>
-        public static void DrawCar(HeatConfig config, RunRules rules, float car, float life, bool overMap = false, PointF sway = default, float hurt = 0f)
+        public static void DrawCar(HeatConfig config, RunRules rules, float? car, float life, bool overMap = false, PointF sway = default, float hurt = 0f)
         {
             const float Inside = 32f, Wide = 218f, High = 13f, Row = 24f;
             if (overMap)
@@ -170,7 +171,7 @@ namespace RivalCars.Heat
                 Draw.At(config.CarX, config.CarY, config.HudScale);
             }
             bool always = config.CarHealth == CarHealthShown.Always;
-            float shown = always ? 1f : config.CarHealth == CarHealthShown.Hurt ? hurt : 0f, y = 0f;
+            float shown = car == null ? 0f : always ? 1f : config.CarHealth == CarHealthShown.Hurt ? hurt : 0f, y = 0f;
             void Health()
             {
                 const float Icon = 30f;
@@ -182,7 +183,7 @@ namespace RivalCars.Heat
                 float before = Draw.Opacity;
                 Draw.Opacity *= shown;
                 Draw.Icon("wrench", Icon / 2f - 3f, y, Icon, color);
-                Draw.Bar(Inside, y, Wide, High, car, color);
+                Draw.Bar(Inside, y, Wide, High, car.Value, color);
                 Draw.Opacity = before;
                 y -= Row;
             }

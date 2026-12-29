@@ -14,7 +14,7 @@ namespace RivalCars.Heat
     {
         /// <summary>The weapon wheel works this long after a weapon key.</summary>
         const int WeaponMs = 1000;
-        const int Crosshair = 14, WeaponWheel = 19;
+        const int WeaponIcon = 2, Crosshair = 14, WeaponWheel = 19;
 
         /// <summary>Wanted stars, cash, cash in GTA Online, vehicle, area, vehicle class, street, and changes of cash.</summary>
         static readonly int[] Parts = { 1, 3, 4, 6, 7, 8, 9, 13 };
@@ -109,6 +109,11 @@ namespace RivalCars.Heat
             if (AimKeys.Any(Pressed))
             {
                 Function.Call(Hash.SHOW_HUD_COMPONENT_THIS_FRAME, Crosshair);
+                if (roaming)
+                {
+                    // With the ammo.
+                    Function.Call(Hash.SHOW_HUD_COMPONENT_THIS_FRAME, WeaponIcon);
+                }
             }
         }
 

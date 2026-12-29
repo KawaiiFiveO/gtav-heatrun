@@ -168,6 +168,8 @@ namespace RivalCars.Heat
         /// <summary>The HUD shows outside a run, too; and the key that turns it on and off.</summary>
         public bool FreeHud;
         public Keys FreeHudKey;
+        /// <summary>With FreeHud, the round map shows on foot, too.</summary>
+        public bool FreeOnFoot;
         public MapIcons FreeIcons;
         /// <summary>The GPS's list is this much lower outside a run, for wanted stars and money over it, as a share of the screen's height.</summary>
         public float FreeGpsDown;
@@ -401,6 +403,7 @@ namespace RivalCars.Heat
                 ForkGpsArrows = ini.GetValue("Race", "ForkGpsArrows", false),
                 FreeHud = ini.GetValue("FreeRoam", "Hud", false),
                 FreeHudKey = KeyName.TryParse(ini.GetValue("FreeRoam", "Key", "Ctrl+Shift+F8"), out Keys freeKey) ? freeKey : Keys.None,
+                FreeOnFoot = ini.GetValue("FreeRoam", "OnFoot", true),
                 FreeIcons = Enum.TryParse(ini.GetValue("FreeRoam", "Icons", "All").Trim(), true, out MapIcons icons) && Enum.IsDefined(typeof(MapIcons), icons) ? icons : MapIcons.All,
                 FreeCompassAlways = ini.GetValue("FreeRoam", "CompassAlways", false),
                 FreeGpsDown = Clamp(ini.GetValue("FreeRoam", "GpsDown", 8f), 0f, 50f) / 100f,

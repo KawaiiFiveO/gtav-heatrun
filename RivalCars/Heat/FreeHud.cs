@@ -7,7 +7,7 @@ namespace RivalCars.Heat
 {
     /// <summary>
     /// The HUD outside a run, on the road and with no mission: the round map with the game's blips, the compass, the car's health,
-    /// and the GPS, to the player's own waypoint only.
+    /// and the GPS, to the player's own waypoint only. On foot, the map and the player's health.
     /// </summary>
     sealed class FreeHud
     {
@@ -21,7 +21,7 @@ namespace RivalCars.Heat
         readonly RunMap map;
         readonly HeatLog log;
         readonly HurtWatch hurt = new HurtWatch();
-        bool failed;
+        bool failed, onFoot;
 
         public FreeHud(Fleet fleet, CopFleet police, HeatRace race, HeatLog log)
         {
@@ -37,20 +37,21 @@ namespace RivalCars.Heat
         /// <summary>Its textures are needed.</summary>
         public bool Wanted(HeatConfig config) => config.On && config.FreeHud && !failed;
 
-        public bool GpsSwitches(HeatConfig config) => On && config.Gps != GpsUse.Off && config.Gps != GpsUse.InRace;
+        public bool GpsSwitches(HeatConfig config) => On && !onFoot && config.Gps != GpsUse.Off && config.Gps != GpsUse.InRace;
 
         /// <summary>Turns the GPS on or off. Gives which, for the player to read.</summary>
         public string SwitchGps() => gps.Toggle();
 
-        /// <summary>The waypoint is all that the compass marks outside a run.</summary>
-        public static bool ShowsCompass(HeatConfig config, bool hasWaypoint) => config.ShowCompass && (hasWaypoint || config.FreeCompassAlways);
+        /// <summary>The waypoint is all that the compass marks outside a run; it's for driving there.</summary>
+        public static bool ShowsCompass(HeatConfig config, bool hasWaypoint, bool walking = false) => config.ShowCompass && ((hasWaypoint && !walking) || config.FreeCompassAlways);
 
         /// <summary>Call each frame outside a run.</summary>
         public void Update(int now, float dt, HeatConfig config)
         {
             Ped player = Game.Player.Character;
             Vehicle car = player.CurrentVehicle;
-            if (!Wanted(config) || !IsOnRoad(car) || player.IsDead || FreeRoam.Interruption() != null)
+            onFoot = car == null;
+            if (!Wanted(config) || !(onFoot ? ShowsOnFoot(player, config) : IsOnRoad(car)) || player.IsDead || FreeRoam.Interruption() != null)
             {
                 Stop();
                 return;
@@ -88,14 +89,16 @@ namespace RivalCars.Heat
 
         public void Retry() => failed = false;
 
+        /// <summary>car is null on foot.</summary>
         void Draw(int now, float dt, Ped player, Vehicle car, HeatConfig config)
         {
-            gps.Update(now, dt, car, new GpsNeeds { Health = 1f }, config);
-            if (ShowsCompass(config, gps.Waypoint.HasValue))
+            Entity target = (Entity)car ?? player;
+            gps.Update(now, dt, target, new GpsNeeds { Health = 1f }, config);
+            if (ShowsCompass(config, gps.Waypoint.HasValue, onFoot))
             {
-                HeatHud.DrawCompass(config, stations, now, car.Position, GameplayCamera.Rotation.Z, null, gps.Waypoint);
+                HeatHud.DrawCompass(config, stations, now, target.Position, GameplayCamera.Rotation.Z, null, gps.Waypoint);
             }
-            if (gps.NextTurn(car.Speed, config) is GpsRow turn)
+            if (gps.NextTurn(target.Speed, config) is GpsRow turn)
             {
                 HeatHud.DrawNext(config, turn, false, true);
             }
@@ -104,18 +107,30 @@ namespace RivalCars.Heat
             {
                 HeatHud.Draw.Opacity = HeatHud.Draw.MapOpacity(now, config.MapFadeIn);
                 // The ring flashes while police see the player.
-                map.Draw(now, dt, car, GameApi.WantedLevel() > 0 && !GameApi.PoliceSearching() ? Pursuit.Chase : Pursuit.Patrol, config);
+                map.Draw(now, dt, target, GameApi.WantedLevel() > 0 && !GameApi.PoliceSearching() ? Pursuit.Chase : Pursuit.Patrol, config);
             }
-            float health = Share(Math.Min(car.BodyHealth, car.EngineHealth) / 1000f);
-            hurt.Update(now, health, config.CarHealthTime);
+            float? health = null;
+            if (car == null)
+            {
+                hurt.Reset();
+            }
+            else
+            {
+                health = Share(Math.Min(car.BodyHealth, car.EngineHealth) / 1000f);
+                hurt.Update(now, health.Value, config.CarHealthTime);
+            }
             // Its place depends on the map.
             if (!HeatHud.Draw.AwaitsMap)
             {
                 HeatHud.DrawCar(config, NoRules, health, LifeOf(player), round, map.Sway, hurt.Shown);
             }
             HeatHud.Draw.Opacity = 1f;
-            HeatHud.DrawGps(config, gps.View, car.Position, GameplayCamera.Rotation.Z, config.FreeGpsDown);
+            HeatHud.DrawGps(config, gps.View, target.Position, GameplayCamera.Rotation.Z, config.FreeGpsDown);
         }
+
+        /// <summary>The game's minimap has plans of interiors, and maps of some minigames.</summary>
+        static bool ShowsOnFoot(Ped player, HeatConfig config) => config.FreeOnFoot && config.ShowMap && HeatHud.Draw.HasMap
+            && Function.Call<int>(Hash.GET_INTERIOR_FROM_ENTITY, player.Handle) == 0 && !Function.Call<bool>(Hash.IS_MINIGAME_IN_PROGRESS);
 
         static bool IsOnRoad(Vehicle car)
         {

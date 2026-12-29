@@ -85,6 +85,7 @@ namespace RivalCars.Tests
                 Assert.Empty(c.GpsPad);
                 Assert.False(c.PadComboOrder);
                 Assert.False(c.FreeHud);
+                Assert.True(c.FreeOnFoot);
                 Assert.Equal(0.08f, c.FreeGpsDown, 4);
                 Assert.False(c.FreeCompassAlways);
                 Assert.Equal(MapIcons.All, c.FreeIcons);
@@ -190,12 +191,14 @@ namespace RivalCars.Tests
         }
 
         [Theory]
-        [InlineData("", true, true)]
-        [InlineData("", false, false)]
-        [InlineData("[FreeRoam]\nCompassAlways = true\n", false, true)]
-        [InlineData("[FreeRoam]\nCompassAlways = true\n[Hud]\nCompass = false\n", true, false)]
-        public void OutsideARunTheCompassGoesByTheWaypoint(string ini, bool waypoint, bool shows) =>
-            Assert.Equal(shows, FreeHud.ShowsCompass(HeatSettings.From(ini), waypoint));
+        [InlineData("", true, false, true)]
+        [InlineData("", false, false, false)]
+        [InlineData("", true, true, false)]
+        [InlineData("[FreeRoam]\nCompassAlways = true\n", false, false, true)]
+        [InlineData("[FreeRoam]\nCompassAlways = true\n", false, true, true)]
+        [InlineData("[FreeRoam]\nCompassAlways = true\n[Hud]\nCompass = false\n", true, false, false)]
+        public void OutsideARunTheCompassGoesByTheWaypoint(string ini, bool waypoint, bool walking, bool shows) =>
+            Assert.Equal(shows, FreeHud.ShowsCompass(HeatSettings.From(ini), waypoint, walking));
 
         [Theory]
         [InlineData("minimal", MapIcons.Minimal)]
@@ -207,7 +210,8 @@ namespace RivalCars.Tests
         [Fact]
         public void ReadsTheHudOutsideARun()
         {
-            HeatConfig c = HeatSettings.From("[FreeRoam]\nHud = true\nKey = None\nGpsDown = 90\n");
+            HeatConfig c = HeatSettings.From("[FreeRoam]\nHud = true\nKey = None\nOnFoot = false\nGpsDown = 90\n");
+            Assert.False(c.FreeOnFoot);
             Assert.True(c.FreeHud);
             Assert.Equal(0.5f, c.FreeGpsDown);
             Assert.Equal(Keys.None, c.FreeHudKey);
