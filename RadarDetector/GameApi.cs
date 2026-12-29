@@ -334,6 +334,10 @@ namespace RadarDetector
             high = beams.GetResult<int>() != 0;
         }
 
+        /// <summary>How far the player presses the brake in a vehicle, 0 to 1, also while other mods turn that control off.</summary>
+        public static float BrakePedal() =>
+            Math.Max(Function.Call<float>(Hash.GET_CONTROL_NORMAL, 0, (int)Control.VehicleBrake), Function.Call<float>(Hash.GET_DISABLED_CONTROL_NORMAL, 0, (int)Control.VehicleBrake));
+
         /// <summary>Game date and time: month 0 to 11.</summary>
         public static void Clock(out int year, out int month, out int day, out int minuteOfDay)
         {

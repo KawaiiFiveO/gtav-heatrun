@@ -99,6 +99,8 @@ namespace RivalCars.Heat
         bool over;
         /// <summary>The headlights and time of day, as last logged.</summary>
         string lights;
+        /// <summary>Game time the brake pedal was last pressed, ms.</summary>
+        int brakedAt;
 
         /// <summary>dir is scripts/RivalCars/; readSettings has Rival Cars read its settings again.</summary>
         public HeatRunner(string iniPath, string dir, Fleet fleet, Spawner spawner, Action readSettings)
@@ -718,6 +720,7 @@ namespace RivalCars.Heat
             noPlace = null;
             over = false;
             lights = null;
+            brakedAt = now - 1000;
             stunts = new Stunts(config);
             stuntWatch = new StuntWatch(config);
             pursuit.End();
@@ -1339,7 +1342,7 @@ namespace RivalCars.Heat
             }
         }
 
-        /// <summary>Whether the player drives with the headlights off at night. A speed trap's reading tells police where they are, lights or not.</summary>
+        /// <summary>How visible the player drives. A speed trap's reading tells police where they are, lights or not.</summary>
         void LookAtLights(Ped player)
         {
             Vehicle ride = player.CurrentVehicle;
@@ -1357,8 +1360,12 @@ namespace RivalCars.Heat
                 lights = state;
                 log.Event(I($"{state}, {minute / 60}:{minute % 60:00}"));
             }
-            bool blind = night && !on && !high && now >= trapUntil;
-            police.Ride = new BlindRide { On = blind, Offends = blind && police.InView && OffenseOf(player, ride) != null };
+            // Kept a little longer than a cop's looks are apart, for a tap.
+            const int BrakeMs = 250;
+            const float Pressed = 0.05f;
+            brakedAt = GameApi.BrakePedal() > Pressed ? now : brakedAt;
+            bool blind = night && !on && !high;
+            police.Ride = new BlindRide { On = blind, Brakes = now >= brakedAt && now - brakedAt < BrakeMs, Clocked = now < trapUntil, Offends = blind && police.InView && OffenseOf(player, ride) != null };
         }
 
         /// <summary>What police on patrol would start a chase for now; null for nothing.</summary>

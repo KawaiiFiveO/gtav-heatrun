@@ -106,6 +106,9 @@ namespace RivalCars.Heat
         /// <summary>Police lose the player after this long out of sight, s.</summary>
         public float LostAfter;
 
+        /// <summary>Police on patrol, or searching, notice the player after this long in view, s.</summary>
+        public float SpotTime;
+
         /// <summary>
         /// With the headlights off at night, police on patrol see the player after this long in view, and those that search, s; and
         /// night, hours.
@@ -370,6 +373,7 @@ namespace RivalCars.Heat
                 RamRange = Clamp(ini.GetValue("Police", "RamRange", 50f), 20f, 150f),
                 PitSpin = Clamp(ini.GetValue("Police", "PitSpin", 60f), 0f, 360f) * (float)Math.PI / 180f,
                 CopProfiles = Names(ini.GetValue("Police", "CopProfiles", "fast, fast-straights, reckless")),
+                SpotTime = Clamp(ini.GetValue("Police", "SpotTime", 0.6f), 0f, 10f),
                 BlindTime = Clamp(ini.GetValue("Police", "BlindTime", 5f), 0f, 60f),
                 BlindSearchTime = Clamp(ini.GetValue("Police", "BlindSearchTime", 3f), 0f, 60f),
                 NightFrom = Clamp(ini.GetValue("Police", "NightFrom", 21f), 0f, 24f),

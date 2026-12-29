@@ -625,7 +625,7 @@ namespace RivalCars.Heat
             car.IsPositionFrozen = false;
             Cop cop = Make(car, officer, config, heat);
             // Its radar told it where the player is, headlights or not.
-            cop.Look(now, true, cop.Blind.Look(0f, true, false, false, false, config.BlindTime, config.LostAfter));
+            cop.Look(now, true, cop.Blind.Look(0f, true, false, false, false, true, config.SpotTime, config.LostAfter));
             cop.NextLook = now + HandedMs;
             cops.Add(cop);
             log(I($"cop {cop.Id} taken over from a speed trap: {car.DisplayName}"));
@@ -721,19 +721,19 @@ namespace RivalCars.Heat
             bool view = reaches
                 && (Function.Call<bool>(Hash.HAS_ENTITY_CLEAR_LOS_TO_ENTITY, cop.Body.Handle, target.Handle, MapAndObjects)
                     || GameApi.MapClear(cop.Body.Position + Vector3.WorldUp * Eyes, target.Position + Vector3.WorldUp * Eyes));
-            // Police already after the player see them as usual.
-            bool searching = state == Pursuit.Searching, blind = Ride.On && (searching || state == Pursuit.Patrol);
-            bool behind = Vector3.Dot(cop.Body.Position - target.Position, Flatland.Flat(target.Velocity)) < 0f;
-            float inView = cop.Blind.InView;
-            cop.Look(now, view, cop.Blind.Look(LookMs / 1000f, view, blind, searching || Ride.Offends, behind, searching ? config.BlindSearchTime : config.BlindTime, config.LostAfter));
+            bool searching = state == Pursuit.Searching, behind = Vector3.Dot(cop.Body.Position - target.Position, Flatland.Flat(target.Velocity)) < 0f;
+            // Those after the player already look for them; and brake lights can't be seen from the front.
+            bool brakes = Ride.On && Ride.Brakes && behind, atOnce = state == Pursuit.Chase || state == Pursuit.Escaping || Ride.Clocked || brakes;
+            float inView = cop.Blind.InView, time = !Ride.On ? config.SpotTime : searching ? config.BlindSearchTime : config.BlindTime;
+            cop.Look(now, view, cop.Blind.Look(LookMs / 1000f, view, Ride.On, searching || Ride.Offends, behind, atOnce, time, config.LostAfter));
             if (cop.Blind.Passed)
             {
                 Sneaked++;
                 log(I($"blind attack: past cop {cop.Id} after {inView:0.0} s in view, {state}, {target.Speed * ToKmh:0} km/h, cop {cop.Car.Speed * ToKmh:0} km/h"));
             }
-            else if (blind && cop.Sees && inView < config.BlindTime && cop.Blind.InView >= (searching ? config.BlindSearchTime : config.BlindTime))
+            else if (cop.Blind.Noticed && Ride.On && (searching || state == Pursuit.Patrol))
             {
-                log(I($"headlights off: cop {cop.Id} sees the player after {cop.Blind.InView:0.0} s in view"));
+                log(I($"headlights off: cop {cop.Id} sees the player after {cop.Blind.InView:0.0} s in view{(brakes ? ", by the brake lights" : Ride.Clocked ? ", by a speed trap" : "")}"));
             }
         }
 

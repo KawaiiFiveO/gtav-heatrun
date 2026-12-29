@@ -37,15 +37,15 @@ Heat level increases, the police get stronger, but you also earn more points.
 Rivals spawn continuously on the freeways, while cops drive much faster and more aggressively.
 They also take increased damage, so slam them into the walls, and keep driving nonstop!
 
+Drifts, jumps, and near misses with traffic also earn points.
+
 Sometimes, a single rival comes for a Duel, a 1v1 race with no finish line: get 200 m ahead to win.
 Whoever is ahead chooses the road at forks: drive on its side of the road to pick it.
 
 Some races are Free Races: they work the same at forks, and end when distance runs out.
 
-Drifts, jumps, and near misses with traffic also earn points.
-
 At night, turn your headlights off for a Blind Attack: police take 5 seconds to notice you.
-Speed past one before that to earn points. You won't see how far ahead or behind your rivals are.
+Speed past one before that to earn points. Brake lights reveal you to police behind you.
 
 In a race, follow a rival closely to fill their Pressure gauge. Once it's full, they're rattled:
 they may spin out in a curve or while dodging traffic, fall back, or be knocked loose with a bump.
@@ -58,7 +58,7 @@ Ctrl+F8 to switch between the three game modes:
 
 YOLO (default) - Getting Busted or Wasted ends your run. You have 5 repairs max.
 Endless - Getting Busted or Wasted respawns you at the nearest gas station.
-Dogfight - Duel Rivals, one after another, until you lose. Each win repairs 10%; there are no points or gas stations.
+Dogfight - Duel Rivals continuously until you lose. Each win repairs 10%; there are no points or gas stations.
 
 
 Warning

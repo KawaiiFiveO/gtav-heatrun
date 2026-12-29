@@ -42,7 +42,7 @@ namespace RivalCars.Tests
                 Assert.False(c.NoPolice);
                 Assert.Equal("", c.DuelRival);
                 Assert.Equal(new[] { 8f, 3f }, new[] { c.ForkArrow, c.ForkPick });
-                Assert.Equal(new[] { 5f, 3f, 21f, 5f, 200f }, new[] { c.BlindTime, c.BlindSearchTime, c.NightFrom, c.NightTo, c.BlindAttack });
+                Assert.Equal(new[] { 0.6f, 5f, 3f, 21f, 5f, 200f }, new[] { c.SpotTime, c.BlindTime, c.BlindSearchTime, c.NightFrom, c.NightTo, c.BlindAttack });
                 Assert.Equal(new[] { 10f, 0.1f }, new[] { c.DogfightBreak, c.DogfightRepair });
                 Assert.Equal(new[] { 0.5f, 7000f }, new[] { c.FreeChance, c.FreeLength });
                 Assert.True(c.DuelIntro);
@@ -428,16 +428,16 @@ namespace RivalCars.Tests
 
     public class BlindSightTests
     {
-        const float Look = 0.25f, Time = 5f, Memory = 3f;
+        const float Look = 0.2f, Spot = 0.6f, Time = 5f, Memory = 3f;
 
         /// <summary>For a time, s. Gives whether the cop saw the player at any look, and how often they got past it.</summary>
-        static (bool Seen, int Passed) Run(BlindSight cop, float time, bool view, bool blind = true, bool offends = true, bool behind = false)
+        static (bool Seen, int Passed) Run(BlindSight cop, float time, bool view, bool blind = true, bool offends = true, bool behind = false, bool atOnce = false)
         {
             bool seen = false;
             int passed = 0;
             for (float t = 0f; t < time - 0.01f; t += Look)
             {
-                seen |= cop.Look(Look, view, blind, offends, behind, Time, Memory);
+                seen |= cop.Look(Look, view, blind, offends, behind, atOnce, blind ? Time : Spot, Memory);
                 passed += cop.Passed ? 1 : 0;
             }
             return (seen, passed);
@@ -461,19 +461,54 @@ namespace RivalCars.Tests
             var cop = new BlindSight();
             Run(cop, 3f, true);
             Run(cop, 2f, false);
-            Assert.Equal((true, 0), Run(cop, 2.25f, true));
+            Assert.Equal((true, 0), Run(cop, 2.2f, true));
             Assert.Equal((false, 0), Run(cop, 5f, false, behind: true));
             // It starts over once it had no view for a while.
             Assert.Equal((false, 0), Run(cop, 4.5f, true));
         }
 
         [Fact]
-        public void HeadlightsOnAreSeenAtOnce()
+        public void HeadlightsOnAreSeenAtOnceAfterAWhileInView()
         {
             var cop = new BlindSight();
             Run(cop, 2f, true);
             Assert.Equal((true, 0), Run(cop, Look, true, false));
             Assert.Equal((true, 0), Run(cop, Look, true));
+            Assert.Equal((false, 0), Run(cop, 5f, false, behind: true));
+        }
+
+        [Fact]
+        public void AShortLookIsNotEnoughWithTheHeadlightsOn()
+        {
+            var cop = new BlindSight();
+            Assert.Equal((false, 0), Run(cop, 0.4f, true, false));
+            // Short looks add up, until the cop had no view for a while; and they give no points.
+            Run(cop, 1f, false, false);
+            Assert.True(cop.Look(Look, true, false, true, false, false, Spot, Memory) && cop.Noticed);
+            Assert.True(cop.Look(Look, true, false, true, false, false, Spot, Memory) && !cop.Noticed);
+            Run(cop, 4f, false, false);
+            Assert.Equal((false, 0), Run(cop, 0.4f, true, false));
+            Assert.Equal((false, 0), Run(cop, 5f, false, behind: true));
+        }
+
+        [Fact]
+        public void BrakeLightsAndCopsInAChaseNeedOneLook()
+        {
+            foreach (bool blind in new[] { false, true })
+            {
+                var cop = new BlindSight();
+                Assert.Equal((true, 0), Run(cop, Look, true, blind, atOnce: true));
+                Assert.Equal((true, 0), Run(cop, Look, true, blind));
+                Assert.Equal((false, 0), Run(cop, 5f, false, behind: true));
+            }
+        }
+
+        [Fact]
+        public void ALightShownInViewGivesNoPoints()
+        {
+            var cop = new BlindSight();
+            Assert.Equal((false, 0), Run(cop, Look, true, false));
+            Assert.Equal((false, 0), Run(cop, 2f, true));
             Assert.Equal((false, 0), Run(cop, 5f, false, behind: true));
         }
 
