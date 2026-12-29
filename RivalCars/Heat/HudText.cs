@@ -9,12 +9,17 @@ namespace RivalCars.Heat
     {
         public float X, Width;
         public float[] Cell;
+        /// <summary>Drawn this much farther down than HudFont.Row, by the height of capitals, for letters with a tail; and the cell's bottom then.</summary>
+        public float Tail, Bottom;
     }
 
     /// <summary>Texts in the font of heatrun.ytd, from the fewest pieces it has for them. No game calls.</summary>
     static class HudText
     {
-        const int MostKept = 300, Advance = 4;
+        const int MostKept = 300, Top = 1, Under = 3, Advance = 4;
+        /// <summary>Letters that reach under the cells of HudFont, which leave out rows where accents of others can be; and how far.</summary>
+        const string Tailed = "gjpqy";
+        const float TailRoom = 7f / 44f;
 
         sealed class Placed
         {
@@ -52,7 +57,8 @@ namespace RivalCars.Heat
                 foreach (string part in parts)
                 {
                     float[] cell = HudFont.Pieces[part];
-                    placed.Pieces.Add(new HudPiece { X = placed.Width - HudFont.Room, Width = cell[Advance] + 2f * HudFont.Room, Cell = cell });
+                    float tail = part.Any(c => Tailed.IndexOf(c) >= 0) ? TailRoom : 0f;
+                    placed.Pieces.Add(new HudPiece { X = placed.Width - HudFont.Room, Width = cell[Advance] + 2f * HudFont.Room, Cell = cell, Tail = tail, Bottom = cell[Under] + (cell[Under] - cell[Top]) * tail / HudFont.Row });
                     placed.Width += cell[Advance];
                 }
                 placed.Width += HudFont.Space;

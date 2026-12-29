@@ -1060,6 +1060,34 @@ namespace RivalCars.Tests
             Assert.Contains(plain.Items, i => i.Text != null && i.Text.StartsWith("HELICOPTER", StringComparison.Ordinal));
         }
 
+        [Theory]
+        [InlineData("o", 0f)]
+        [InlineData("G", 0f)]
+        [InlineData("g", 7f)]
+        [InlineData("p", 7f)]
+        [InlineData("y", 7f)]
+        public void LettersWithATailAreDrawnFartherDown(string letter, float texels)
+        {
+            // The font's capitals are 44 texels high, in a texture of 2048.
+            const float Capitals = 44f, High = 20f, Texture = 2048f;
+            RecordingDraw.Item Drawn(string text)
+            {
+                var draw = new RecordingDraw(HeatSettings.From(""), Usual, true);
+                Show(draw, () =>
+                {
+                    draw.At(0.5f, 0.5f, 1f);
+                    draw.Text(text, 0f, 0f, High, Color.White);
+                });
+                return draw.Items.Single();
+            }
+            RecordingDraw.Item plain = Drawn("H"), item = Drawn(letter);
+            float farther = (item.Y + item.Height / 2f - plain.Y - plain.Height / 2f) * 1080f;
+            Assert.Equal(texels / Capitals * High, farther, 2);
+            Assert.Equal(plain.Y - plain.Height / 2f, item.Y - item.Height / 2f, 4);
+            // At the same scale, down to the end of the tail.
+            Assert.Equal((plain.V2 - plain.V1) * Texture + texels, (item.V2 - item.V1) * Texture, 1);
+        }
+
         /// <summary>For references/hud/render.py, which makes pictures of the HUD from them.</summary>
         [Fact]
         public void WritesWhatItDraws()

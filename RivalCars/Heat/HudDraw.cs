@@ -326,7 +326,7 @@ namespace RivalCars.Heat
             }
             foreach (HudPiece piece in HudText.Pieces(text))
             {
-                Put(HudFont.Texture, left + (piece.X + piece.Width / 2f) * high, middle, piece.Width * high, HudFont.Row * high, piece.Cell[0], piece.Cell[1], piece.Cell[2], piece.Cell[3], color, Front);
+                Put(HudFont.Texture, left + (piece.X + piece.Width / 2f) * high, middle + piece.Tail / 2f * high, piece.Width * high, (HudFont.Row + piece.Tail) * high, piece.Cell[0], piece.Cell[1], piece.Cell[2], piece.Bottom, color, Front);
             }
         }
 
