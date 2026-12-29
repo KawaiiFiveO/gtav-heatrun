@@ -196,6 +196,15 @@ namespace RivalCars.Heat
         /// <summary>Takes a roadblock out of the way of a duel's start.</summary>
         public void RemoveRoadblock(HeatConfig config) => roadblock.Remove(config, "a duel starts");
 
+        /// <summary>How the player drives in this frame; set before Update.</summary>
+        public BlindRide Ride { get; set; }
+
+        /// <summary>A cop has the player in its view, seen or not.</summary>
+        public bool InView => Active.Any(c => c.HasView);
+
+        /// <summary>Cops that the player got past with the headlights off, in the last Update.</summary>
+        public int Sneaked { get; private set; }
+
         /// <summary>racing are the rivals of a race. Returns the takedowns since the last frame.</summary>
         public List<TakedownKind> Update(int now, float dt, Ped player, Pursuit state, IReadOnlyList<Rival> racing, HeatConfig config, int heat)
         {
@@ -223,6 +232,7 @@ namespace RivalCars.Heat
             }
             Inform(now, dt, target, state, config, heat);
             Reinforced = Rammed = Contact = false;
+            Sneaked = 0;
             Attack = null;
             waves.Update(dt, state == Pursuit.Chase && radio.Heard, Active.Count(), config.Cops[heat], config.WaveShortest, config.WaveLongest);
             float weather = fleet.Config.InRain(Function.Call<float>(Hash.GET_RAIN_LEVEL));
@@ -614,7 +624,8 @@ namespace RivalCars.Heat
             GameApi.Claim(officer);
             car.IsPositionFrozen = false;
             Cop cop = Make(car, officer, config, heat);
-            cop.Look(now, true);
+            // Its radar told it where the player is, headlights or not.
+            cop.Look(now, true, cop.Blind.Look(0f, true, false, false, false, config.BlindTime, config.LostAfter));
             cop.NextLook = now + HandedMs;
             cops.Add(cop);
             log(I($"cop {cop.Id} taken over from a speed trap: {car.DisplayName}"));
@@ -697,7 +708,7 @@ namespace RivalCars.Heat
             return !Function.Call<bool>(Hash.IS_ENTITY_TOUCHING_ENTITY, cop.Car.Handle, target.Handle) && (HitBy(cop.Car, player, false) || HitBy(cop.Officer, player, false));
         }
 
-        static void Look(Cop cop, int now, Entity target, Pursuit state, HeatConfig config, int heat)
+        void Look(Cop cop, int now, Entity target, Pursuit state, HeatConfig config, int heat)
         {
             if (now < cop.NextLook)
             {
@@ -707,9 +718,23 @@ namespace RivalCars.Heat
             cop.NextLook = now + LookMs;
             bool chasing = state == Pursuit.Chase && cop.Knows(now, config.LostAfter);
             bool reaches = CopSight.Reaches(cop.Body.Position, cop.Body.ForwardVector, target.Position, config.View[heat], config.RearView, chasing);
-            cop.Look(now, reaches
+            bool view = reaches
                 && (Function.Call<bool>(Hash.HAS_ENTITY_CLEAR_LOS_TO_ENTITY, cop.Body.Handle, target.Handle, MapAndObjects)
-                    || GameApi.MapClear(cop.Body.Position + Vector3.WorldUp * Eyes, target.Position + Vector3.WorldUp * Eyes)));
+                    || GameApi.MapClear(cop.Body.Position + Vector3.WorldUp * Eyes, target.Position + Vector3.WorldUp * Eyes));
+            // Police already after the player see them as usual.
+            bool searching = state == Pursuit.Searching, blind = Ride.On && (searching || state == Pursuit.Patrol);
+            bool behind = Vector3.Dot(cop.Body.Position - target.Position, Flatland.Flat(target.Velocity)) < 0f;
+            float inView = cop.Blind.InView;
+            cop.Look(now, view, cop.Blind.Look(LookMs / 1000f, view, blind, searching || Ride.Offends, behind, searching ? config.BlindSearchTime : config.BlindTime, config.LostAfter));
+            if (cop.Blind.Passed)
+            {
+                Sneaked++;
+                log(I($"blind attack: past cop {cop.Id} after {inView:0.0} s in view, {state}, {target.Speed * ToKmh:0} km/h, cop {cop.Car.Speed * ToKmh:0} km/h"));
+            }
+            else if (blind && cop.Sees && inView < config.BlindTime && cop.Blind.InView >= (searching ? config.BlindSearchTime : config.BlindTime))
+            {
+                log(I($"headlights off: cop {cop.Id} sees the player after {cop.Blind.InView:0.0} s in view"));
+            }
         }
 
         /// <summary>Orders for those not after a car: on patrol, by radio, in a search, and for a player on foot. knows is whether it sees the player in a chase.</summary>

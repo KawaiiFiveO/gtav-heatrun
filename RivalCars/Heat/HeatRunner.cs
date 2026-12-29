@@ -97,6 +97,8 @@ namespace RivalCars.Heat
         string noPlace;
         /// <summary>A lost duel ends the run in this frame.</summary>
         bool over;
+        /// <summary>The headlights and time of day, as last logged.</summary>
+        string lights;
 
         /// <summary>dir is scripts/RivalCars/; readSettings has Rival Cars read its settings again.</summary>
         public HeatRunner(string iniPath, string dir, Fleet fleet, Spawner spawner, Action readSettings)
@@ -396,9 +398,14 @@ namespace RivalCars.Heat
                 log.Event(I($"car flipped back, health {car.Health:0.00}"));
                 car.Flip();
             }
+            LookAtLights(player);
             foreach (TakedownKind kind in police.Update(now, dt, player, pursuit.State, race.Rivals, config, heat.Level))
             {
                 Take(kind);
+            }
+            for (int i = 0; i < police.Sneaked; i++)
+            {
+                Gain("Blind Attack", score.BlindAttack(heat.Level), false, RunSound.Points);
             }
             Entity target = (Entity)player.CurrentVehicle ?? player;
             if (!intro.On && police.UpdateRoadblock(now, dt, target, pursuit.State, race.Route, config, heat.Level))
@@ -504,7 +511,7 @@ namespace RivalCars.Heat
             {
                 if (race.Duel != null)
                 {
-                    HeatHud.DrawDuel(config, race.Duel, race.ForfeitIn);
+                    HeatHud.DrawDuel(config, race.Duel, race.ForfeitIn, police.Ride.On);
                 }
                 else
                 {
@@ -580,7 +587,7 @@ namespace RivalCars.Heat
             }
             IReadOnlyList<Rival> racing = race.Rivals;
             IEnumerable<RivalRow> near = meter.Leads.Where(l => !racing.Contains(l.Rival)).Select(l => new RivalRow { Name = l.Rival.Name, Car = l.Rival.CarName, Lead = l.Lead });
-            HeatHud.DrawRivals(config, fleet.Config.AdvantageX, fleet.Config.AdvantageY, RivalRow.Shown(race.Standings, near, Most), race.On);
+            HeatHud.DrawRivals(config, fleet.Config.AdvantageX, fleet.Config.AdvantageY, RivalRow.Shown(race.Standings, near, Most), race.On, On && police.Ride.On);
         }
 
         /// <summary>A rival's name over its car, in the HUD's style, with its gauge.</summary>
@@ -710,6 +717,7 @@ namespace RivalCars.Heat
             dogfight.Reset();
             noPlace = null;
             over = false;
+            lights = null;
             stunts = new Stunts(config);
             stuntWatch = new StuntWatch(config);
             pursuit.End();
@@ -1331,6 +1339,40 @@ namespace RivalCars.Heat
             }
         }
 
+        /// <summary>Whether the player drives with the headlights off at night. A speed trap's reading tells police where they are, lights or not.</summary>
+        void LookAtLights(Ped player)
+        {
+            Vehicle ride = player.CurrentVehicle;
+            if (ride == null || ride.Driver != player)
+            {
+                police.Ride = default;
+                return;
+            }
+            GameApi.Clock(out _, out _, out _, out int minute);
+            GameApi.Headlights(ride, out bool on, out bool high);
+            bool night = BlindRide.IsNight(minute, config.NightFrom, config.NightTo);
+            string state = I($"headlights {(on ? "on" : "off")}, high beams {(high ? "on" : "off")}, {(night ? "night" : "day")}");
+            if (state != lights)
+            {
+                lights = state;
+                log.Event(I($"{state}, {minute / 60}:{minute % 60:00}"));
+            }
+            bool blind = night && !on && !high && now >= trapUntil;
+            police.Ride = new BlindRide { On = blind, Offends = blind && police.InView && OffenseOf(player, ride) != null };
+        }
+
+        /// <summary>What police on patrol would start a chase for now; null for nothing.</summary>
+        string OffenseOf(Ped player, Entity target)
+        {
+            if (now >= nextRoad)
+            {
+                nextRoad = now + RoadMs;
+                int flags = GameApi.NodeFlags(target.Position);
+                onHighway = flags >= 0 && (flags & HighwayFlag) != 0;
+            }
+            return Offense.Of(heat.Level, target.Speed * ToKmh, onHighway, race.On, GameApi.IsShooting(player), GameApi.SinceHitPed(), GameApi.SinceHitVehicle(), config);
+        }
+
         /// <summary>Police on patrol go after the player only for an offense they see, or a speed trap.</summary>
         bool IsPursued(Ped player, Entity target)
         {
@@ -1338,13 +1380,7 @@ namespace RivalCars.Heat
             {
                 return police.PlayerSeen;
             }
-            if (now >= nextRoad)
-            {
-                nextRoad = now + RoadMs;
-                int flags = GameApi.NodeFlags(target.Position);
-                onHighway = flags >= 0 && (flags & HighwayFlag) != 0;
-            }
-            string offense = Offense.Of(heat.Level, target.Speed * ToKmh, onHighway, race.On, GameApi.IsShooting(player), GameApi.SinceHitPed(), GameApi.SinceHitVehicle(), config);
+            string offense = OffenseOf(player, target);
             if (offense != null)
             {
                 log.Event("police see " + offense);

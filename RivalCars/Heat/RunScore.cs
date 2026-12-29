@@ -81,6 +81,9 @@ namespace RivalCars.Heat
         /// <summary>Past a roadblock, through its gap or its cars: no combo, and no Heat bonus.</summary>
         public int Roadblock() => Add(config.Roadblock, 0);
 
+        /// <summary>Past a cop with the headlights off.</summary>
+        public int BlindAttack(int heat) => Add(config.BlindAttack, heat);
+
         public int RivalWreck(int heat) => Add(config.RivalWreck, heat);
 
         /// <summary>A rival that spins out or falls back by pressure.</summary>

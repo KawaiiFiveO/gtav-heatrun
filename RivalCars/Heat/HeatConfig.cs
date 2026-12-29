@@ -105,6 +105,15 @@ namespace RivalCars.Heat
         public float TrapSpeed;
         /// <summary>Police lose the player after this long out of sight, s.</summary>
         public float LostAfter;
+
+        /// <summary>
+        /// With the headlights off at night, police on patrol see the player after this long in view, and those that search, s; and
+        /// night, hours.
+        /// </summary>
+        public float BlindTime, BlindSearchTime, NightFrom, NightTo;
+
+        /// <summary>Points for getting past a cop with the headlights off.</summary>
+        public int BlindAttack;
         /// <summary>Police search for this long after that, s.</summary>
         public float SearchTime;
         /// <summary>Time between reports to police with no sight of the player, s, and the most a report is off, m.</summary>
@@ -361,6 +370,11 @@ namespace RivalCars.Heat
                 RamRange = Clamp(ini.GetValue("Police", "RamRange", 50f), 20f, 150f),
                 PitSpin = Clamp(ini.GetValue("Police", "PitSpin", 60f), 0f, 360f) * (float)Math.PI / 180f,
                 CopProfiles = Names(ini.GetValue("Police", "CopProfiles", "fast, fast-straights, reckless")),
+                BlindTime = Clamp(ini.GetValue("Police", "BlindTime", 5f), 0f, 60f),
+                BlindSearchTime = Clamp(ini.GetValue("Police", "BlindSearchTime", 3f), 0f, 60f),
+                NightFrom = Clamp(ini.GetValue("Police", "NightFrom", 21f), 0f, 24f),
+                NightTo = Clamp(ini.GetValue("Police", "NightTo", 5f), 0f, 24f),
+                BlindAttack = Points(ini, "BlindAttack", 200),
                 LostAfter = Clamp(ini.GetValue("Police", "LostAfter", 3f), 0.5f, 30f),
                 SearchTime = Clamp(ini.GetValue("Police", "SearchTime", 60f), 0f, 600f),
                 RadioEvery = Clamp(ini.GetValue("Police", "RadioEvery", 5f), 0.5f, 60f),

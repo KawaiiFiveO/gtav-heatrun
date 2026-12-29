@@ -61,11 +61,15 @@ namespace RivalCars.Heat
             }
         }
 
+        /// <summary>For a distance that's hidden.</summary>
+        const string NoLead = "---m";
+
         /// <summary>
         /// Rivals from a place down, 0 to 1 across and down the screen: those of a race with their place, and others faint in a
-        /// race, and outside one with SolidRivals off. The distance is teal with the player ahead, and pink behind.
+        /// race, and outside one with SolidRivals off. The distance is teal with the player ahead, and pink behind; it's hidden
+        /// with blind.
         /// </summary>
-        public static void DrawRivals(HeatConfig config, float x, float y, IReadOnlyList<RivalRow> rows, bool inRace)
+        public static void DrawRivals(HeatConfig config, float x, float y, IReadOnlyList<RivalRow> rows, bool inRace, bool blind = false)
         {
             const float Wide = 330f, High = 28f, Apart = 32f, Edge = 5f, Number = 20f, Names = 36f, Letters = 14.5f, Small = 10f, Space = 9f, End = 268f, Gap = 12f;
             Draw.At(x, y, config.HudScale);
@@ -76,7 +80,7 @@ namespace RivalCars.Heat
                 int alpha = solid ? 255 : 150;
                 Color Of(Color color) => Color.FromArgb(alpha, color);
                 Color side = row.Done ? Money : ahead ? Safe : Pink;
-                string lead = row.Done ? "GOAL" : I($"{(ahead ? "+" : "-")}{Math.Abs(row.Lead):0} m"), name = (row.Name.Length > 0 ? row.Name : "Rival").ToUpperInvariant();
+                string lead = row.Done ? "GOAL" : blind ? NoLead : I($"{(ahead ? "+" : "-")}{Math.Abs(row.Lead):0} m"), name = (row.Name.Length > 0 ? row.Name : "Rival").ToUpperInvariant();
                 Draw.Strip(0f, middle, Wide, High, Color.FromArgb(solid ? 185 : 110, Dark));
                 Draw.Fill(0f, middle - High / 2f, Edge, High, Of(side));
                 if (racing)
@@ -87,7 +91,7 @@ namespace RivalCars.Heat
                 Draw.Text(name, at, middle, Letters, Of(Plain));
                 at += Draw.WidthOf(name, Letters) + Space;
                 Draw.Text(Draw.Fit(row.Car.ToUpperInvariant(), Small, room - at), at, middle + 1.5f, Small, Color.FromArgb(alpha * 3 / 4, Soft));
-                Draw.Text(lead, End, middle, Letters, Of(side), Align.Right);
+                Draw.Text(lead, End, middle, Letters, Of(blind && !row.Done ? Soft : side), Align.Right);
                 middle += Apart;
             }
         }
@@ -396,9 +400,9 @@ namespace RivalCars.Heat
 
         /// <summary>
         /// A duel: the lead, over a bar that's full to the right as the player wins, and to the left as the rival does, and
-        /// the time left; in red with the time until it's forfeited, s, null for none.
+        /// the time left; in red with the time until it's forfeited, s, null for none. With blind, the lead is hidden.
         /// </summary>
-        public static void DrawDuel(HeatConfig config, Duel duel, float? forfeitIn = null)
+        public static void DrawDuel(HeatConfig config, Duel duel, float? forfeitIn = null, bool blind = false)
         {
             const float Letters = 17.4f, Wide = 240f, High = 11f, Side = 16f, Band = 560f;
             Draw.At(config.CompassX, config.CompassY, config.HudScale);
@@ -412,7 +416,7 @@ namespace RivalCars.Heat
             Color side = ahead ? Safe : Pink;
             int left = (int)Math.Ceiling(duel.TimeLeft);
             Draw.Band(0f, RaceRow, Band, 34f, Shade);
-            Draw.Text(I($"{(ahead ? "+" : "-")}{Math.Abs(duel.Lead):0} m"), -Wide / 2f - Side, RaceRow, Letters, side, Align.Right);
+            Draw.Text(blind ? NoLead : I($"{(ahead ? "+" : "-")}{Math.Abs(duel.Lead):0} m"), -Wide / 2f - Side, RaceRow, Letters, blind ? Soft : side, Align.Right);
             Draw.SideBar(-Wide / 2f, RaceRow, Wide, High, duel.Lead / duel.Win, side);
             Draw.Text(I($"{left / 60}:{left % 60:00}"), Wide / 2f + Side, RaceRow, Letters, Plain);
         }

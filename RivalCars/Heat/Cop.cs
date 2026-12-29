@@ -98,6 +98,12 @@ namespace RivalCars.Heat
         /// <summary>At the last look.</summary>
         public bool Sees { get; private set; }
 
+        /// <summary>The player is in its view, at the last look, seen or not.</summary>
+        public bool HasView { get; private set; }
+
+        /// <summary>For a player with the headlights off.</summary>
+        public BlindSight Blind { get; } = new BlindSight();
+
         /// <summary>Sent ahead of the player, to wait for them.</summary>
         public bool Ahead { get; set; }
 
@@ -131,8 +137,9 @@ namespace RivalCars.Heat
 
         public void Tell(int now) => toldAt = now;
 
-        public void Look(int now, bool sees)
+        public void Look(int now, bool view, bool sees)
         {
+            HasView = view;
             Sees = sees;
             seenAt = sees ? now : seenAt;
         }

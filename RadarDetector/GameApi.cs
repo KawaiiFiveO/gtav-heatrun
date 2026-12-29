@@ -324,6 +324,16 @@ namespace RadarDetector
             Function.Call(Hash.REPORT_CRIME, Game.Player.Handle, Speeding, threshold);
         }
 
+        /// <summary>The headlights and high beams are switched on, also when broken.</summary>
+        public static void Headlights(Vehicle car, out bool on, out bool high)
+        {
+            OutputArgument low = new OutputArgument(), beams = new OutputArgument();
+            Function.Call<bool>(Hash.GET_VEHICLE_LIGHTS_STATE, car.Handle, low, beams);
+            // As numbers: BOOL is 4 bytes.
+            on = low.GetResult<int>() != 0;
+            high = beams.GetResult<int>() != 0;
+        }
+
         /// <summary>Game date and time: month 0 to 11.</summary>
         public static void Clock(out int year, out int month, out int day, out int minuteOfDay)
         {

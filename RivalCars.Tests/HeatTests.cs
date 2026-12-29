@@ -42,6 +42,7 @@ namespace RivalCars.Tests
                 Assert.False(c.NoPolice);
                 Assert.Equal("", c.DuelRival);
                 Assert.Equal(new[] { 8f, 3f }, new[] { c.ForkArrow, c.ForkPick });
+                Assert.Equal(new[] { 5f, 3f, 21f, 5f, 200f }, new[] { c.BlindTime, c.BlindSearchTime, c.NightFrom, c.NightTo, c.BlindAttack });
                 Assert.Equal(new[] { 10f, 0.1f }, new[] { c.DogfightBreak, c.DogfightRepair });
                 Assert.Equal(new[] { 0.5f, 7000f }, new[] { c.FreeChance, c.FreeLength });
                 Assert.True(c.DuelIntro);
@@ -422,6 +423,86 @@ namespace RivalCars.Tests
                 // The game draws up to 399 rectangles in a frame.
                 Assert.True(ArrowShape.Of(side, 0.055f).Count + ArrowShape.Of(side, 0f).Count < 160);
             });
+        }
+    }
+
+    public class BlindSightTests
+    {
+        const float Look = 0.25f, Time = 5f, Memory = 3f;
+
+        /// <summary>For a time, s. Gives whether the cop saw the player at any look, and how often they got past it.</summary>
+        static (bool Seen, int Passed) Run(BlindSight cop, float time, bool view, bool blind = true, bool offends = true, bool behind = false)
+        {
+            bool seen = false;
+            int passed = 0;
+            for (float t = 0f; t < time - 0.01f; t += Look)
+            {
+                seen |= cop.Look(Look, view, blind, offends, behind, Time, Memory);
+                passed += cop.Passed ? 1 : 0;
+            }
+            return (seen, passed);
+        }
+
+        [Fact]
+        public void GettingPastInTimeGivesPointsOncePerCop()
+        {
+            var cop = new BlindSight();
+            Assert.Equal((false, 0), Run(cop, 4.5f, true));
+            // Out of view with the cop still ahead, such as behind a hill.
+            Assert.Equal((false, 0), Run(cop, 1f, false));
+            Assert.Equal((false, 1), Run(cop, 10f, false, behind: true));
+            Assert.Equal((false, 0), Run(cop, 2f, true));
+            Assert.Equal((false, 0), Run(cop, 10f, false, behind: true));
+        }
+
+        [Fact]
+        public void AfterTheTimeInViewTheCopSeesThePlayer()
+        {
+            var cop = new BlindSight();
+            Run(cop, 3f, true);
+            Run(cop, 2f, false);
+            Assert.Equal((true, 0), Run(cop, 2.25f, true));
+            Assert.Equal((false, 0), Run(cop, 5f, false, behind: true));
+            // It starts over once it had no view for a while.
+            Assert.Equal((false, 0), Run(cop, 4.5f, true));
+        }
+
+        [Fact]
+        public void HeadlightsOnAreSeenAtOnce()
+        {
+            var cop = new BlindSight();
+            Run(cop, 2f, true);
+            Assert.Equal((true, 0), Run(cop, Look, true, false));
+            Assert.Equal((true, 0), Run(cop, Look, true));
+            Assert.Equal((false, 0), Run(cop, 5f, false, behind: true));
+        }
+
+        [Fact]
+        public void NoPointsWithNothingToSeeOrNoView()
+        {
+            var cop = new BlindSight();
+            Run(cop, 2f, true, offends: false);
+            Assert.Equal((false, 0), Run(cop, 5f, false, behind: true));
+            Assert.Equal((false, 0), Run(new BlindSight(), 5f, false, behind: true));
+        }
+
+        [Theory]
+        [InlineData(21, 0, true)]
+        [InlineData(20, 59, false)]
+        [InlineData(0, 30, true)]
+        [InlineData(4, 59, true)]
+        [InlineData(5, 0, false)]
+        [InlineData(12, 0, false)]
+        public void NightGoesOverMidnight(int hour, int minute, bool night) => Assert.Equal(night, BlindRide.IsNight(hour * 60 + minute, 21f, 5f));
+
+        [Fact]
+        public void NightCanBeWithinADay() => Assert.Equal(new[] { false, true, false }, new[] { 0, 90, 300 }.Select(m => BlindRide.IsNight(m, 1f, 5f)));
+
+        [Fact]
+        public void PointsHaveTheHeatBonus()
+        {
+            var score = new RunScore(HeatSettings.From(""), 0);
+            Assert.Equal(new[] { 200, 700 }, new[] { score.BlindAttack(0), score.BlindAttack(5) });
         }
     }
 

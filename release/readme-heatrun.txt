@@ -44,6 +44,9 @@ Some races are Free Races: they work the same at forks, and end when distance ru
 
 Drifts, jumps, and near misses with traffic also earn points.
 
+At night, turn your headlights off for a Blind Attack: police take 5 seconds to notice you.
+Speed past one before that to earn points. You won't see how far ahead or behind your rivals are.
+
 In a race, follow a rival closely to fill their Pressure gauge. Once it's full, they're rattled:
 they may spin out in a curve or while dodging traffic, fall back, or be knocked loose with a bump.
 
@@ -55,7 +58,7 @@ Ctrl+F8 to switch between the three game modes:
 
 YOLO (default) - Getting Busted or Wasted ends your run. You have 5 repairs max.
 Endless - Getting Busted or Wasted respawns you at the nearest gas station.
-Dogfight - One Duel after another until you lose. Each win repairs 10% of your car; there are no points or gas stations.
+Dogfight - Duel Rivals, one after another, until you lose. Each win repairs 10%; there are no points or gas stations.
 
 
 Warning

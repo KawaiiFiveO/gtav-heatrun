@@ -418,6 +418,28 @@ namespace RivalCars.Tests
             Assert.EndsWith("3.4 km", Text(null, null, null));
         }
 
+        [Fact]
+        public void LeadsAreHiddenWithTheHeadlightsOff()
+        {
+            HeatConfig config = HeatSettings.From("");
+            var duel = new Duel(200f, 120f);
+            duel.Update(1f, 1000f, 1085f, 0f, false);
+            string[] Texts(bool blind)
+            {
+                var draw = new RecordingDraw(config, Usual, false);
+                Show(draw, () =>
+                {
+                    HeatHud.DrawDuel(config, duel, null, blind);
+                    HeatHud.DrawRivals(config, 0.02f, 0.16f, RivalRow.Order(500f, new[] { ("Sonoshee", "RX-7", 585f, false), ("Mercer", "NSX", 0f, true) }), true, blind);
+                });
+                return draw.Items.Where(i => i.Name == "text").Select(i => i.Text).ToArray();
+            }
+            Assert.Equal(2, Texts(true).Count(t => t == "---m"));
+            Assert.DoesNotContain(Texts(true), t => t.Contains("85"));
+            Assert.Contains("GOAL", Texts(true));
+            Assert.Equal(2, Texts(false).Count(t => t == "+85 m"));
+        }
+
         /// <summary>A duel of a Dogfight run, with a number of wins and an older best.</summary>
         static RecordingDraw Fighting(int wins, int best, bool textured = true)
         {
