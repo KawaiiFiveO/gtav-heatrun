@@ -40,6 +40,7 @@ namespace RivalCars.Heat
         readonly BestScores bests;
         readonly DuelRecords records;
         readonly DuelPlan duels = new DuelPlan();
+        readonly DuelWait duelWait = new DuelWait();
         readonly Dogfight dogfight = new Dogfight();
         readonly ForkSounds forkSounds = new ForkSounds();
         readonly RunVoices voices;
@@ -1016,13 +1017,33 @@ namespace RivalCars.Heat
         void CallNext(float dt)
         {
             dogfight.Update(dt, race.Busy);
-            if (dogfight.Due && race.CallDuel(now, Game.Player.Character))
+            if (dogfight.Due && race.CallDuel(now, Game.Player.Character) == null)
             {
                 log.Event("dogfight: rival called");
                 if (dogfight.Called())
                 {
                     Say("Duel ahead", MessageKind.Info, RunSound.Start);
                 }
+            }
+        }
+
+        /// <summary>Calls a rival once a duel is due, aside from Dogfight runs.</summary>
+        void CallDuel(float dt)
+        {
+            if (!duels.TimeUp)
+            {
+                duelWait.Reset();
+                return;
+            }
+            string held = race.On ? "race" : !pursuit.Free ? "chase" : !duels.Due ? "after a race" : race.CallDuel(now, Game.Player.Character);
+            if (duelWait.Update(dt, held) is string wait)
+            {
+                log.Event(wait);
+            }
+            if (held == null)
+            {
+                duels.Called();
+                Say("Duel ahead", MessageKind.Info, RunSound.Start);
             }
         }
 
@@ -1075,11 +1096,9 @@ namespace RivalCars.Heat
             {
                 CallNext(dt);
             }
-            else if (config.DuelEvery > 0f && (config.DuelChance > 0f || config.DuelRival.Length > 0) && duels.Due && pursuit.Free && race.CallDuel(now, Game.Player.Character))
+            else if (config.DuelEvery > 0f && (config.DuelChance > 0f || config.DuelRival.Length > 0))
             {
-                duels.Called();
-                log.Event("duel due, rival called");
-                Say("Duel ahead", MessageKind.Info, RunSound.Start);
+                CallDuel(dt);
             }
             if (race.Look(now, dt, ride, config, !pursuit.Free))
             {

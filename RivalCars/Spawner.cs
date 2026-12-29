@@ -41,6 +41,8 @@ namespace RivalCars
         /// <summary>Longest frames while loading, and from the first car on, ms; and the game's time to create cars.</summary>
         float slowestLoading, slowestAfter;
         readonly Stopwatch creating = new Stopwatch();
+        /// <summary>For logs: places that couldn't be used, by what was in the way.</summary>
+        readonly Dictionary<string, int> blocked = new Dictionary<string, int>();
 
         public Spawner(Fleet fleet, Action<string> log)
         {
@@ -51,6 +53,9 @@ namespace RivalCars
 
         /// <summary>Rivals of the last call.</summary>
         public List<Rival> Called { get; } = new List<Rival>();
+
+        /// <summary>For logs: how the last call ended.</summary>
+        public string CallResult { get; private set; } = "";
 
         /// <summary>Rivals don't come the other way.</summary>
         public bool SameWayOnly { get; set; }
@@ -120,6 +125,7 @@ namespace RivalCars
 
         void Choose(int now, Ped player, int count, RivalName first = null)
         {
+            blocked.Clear();
             for (int i = 0; i < count; i++)
             {
                 RivalName name = (i == 0 ? first : null) ?? fleet.PickName(cars.Select(c => c.Name));
@@ -203,7 +209,12 @@ namespace RivalCars
 
         void End(string result, bool done)
         {
-            log("spawn: " + result);
+            string described = result + (done || blocked.Count == 0 ? "" : "; " + string.Join(", ", blocked.OrderByDescending(b => b.Value).Select(b => I($"{b.Key} {b.Value}"))));
+            log("spawn: " + described);
+            if (called)
+            {
+                CallResult = described;
+            }
             if (forced && !done)
             {
                 GameApi.Notify("~b~Rival Cars~w~: " + result + ".");
@@ -228,6 +239,7 @@ namespace RivalCars
             (float least, float most) = SpawnPlan.Distance(kind);
             if (!Roads.Nearest(at.Position, at.ForwardVector, out RoadNode node))
             {
+                Block("no road at the player");
                 return found;
             }
             float walked = 0f, last = -Gap, speed = cars.Max(c => StartSpeed(c, at, out _));
@@ -240,14 +252,25 @@ namespace RivalCars
                     continue;
                 }
                 RoadNode spot = node;
-                if ((kind != SpawnKind.Oncoming || Opposite(node, out spot)) && Free(spot, at) && ClearAhead(spot, speed))
+                string by = kind == SpawnKind.Oncoming && !Opposite(node, out spot) ? "no other side" : BlockedBy(spot, at) ?? (ClearAhead(spot, speed) ? null : "traffic ahead");
+                if (by == null)
                 {
                     found.Add(spot);
                     last = walked;
                 }
+                else
+                {
+                    Block(by);
+                }
+            }
+            if (found.Count < cars.Count && walked < most)
+            {
+                Block(I($"road ends after {walked:0} m"));
             }
             return found;
         }
+
+        void Block(string by) => blocked[by] = (blocked.TryGetValue(by, out int count) ? count : 0) + 1;
 
         /// <summary>The other direction's side of the road at a node.</summary>
         static bool Opposite(RoadNode node, out RoadNode other)
@@ -261,11 +284,14 @@ namespace RivalCars
             return GameApi.ClosestRoad(node.Position, out int forward, out int against, out _) && forward > 0 && against > 0;
         }
 
-        bool Free(RoadNode spot, Entity at)
+        /// <summary>What's wrong with a place, aside from traffic ahead of it; null for nothing.</summary>
+        string BlockedBy(RoadNode spot, Entity at)
         {
             Vector3 position = spot.Beside(LaneOffset);
-            return position.DistanceTo(at.Position) < fleet.Config.Range - RangeLeft && !World.GetNearbyVehicles(position, Clear).Any(v => v.Exists())
-                && (forced || position.DistanceTo(at.Position) > Unnoticed || !PlayerView.Sees(position));
+            float away = position.DistanceTo(at.Position);
+            return away >= fleet.Config.Range - RangeLeft ? "too far"
+                : World.GetNearbyVehicles(position, Clear).Any(v => v.Exists()) ? "vehicle there"
+                : !forced && away <= Unnoticed && PlayerView.Sees(position) ? "in sight" : null;
         }
 
         /// <summary>No vehicle too close ahead for a spawn at speed, m/s.</summary>
@@ -307,6 +333,7 @@ namespace RivalCars
             if (driver == null)
             {
                 car?.Delete();
+                Block("car not created");
                 return false;
             }
             Rival rival = fleet.Add(car, driver, choice.Style, choice.Name);

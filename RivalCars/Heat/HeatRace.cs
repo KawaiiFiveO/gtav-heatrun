@@ -194,15 +194,14 @@ namespace RivalCars.Heat
         }
 
         /// <summary>
-        /// Has one rival come ahead for a duel, the fleet's DuelRival where it's set. False off the freeway, too slow, with a race
-        /// or a challenger on, or with DuelRival on the road already.
+        /// Has one rival come ahead for a duel, the fleet's DuelRival where it's set. Gives why none can be called, null when one
+        /// is.
         /// </summary>
-        public bool CallDuel(int now, Ped player)
+        public string CallDuel(int now, Ped player)
         {
-            Vehicle car = player.CurrentVehicle;
-            if (Busy || spawner.Busy || spot >= 0 || (!DuelsOnly && Challenged) || car == null || car.Speed < DuelSpeed || !CopDriver.OnMap(fleet, car))
+            if (HoldsDuel(player.CurrentVehicle) is string why)
             {
-                return false;
+                return why;
             }
             // One that raced already is only on the way out.
             foreach (Rival old in fleet.Rivals.Where(r => fleet.IsForDuels(r) && raced.Contains(r.Id) && !PlayerView.Sees(r.Car.Position)).ToList())
@@ -211,13 +210,23 @@ namespace RivalCars.Heat
             }
             if (fleet.Rivals.Any(fleet.IsForDuels))
             {
-                return false;
+                return "DuelRival on the road";
             }
             spawner.Call(now, player, 1, true, fleet.DuelName);
             calledAt = now;
             duelCalled = true;
-            return true;
+            return null;
         }
+
+        string HoldsDuel(Vehicle car) =>
+            On ? "race"
+            : calledAt >= 0 ? "called rivals"
+            : spawner.Busy ? "rival loading"
+            : spot >= 0 ? "race spot"
+            : !DuelsOnly && Challenged ? "challenger"
+            : car == null ? "no car"
+            : car.Speed < DuelSpeed ? "slow"
+            : !CopDriver.OnMap(fleet, car) ? "off the freeways" : null;
 
         /// <summary>A rival is on its way to challenge the player, or does.</summary>
         bool Challenged => fleet.Rivals.Any(r => IsDriving(r) && r.Challenger != null && r.Challenger.Active && r.Time < ChallengeTime);
@@ -366,11 +375,15 @@ namespace RivalCars.Heat
                 calledAt = -1;
                 duelCalled = false;
                 LetGo();
-                if (forDuel)
+                if (here.Count == 0)
                 {
-                    log(here.Count == 0 ? "duel: no rival came" : "duel: the player isn't there");
+                    log((forDuel ? "duel: no rival came: " : "race: no rivals came: ") + spawner.CallResult);
                 }
-                else if (!atSpot)
+                else
+                {
+                    log("duel: the player isn't there");
+                }
+                if (!forDuel && !atSpot)
                 {
                     fleet.Say("No rivals came");
                 }

@@ -882,6 +882,52 @@ namespace RivalCars.Tests
             Assert.False(plan.Due);
             Assert.InRange(UntilDue(plan), 19f, 21f);
         }
+
+        [Fact]
+        public void TimeIsUpAlsoDuringARace()
+        {
+            var plan = new DuelPlan();
+            plan.Reset(Every);
+            Assert.False(plan.TimeUp);
+            UntilDue(plan, true);
+            Assert.True(plan.TimeUp);
+            Assert.False(plan.Due);
+        }
+    }
+
+    public class DuelWaitTests
+    {
+        /// <summary>What's logged while something holds the duel back for a time, s.</summary>
+        static List<string> Hold(DuelWait wait, string by, int time) => Enumerable.Range(0, time * 2).Select(_ => wait.Update(0.5f, by)).Where(t => t != null).ToList();
+
+        [Fact]
+        public void ACallTellsWhatHeldItBackLongestFirst()
+        {
+            var wait = new DuelWait();
+            Assert.Empty(Hold(wait, "race", 10));
+            Assert.Empty(Hold(wait, "chase", 30));
+            Assert.Empty(Hold(wait, "race", 5));
+            Assert.Equal("duel due, rival called after 45 s: chase 30 s, race 15 s", wait.Update(0.5f, null));
+        }
+
+        [Fact]
+        public void EachWaitIsItsOwn()
+        {
+            var wait = new DuelWait();
+            Assert.Equal("duel due, rival called", wait.Update(0.5f, null));
+            Hold(wait, "race", 10);
+            wait.Update(0.5f, null);
+            Assert.Equal("duel due, rival called", wait.Update(0.5f, null));
+            Hold(wait, "race", 50);
+            wait.Reset();
+            Assert.Empty(Hold(wait, "slow", 50));
+        }
+
+        [Fact]
+        public void ALongWaitIsLoggedEachMinute()
+        {
+            Assert.Equal(new[] { "duel due for 60 s, held back by: slow 60 s", "duel due for 120 s, held back by: slow 120 s" }, Hold(new DuelWait(), "slow", 150));
+        }
     }
 
     public class RaceJoinTests

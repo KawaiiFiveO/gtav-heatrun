@@ -24,7 +24,10 @@ namespace RivalCars.Heat
             rest = racing ? Rest : Math.Max(0f, rest - dt);
         }
 
-        public bool Due => left <= 0f && rest <= 0f;
+        public bool Due => TimeUp && rest <= 0f;
+
+        /// <summary>Due, or only held back by a race or the rest after it.</summary>
+        public bool TimeUp => left <= 0f;
 
         /// <summary>A rival was called for one, which may not come.</summary>
         public void Called() => left = Again;
