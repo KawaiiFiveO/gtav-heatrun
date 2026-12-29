@@ -7,13 +7,15 @@ namespace RivalCars.Heat
     {
         readonly HeatConfig config;
         readonly int oldBest;
+        readonly bool points;
         int comboEnd;
         /// <summary>Of a point, from excess Heat, and from stunts.</summary>
         float rest, stuntRest;
 
-        /// <summary>best is the most winnings of a run in the same mode.</summary>
-        public RunScore(HeatConfig config, int best)
+        /// <summary>best is the most winnings of a run in the same mode; with points false, wins of duels count in their place.</summary>
+        public RunScore(HeatConfig config, int best, bool points = true)
         {
+            this.points = points;
             this.config = config;
             Best = oldBest = best;
         }
@@ -22,8 +24,28 @@ namespace RivalCars.Heat
 
         public int Winnings { get; private set; }
 
-        /// <summary>Most winnings of a run, this one included.</summary>
+        /// <summary>Most winnings or wins of a run, this one included.</summary>
         public int Best { get; private set; }
+
+        public bool HasPoints => points;
+
+        /// <summary>Duels won, with no points.</summary>
+        public int Wins { get; private set; }
+
+        /// <summary>What the best is of.</summary>
+        public int Total => points ? Winnings : Wins;
+
+        /// <summary>This run is the best so far.</summary>
+        public bool IsBest => Total > oldBest;
+
+        public void Win()
+        {
+            Wins++;
+            Best = Math.Max(Best, Wins);
+        }
+
+        /// <summary>For the player to read.</summary>
+        public static string WinsText(int wins) => wins == 1 ? "1 win" : wins.ToString(System.Globalization.CultureInfo.InvariantCulture) + " wins";
 
         /// <summary>Cashing out now makes this run the best.</summary>
         public bool CanBeatBest => oldBest > 0 && Winnings <= oldBest && Winnings + Stakes > oldBest;
@@ -101,9 +123,9 @@ namespace RivalCars.Heat
             return points;
         }
 
-        int Add(float points, int heat)
+        int Add(float gained, int heat)
         {
-            int added = (int)Math.Round(points * (1f + config.HeatBonus * heat));
+            int added = points ? (int)Math.Round(gained * (1f + config.HeatBonus * heat)) : 0;
             Stakes += added;
             return added;
         }

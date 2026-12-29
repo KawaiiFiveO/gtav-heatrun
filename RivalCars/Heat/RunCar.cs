@@ -130,6 +130,16 @@ namespace RivalCars.Heat
             Function.Call(Hash.SET_VEHICLE_ENGINE_ON, Car.Handle, true, true, false);
         }
 
+        /// <summary>Repairs a share of its health; dents stay.</summary>
+        public void Mend(float share)
+        {
+            if (IsUsable)
+            {
+                Car.BodyHealth = Math.Min(Full, Car.BodyHealth + Full * share);
+                Car.EngineHealth = Math.Min(Full, Math.Max(0f, Car.EngineHealth) + Full * share);
+            }
+        }
+
         /// <summary>Puts the car back on its wheels where it is, with its damage.</summary>
         public void Flip()
         {

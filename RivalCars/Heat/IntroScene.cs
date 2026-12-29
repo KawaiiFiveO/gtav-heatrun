@@ -45,6 +45,8 @@ namespace RivalCars.Heat
         float time, speed, height, wanted, ownAlong, rivalAlong, ownOff, rivalOff, most, ownFrom;
         int side, cam, loadUntil, nextClear, taken, removed;
         IntroWatch watch;
+        /// <summary>Cars that take no damage until the end, and did before.</summary>
+        List<Vehicle> guarded = new List<Vehicle>();
         /// <summary>The player is in front.</summary>
         bool ahead;
 
@@ -100,10 +102,9 @@ namespace RivalCars.Heat
 
         public static bool IsAhead(Vehicle player, Vehicle other) => Vector3.Dot(player.Position - other.Position, CopDriver.WayOf(player)) > 0f;
 
-        /// <summary>The first frame. inFront is for the player in front of the rival. Gives why it can't start, null when it does.</summary>
-        public string Start(Vehicle player, Rival other, RaceRoute route, bool inFront)
+        /// <summary>Why it can't start here, null when it can, for a player in front of the rival or behind; changes nothing in the game.</summary>
+        public string Check(Vehicle player, Rival other, RaceRoute route, bool inFront)
         {
-            stage = Stage.None;
             ahead = inFront;
             Vector3 at = player.Position, way = CopDriver.WayOf(player);
             if (route == null || !fleet.Map.Find(at, way, RaceRoute.Join, out MapRoad road, out float along))
@@ -136,6 +137,20 @@ namespace RivalCars.Heat
             {
                 return I($"No room for the cars after {wall:0} m");
             }
+            return null;
+        }
+
+        /// <summary>
+        /// The first frame. inFront is for the player in front of the rival, and safe for no damage to both cars until the end.
+        /// Gives why it can't start, null when it does.
+        /// </summary>
+        public string Start(Vehicle player, Rival other, RaceRoute route, bool inFront, bool safe = false)
+        {
+            stage = Stage.None;
+            if (Check(player, other, route, inFront) is string why)
+            {
+                return why;
+            }
             own = player;
             rival = other;
             time = most = 0f;
@@ -148,6 +163,9 @@ namespace RivalCars.Heat
             // With the debug key, its challenge would go on, and start a duel right after.
             rival.Challenger?.Cancel();
             rival.Led = true;
+            guarded = (safe ? new[] { own, rival.Car } : Array.Empty<Vehicle>()).Where(c => !c.IsInvincible).ToList();
+            guarded.ForEach(c => c.IsInvincible = true);
+            Vector3 at = player.Position;
             cam = Function.Call<int>(Hash.CREATE_CAM_WITH_PARAMS, "DEFAULT_SCRIPTED_CAMERA", at.X, at.Y, at.Z, 0f, 0f, 0f, IntroCamera.Fov, false, 2);
             Function.Call(Hash.DISPLAY_HUD, false);
             watch = new IntroWatch("animation", cam);
@@ -456,6 +474,8 @@ namespace RivalCars.Heat
                 return;
             }
             HideCamera();
+            guarded.Where(c => c.Exists()).ToList().ForEach(c => c.IsInvincible = false);
+            guarded.Clear();
             if (rival.Car.Exists())
             {
                 rival.Led = false;

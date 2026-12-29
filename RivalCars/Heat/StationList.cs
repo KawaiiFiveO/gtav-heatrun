@@ -15,7 +15,10 @@ namespace RivalCars.Heat
         /// <summary>By station, game time it was last used, ms.</summary>
         readonly Dictionary<int, int> used = new Dictionary<int, int>();
 
-        public int Count => stations.Count;
+        /// <summary>Can be used, and show; false in a run with none. Nearest works with both.</summary>
+        public bool Open { get; set; } = true;
+
+        public int Count => Open ? stations.Count : 0;
 
         /// <summary>Empty when the file can't be read.</summary>
         public static StationList Load(string path)
@@ -55,11 +58,11 @@ namespace RivalCars.Heat
         public bool IsGarage(int station) => stations[station].Garage;
 
         /// <summary>The station within reach of a place, m; -1 for none.</summary>
-        public int At(Vector3 place, float reach) => stations.FindIndex(s => s.Middle.DistanceTo2D(place) <= reach && Math.Abs(s.Middle.Z - place.Z) < 6f);
+        public int At(Vector3 place, float reach) => !Open ? -1 : stations.FindIndex(s => s.Middle.DistanceTo2D(place) <= reach && Math.Abs(s.Middle.Z - place.Z) < 6f);
 
         /// <summary>The nearest stations, up to count, nearest first.</summary>
         public List<int> Nearby(Vector3 place, int count) =>
-            Enumerable.Range(0, stations.Count).OrderBy(i => Vector3.DistanceSquared2D(stations[i].Middle, place)).Take(count).ToList();
+            Enumerable.Range(0, Count).OrderBy(i => Vector3.DistanceSquared2D(stations[i].Middle, place)).Take(count).ToList();
 
         public void Use(int station, int now) => used[station] = now;
 

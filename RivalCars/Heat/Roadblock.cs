@@ -318,6 +318,16 @@ namespace RivalCars.Heat
         }
 
         /// <summary>Deletes it.</summary>
+        /// <summary>The next one comes after the usual time.</summary>
+        public void Remove(HeatConfig config, string why)
+        {
+            if (Exists)
+            {
+                Remove(why);
+                timer.Done(config.RoadblockEvery);
+            }
+        }
+
         public void Remove(string why)
         {
             if (!Exists)

@@ -202,6 +202,9 @@ namespace RivalCars.Heat
         /// <summary>Longest time between duels, s; 0 for only those by a challenge.</summary>
         public float DuelEvery;
 
+        /// <summary>In Dogfight, from a win until the next rival comes, s; and share of the car's health that a win repairs.</summary>
+        public float DogfightBreak, DogfightRepair;
+
         /// <summary>Share of races with a fork on their way whose first car picks the road at forks; and their length, m.</summary>
         public float FreeChance, FreeLength;
 
@@ -432,6 +435,8 @@ namespace RivalCars.Heat
                 JoinChance = Percent(ini, "Race", "JoinChance", 50f) / 100f,
                 JoinUntil = Clamp(ini.GetValue("Race", "JoinUntil", 2.5f), 0f, 20f) * 1000f,
                 DuelChance = Percent(ini, "Race", "DuelChance", 50f) / 100f,
+                DogfightBreak = Clamp(ini.GetValue("Dogfight", "DogfightBreak", 10f), 0f, 600f),
+                DogfightRepair = Percent(ini, "Dogfight", "DogfightRepair", 10f) / 100f,
                 FreeChance = Percent(ini, "Race", "FreeChance", 50f) / 100f,
                 FreeLength = Clamp(ini.GetValue("Race", "FreeLength", 7f), 2f, 30f) * 1000f,
                 DuelEvery = Clamp(ini.GetValue("Race", "DuelEvery", 300f), 0f, 7200f),

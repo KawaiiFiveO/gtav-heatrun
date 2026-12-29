@@ -418,6 +418,38 @@ namespace RivalCars.Tests
             Assert.EndsWith("3.4 km", Text(null, null, null));
         }
 
+        /// <summary>A duel of a Dogfight run, with a number of wins and an older best.</summary>
+        static RecordingDraw Fighting(int wins, int best, bool textured = true)
+        {
+            HeatConfig config = HeatSettings.From("");
+            var score = new RunScore(config, best, false);
+            Enumerable.Range(0, wins).ToList().ForEach(i => score.Win());
+            var draw = new RecordingDraw(config, Usual, textured);
+            Show(draw, () =>
+            {
+                HeatHud.DrawCompass(config, new StationList(), 0, Vector3.Zero, 20f, null);
+                HeatHud.DrawScore(config, BarOf(new HeatMeter(config)), score);
+                HeatHud.DrawRivals(config, 0.02f, 0.16f, RivalRow.Order(0f, new[] { ("Sonoshee", "RX-7", 85f, false) }), true);
+                var duel = new Duel(200f, 120f);
+                duel.Update(36f, 1000f, 1085f, 0f, false);
+                HeatHud.DrawDuel(config, duel);
+                HeatHud.DrawCar(config, new RunRules(RunMode.Dogfight, 0), 0.9f, 1f);
+            });
+            return draw;
+        }
+
+        [Fact]
+        public void ADogfightShowsWinsAndTheBest()
+        {
+            string[] Texts(int wins, int best) => Fighting(wins, best, false).Items.Where(i => i.Name == "text").Select(i => i.Text).ToArray();
+            Assert.Contains("WINS", Texts(0, 0));
+            Assert.DoesNotContain("BEST", Texts(0, 0));
+            Assert.DoesNotContain("STAKE", Texts(3, 12));
+            Assert.Contains("12", Texts(3, 12));
+            Color Best(int wins) => Fighting(wins, 4, false).Items.Last(i => i.Text == Math.Max(wins, 4).ToString(CultureInfo.InvariantCulture)).Color;
+            Assert.NotEqual(Best(3), Best(5));
+        }
+
         static ForkSign Fork(int side, bool picked, string chooser = "") => new ForkSign { Left = "Los Santos Freeway", Right = "Elysian Fields Fwy", Side = side, Picked = picked, Distance = 180f, Chooser = chooser };
 
         [Fact]
@@ -1094,7 +1126,7 @@ namespace RivalCars.Tests
         {
             string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "hud");
             Directory.CreateDirectory(folder);
-            foreach ((string name, RecordingDraw draw) in new[] { ("chase", Busy(Usual, true)), ("busted", Caught(Usual, true)), ("search", Search()), ("ramp", Ramp()), ("free-roam", FreeRoaming()), ("off-road", OffRoad()), ("arrows", Trailed()), ("pressure", Pressed()), ("duel", Dueling(85f)), ("duel-behind", Dueling(-120f)), ("fork-choose", Dueling(85f, true, Fork(-1, false))), ("fork-rival", Dueling(-60f, true, Fork(0, false, "Sonoshee"))), ("fork-picked", Dueling(85f, true, Fork(-1, true))), ("fork-right", Dueling(-60f, true, Fork(1, true))), ("start-1", Starting(0.12f)), ("start-2", Starting(0.42f)), ("start-3", Starting(0.72f)), ("start-4", Starting(2f)), ("count-3", Counting(2.6f, "Shift to 3")), ("count-go", Counting(-0.3f, null)), ("plain", Busy(Usual, false)), ("game-font", Busy(Usual, true, "[Hud]\nFont = Game\n")), ("no-health", Busy(Usual, true, "[Hud]\nCarHealth = Never\n")) })
+            foreach ((string name, RecordingDraw draw) in new[] { ("chase", Busy(Usual, true)), ("busted", Caught(Usual, true)), ("search", Search()), ("ramp", Ramp()), ("free-roam", FreeRoaming()), ("off-road", OffRoad()), ("arrows", Trailed()), ("pressure", Pressed()), ("duel", Dueling(85f)), ("duel-behind", Dueling(-120f)), ("dogfight", Fighting(3, 12)), ("fork-choose", Dueling(85f, true, Fork(-1, false))), ("fork-rival", Dueling(-60f, true, Fork(0, false, "Sonoshee"))), ("fork-picked", Dueling(85f, true, Fork(-1, true))), ("fork-right", Dueling(-60f, true, Fork(1, true))), ("start-1", Starting(0.12f)), ("start-2", Starting(0.42f)), ("start-3", Starting(0.72f)), ("start-4", Starting(2f)), ("count-3", Counting(2.6f, "Shift to 3")), ("count-go", Counting(-0.3f, null)), ("plain", Busy(Usual, false)), ("game-font", Busy(Usual, true, "[Hud]\nFont = Game\n")), ("no-health", Busy(Usual, true, "[Hud]\nCarHealth = Never\n")) })
             {
                 string[] rows = draw.Items.Select(i => string.Join("\t", new object[] { i.Name, i.X, i.Y, i.Width, i.Height, i.U1, i.V1, i.U2, i.V2, i.Color.R, i.Color.G, i.Color.B, i.Color.A, i.Layer, i.Text, i.Turn }
                     .Select(v => Convert.ToString(v, CultureInfo.InvariantCulture)))).ToArray();

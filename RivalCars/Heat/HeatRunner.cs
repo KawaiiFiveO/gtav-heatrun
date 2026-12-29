@@ -40,6 +40,7 @@ namespace RivalCars.Heat
         readonly BestScores bests;
         readonly DuelRecords records;
         readonly DuelPlan duels = new DuelPlan();
+        readonly Dogfight dogfight = new Dogfight();
         readonly ForkSounds forkSounds = new ForkSounds();
         readonly RunVoices voices;
         readonly RunGps gps;
@@ -92,6 +93,10 @@ namespace RivalCars.Heat
         /// <summary>The call for a helicopter was said already.</summary>
         bool helicopterCalled;
         float onFoot;
+        /// <summary>Why a duel of a Dogfight run can't start yet, as of the last look; null for none.</summary>
+        string noPlace;
+        /// <summary>A lost duel ends the run in this frame.</summary>
+        bool over;
 
         /// <summary>dir is scripts/RivalCars/; readSettings has Rival Cars read its settings again.</summary>
         public HeatRunner(string iniPath, string dir, Fleet fleet, Spawner spawner, Action readSettings)
@@ -128,7 +133,7 @@ namespace RivalCars.Heat
         public Action Starting { get; set; }
 
         /// <summary>No rivals of Rival Cars' own come meanwhile.</summary>
-        public bool Racing => race.Busy || intro.On;
+        public bool Racing => race.Busy || intro.On || (On && rules.DuelsOnly);
 
         /// <summary>True when the key is HeatRun's.</summary>
         public bool KeyDown(Keys key)
@@ -298,7 +303,7 @@ namespace RivalCars.Heat
                 return;
             }
             bool read = ReadConfig();
-            RunMode mode = config.Mode == RunMode.Endless ? RunMode.Yolo : RunMode.Endless;
+            RunMode mode = RunRules.Next(config.Mode);
             string name = RunRules.NameOf(mode);
             if (read && Save("HeatRun", "Mode", name))
             {
@@ -416,6 +421,11 @@ namespace RivalCars.Heat
             {
                 LearnGears(dt, player);
                 UpdateRace(dt, player.CurrentVehicle);
+                if (over)
+                {
+                    End();
+                    return;
+                }
                 UpdatePressure(dt, player.CurrentVehicle);
                 UpdateStunts(dt, player);
             }
@@ -457,7 +467,7 @@ namespace RivalCars.Heat
             }
             Write(target);
             stationBlips.Update(i => stations.IsReady(i, now, config.StationCooldown));
-            if (spots.Update(dt, target.Position, config.Spots, config.SpotsMove, race.Spot, fleet.Random))
+            if (spots.Update(dt, target.Position, rules.DuelsOnly ? 0 : config.Spots, config.SpotsMove, race.Spot, fleet.Random))
             {
                 spotBlips.Remove();
                 spotBlips.Show(spots.Active.Select(i => (spots.Place(i), PlaceBlips.RaceSpot)));
@@ -693,7 +703,13 @@ namespace RivalCars.Heat
             rules = new RunRules(config.Mode, config.Repairs);
             bests.Load();
             records.Load();
-            score = new RunScore(config, bests[rules.Mode]);
+            score = new RunScore(config, bests[rules.Mode], !rules.DuelsOnly);
+            stations.Open = !rules.DuelsOnly;
+            race.DuelsOnly = rules.DuelsOnly;
+            race.CanStart = rules.DuelsOnly && config.DuelIntro ? CanDuelStart : (Func<Vehicle, Rival, RaceRoute, bool>)null;
+            dogfight.Reset();
+            noPlace = null;
+            over = false;
             stunts = new Stunts(config);
             stuntWatch = new StuntWatch(config);
             pursuit.End();
@@ -720,13 +736,13 @@ namespace RivalCars.Heat
             gears.Reset();
             goAt = -1;
             rivalHits.Clear();
-            if (config.StationBlips)
+            if (config.StationBlips && stations.Open)
             {
                 stationBlips.Show(Enumerable.Range(0, stations.Count).Select(i => (stations.Middle(i), stations.IsGarage(i) ? PlaceBlips.Garage : PlaceBlips.GasStation)));
             }
             log.Event("run started in " + vehicle.DisplayName + ", " + RunRules.NameOf(rules.Mode));
             bool yolo = rules.Mode == RunMode.Yolo;
-            Say(yolo ? "YOLO run started" : "Run started", MessageKind.Info, RunSound.Start, yolo ? I($"{rules.RepairsLeft} repairs") : "");
+            Say(rules.DuelsOnly ? "Dogfight started" : yolo ? "YOLO run started" : "Run started", MessageKind.Info, RunSound.Start, yolo ? I($"{rules.RepairsLeft} repairs") : rules.DuelsOnly && !CopDriver.OnMap(fleet, vehicle) ? "Get on the freeway" : "");
         }
 
         /// <summary>Gives Rival Cars and Radar Detector their settings for the run.</summary>
@@ -770,7 +786,17 @@ namespace RivalCars.Heat
         {
             score.CashOut();
             bool best = SaveBest();
-            log.Event(I($"run ended: Heat {heat.Level}, winnings {score.Winnings}, best {bests[rules.Mode]}"));
+            log.Event(I($"run ended: Heat {heat.Level}, {(score.HasPoints ? "winnings" : "wins")} {score.Total}, best {bests[rules.Mode]}"));
+            if (!score.HasPoints)
+            {
+                Say(best ? "Dogfight over, new best" : "Dogfight over", MessageKind.Money, best ? RunSound.CashOut : RunSound.None, RunScore.WinsText(score.Wins));
+                if (!best && bests[rules.Mode] > 0)
+                {
+                    Say("Best", MessageKind.Info, RunSound.None, RunScore.WinsText(bests[rules.Mode]));
+                }
+                Close();
+                return;
+            }
             Say(best ? "Run ended, new best" : "Run ended, payout", MessageKind.Money, score.Winnings > 0 ? RunSound.CashOut : RunSound.Start, I($"{score.Winnings:N0}"));
             if (!best && bests[rules.Mode] > 0)
             {
@@ -782,7 +808,7 @@ namespace RivalCars.Heat
         /// <summary>True when this run's winnings are the most so far.</summary>
         bool SaveBest()
         {
-            bool best = bests.Beat(rules.Mode, score.Winnings, out bool saved);
+            bool best = bests.Beat(rules.Mode, score.Total, out bool saved);
             if (!saved)
             {
                 Deny("Best score not saved");
@@ -796,6 +822,11 @@ namespace RivalCars.Heat
         {
             if (scene.On || race.Busy)
             {
+                return;
+            }
+            if (rules.DuelsOnly)
+            {
+                Deny("Only duels in a dogfight");
                 return;
             }
             if (!race.Call(now, Game.Player.Character))
@@ -902,7 +933,7 @@ namespace RivalCars.Heat
             }
             if (intro.Rival != null)
             {
-                police.HoldBack(dt, new[] { ride.Position, intro.Rival.Car.Position }, intro.Speed);
+                police.HoldBack(dt, new[] { ride.Position, intro.Rival.Car.Position }, CopDriver.WayOf(ride), intro.Speed, rules.DuelsOnly);
             }
             if (intro.Shows)
             {
@@ -944,7 +975,11 @@ namespace RivalCars.Heat
             {
                 return false;
             }
-            string why = InWay(ride) ?? intro.Start(ride, race.Opponent, race.FullRoute, IntroScene.IsAhead(ride, race.Opponent.Car));
+            if (rules.DuelsOnly)
+            {
+                police.RemoveRoadblock(config);
+            }
+            string why = (rules.DuelsOnly ? null : InWay(ride)) ?? intro.Start(ride, race.Opponent, race.FullRoute, IntroScene.IsAhead(ride, race.Opponent.Car), rules.DuelsOnly);
             if (why != null)
             {
                 log.Event("intro: left out, " + why);
@@ -952,6 +987,53 @@ namespace RivalCars.Heat
             }
             BeginIntro(ride);
             return true;
+        }
+
+        /// <summary>In Dogfight, a duel waits for a place with room for its start animation.</summary>
+        bool CanDuelStart(Vehicle ride, Rival rival, RaceRoute route)
+        {
+            string why = intro.Check(ride, rival, route, IntroScene.IsAhead(ride, rival.Car));
+            if (why != noPlace && why != null)
+            {
+                log.Event("duel waits for a place to start: " + why);
+            }
+            noPlace = why;
+            return why == null;
+        }
+
+        /// <summary>The next rival of a Dogfight run, once the break is over.</summary>
+        void CallNext(float dt)
+        {
+            dogfight.Update(dt, race.Busy);
+            if (dogfight.Due && race.CallDuel(now, Game.Player.Character))
+            {
+                log.Event("dogfight: rival called");
+                if (dogfight.Called())
+                {
+                    Say("Duel ahead", MessageKind.Info, RunSound.Start);
+                }
+            }
+        }
+
+        /// <summary>A duel of a Dogfight run is over; a loss ends the run.</summary>
+        void EndDuel(bool won, string lost)
+        {
+            if (!won)
+            {
+                Say(lost, MessageKind.Bad, RunSound.RaceLost);
+                over = true;
+                return;
+            }
+            score.Win();
+            car.Mend(config.DogfightRepair);
+            dogfight.Rest(config.DogfightBreak);
+            log.Event(I($"dogfight: {score.Wins} wins, car {car.Health:0.00}"));
+            bool levelUp = heat.Race(1);
+            Say("Rival defeated", MessageKind.Points, RunSound.RaceWon, RunScore.WinsText(score.Wins));
+            if (levelUp)
+            {
+                SayHeat();
+            }
         }
 
         void UpdateRace(float dt, Vehicle ride)
@@ -964,6 +1046,11 @@ namespace RivalCars.Heat
                     log.Event("race over: on foot");
                     Record(false);
                     race.End();
+                    if (rules.DuelsOnly)
+                    {
+                        EndDuel(false, "Duel lost");
+                        return;
+                    }
                     Say("Race lost", MessageKind.Bad, RunSound.RaceLost);
                 }
                 return;
@@ -973,7 +1060,11 @@ namespace RivalCars.Heat
                 Say("Race ahead", MessageKind.Info, RunSound.Start);
             }
             duels.Update(dt, race.Duel != null, race.On, config.DuelEvery);
-            if (config.DuelEvery > 0f && (config.DuelChance > 0f || config.DuelRival.Length > 0) && duels.Due && pursuit.Free && race.CallDuel(now, Game.Player.Character))
+            if (rules.DuelsOnly)
+            {
+                CallNext(dt);
+            }
+            else if (config.DuelEvery > 0f && (config.DuelChance > 0f || config.DuelRival.Length > 0) && duels.Due && pursuit.Free && race.CallDuel(now, Game.Player.Character))
             {
                 duels.Called();
                 log.Event("duel due, rival called");
@@ -1007,6 +1098,11 @@ namespace RivalCars.Heat
             log.Event(I($"race over: {end}, place {place} of {race.Field}"));
             Record(end == RaceEnd.Finished);
             race.End();
+            if (rules.DuelsOnly)
+            {
+                EndDuel(end == RaceEnd.Finished, end == RaceEnd.Forfeit ? "Duel forfeited" : "Duel lost");
+                return;
+            }
             if (end != RaceEnd.Finished)
             {
                 Say(end == RaceEnd.Forfeit || end == RaceEnd.Behind ? "Race forfeited" : alone ? "Duel lost" : "Race lost", MessageKind.Bad, RunSound.RaceLost);
@@ -1081,7 +1177,7 @@ namespace RivalCars.Heat
         void UpdateStunts(float dt, Ped player)
         {
             StuntView view = default;
-            if (config.StuntPoints > 0f && car.IsUsable && car.Car.Driver == player && StuntWatch.Counts(car.Car))
+            if (config.StuntPoints > 0f && score.HasPoints && car.IsUsable && car.Car.Driver == player && StuntWatch.Counts(car.Car))
             {
                 view = stuntWatch.Look(now, car.Car);
             }
@@ -1306,7 +1402,7 @@ namespace RivalCars.Heat
             log.Event(I($"{what} +{points}, excess Heat +{excess}, Heat {heat.Level}, meter {heat.Meter:0}"));
             if (!quiet)
             {
-                Say(what, MessageKind.Points, sound, I($"+{points:N0}"), excess > 0 ? I($"+{excess:N0}") : "");
+                Say(what, MessageKind.Points, sound, score.HasPoints ? I($"+{points:N0}") : "", excess > 0 ? I($"+{excess:N0}") : "");
             }
             if (levelUp)
             {
@@ -1329,7 +1425,7 @@ namespace RivalCars.Heat
             log.Event(I($"{(busted ? "busted" : "wasted")}: {lost} lost, car {car.Health:0.00}, life {guard.Life.Left:0.00}, dead {player.IsDead}, on fire {car.OnFire}, at {at.X:0}, {at.Y:0}, to {place.X:0}, {place.Y:0}"));
             driveBy.Reset("before the reset", now);
             HeatLink.ShareCops(0, Array.Empty<int>());
-            scene.Start(busted, lost > 0 ? I($"Stake lost: {lost:N0}") : "", place);
+            scene.Start(busted, !score.HasPoints ? RunScore.WinsText(score.Wins) : lost > 0 ? I($"Stake lost: {lost:N0}") : "", place);
         }
 
         /// <summary>The screen is faded out.</summary>

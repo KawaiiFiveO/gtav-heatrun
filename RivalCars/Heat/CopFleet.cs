@@ -174,19 +174,27 @@ namespace RivalCars.Heat
         /// <summary>Distance to the nearest that can arrest the player, m; not those after rivals.</summary>
         public float Nearest(Vector3 player) => Active.Where(c => c.Prey == null).Select(c => c.Body.Position.DistanceTo(player)).DefaultIfEmpty(float.MaxValue).Min();
 
-        /// <summary>Keeps police that come up from behind off cars in a duel's start animation, which go at a speed, m/s.</summary>
-        public void HoldBack(float dt, IReadOnlyList<Vector3> places, float speed)
+        /// <summary>
+        /// Keeps police that come up from behind off cars in a duel's start animation, which go along way at a speed, m/s; with
+        /// all, those ahead and coming the other way, too.
+        /// </summary>
+        public void HoldBack(float dt, IReadOnlyList<Vector3> places, Vector3 way, float speed, bool all)
         {
-            const float Range = 130f, Slower = 4f, Decel = 15f;
+            const float Range = 130f, Least = 0.1f;
             foreach (Cop cop in Active.Where(c => places.Any(p => c.Car.Position.DistanceTo(p) < Range)))
             {
-                float fast = cop.Car.Speed, most = Math.Max(0f, speed - Slower);
-                if (fast > most)
+                float now = cop.Car.Speed;
+                bool ahead = all && places.All(p => Vector3.Dot(cop.Car.Position - p, way) > 0f), coming = all && Vector3.Dot(cop.Car.Velocity, way) < 0f;
+                float held = Dogfight.Held(dt, now, speed, ahead, coming);
+                if (now > Least && held != now)
                 {
-                    cop.Car.Velocity *= Math.Max(most, fast - Decel * dt) / fast;
+                    cop.Car.Velocity *= held / now;
                 }
             }
         }
+
+        /// <summary>Takes a roadblock out of the way of a duel's start.</summary>
+        public void RemoveRoadblock(HeatConfig config) => roadblock.Remove(config, "a duel starts");
 
         /// <summary>racing are the rivals of a race. Returns the takedowns since the last frame.</summary>
         public List<TakedownKind> Update(int now, float dt, Ped player, Pursuit state, IReadOnlyList<Rival> racing, HeatConfig config, int heat)

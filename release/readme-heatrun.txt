@@ -51,10 +51,11 @@ The GPS at the top right lists your next turns, by shortest time: to the goal in
 waypoint if you set one, to a Gas Station when your car is damaged or your stake is high, or to the
 nearest race. Shift+F8 to switch destinations, or turn it off. Configure under [Gps] in HeatRun.ini.
 
-Ctrl+F8 to switch between the two game modes:
+Ctrl+F8 to switch between the three game modes:
 
 YOLO (default) - Getting Busted or Wasted ends your run. You have 5 repairs max.
 Endless - Getting Busted or Wasted respawns you at the nearest gas station.
+Dogfight - One Duel after another until you lose. Each win repairs 10% of your car; there are no points or gas stations.
 
 
 Warning

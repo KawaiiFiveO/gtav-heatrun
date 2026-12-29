@@ -29,6 +29,8 @@ namespace RivalCars.Heat
         /// <summary>A rival with no challenge starts a race after this long close to the player, s; and time between tries with no route, ms.</summary>
         const float MeetTime = 1f;
         const int TryMs = 1000;
+        /// <summary>Between looks for a place where a duel can start, ms.</summary>
+        const int PlaceMs = 400;
         /// <summary>Rivals come ahead this long before a race spot, s, and at least this far from it, m; and most calls for one.</summary>
         const float SpotTime = 9f, LeastSpotRange = 350f;
         const int MostSpotCalls = 8;
@@ -96,6 +98,12 @@ namespace RivalCars.Heat
         }
 
         public bool On => race != null;
+
+        /// <summary>Races start by CallDuel only, also with challengers around.</summary>
+        public bool DuelsOnly { get; set; }
+
+        /// <summary>Whether a called rival's duel can start here; until then, the rival stays near the player. Null for anywhere.</summary>
+        public Func<Vehicle, Rival, RaceRoute, bool> CanStart { get; set; }
 
         /// <summary>Race spot that the player is at, with its race not started yet; -1 for none.</summary>
         public int Spot => spot;
@@ -186,7 +194,16 @@ namespace RivalCars.Heat
         public bool CallDuel(int now, Ped player)
         {
             Vehicle car = player.CurrentVehicle;
-            if (Busy || spawner.Busy || spot >= 0 || Challenged || car == null || car.Speed < DuelSpeed || !CopDriver.OnMap(fleet, car) || fleet.Rivals.Any(fleet.IsForDuels))
+            if (Busy || spawner.Busy || spot >= 0 || (!DuelsOnly && Challenged) || car == null || car.Speed < DuelSpeed || !CopDriver.OnMap(fleet, car))
+            {
+                return false;
+            }
+            // One that raced already is only on the way out.
+            foreach (Rival old in fleet.Rivals.Where(r => fleet.IsForDuels(r) && raced.Contains(r.Id) && !PlayerView.Sees(r.Car.Position)).ToList())
+            {
+                fleet.Remove(old, true);
+            }
+            if (fleet.Rivals.Any(fleet.IsForDuels))
             {
                 return false;
             }
@@ -292,6 +309,10 @@ namespace RivalCars.Heat
             {
                 return LookForCalled(now, player, config, hot);
             }
+            if (DuelsOnly)
+            {
+                return false;
+            }
             LogRivals();
             Vector3 way = CopDriver.WayOf(player);
             List<Rival> able = fleet.Rivals.Where(r => IsDriving(r) && !raced.Contains(r.Id) && !fleet.IsForDuels(r)).ToList();
@@ -354,6 +375,15 @@ namespace RivalCars.Heat
                 return false;
             }
             nextTry = now + TryMs;
+            if (forDuel && CanStart != null && here.Count == 1)
+            {
+                RaceRoute from = RaceRoute.Make(fleet.Map, player.Position, CopDriver.WayOf(player), DuelRoute, fleet.Random);
+                if (from == null || !CanStart(player, here[0], from))
+                {
+                    nextTry = now + PlaceMs;
+                    return false;
+                }
+            }
             if (Start(now, player, config, hot, here, forDuel && here.Count == 1))
             {
                 return true;

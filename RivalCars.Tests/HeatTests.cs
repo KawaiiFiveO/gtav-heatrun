@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
+using GTA.Math;
 using RivalCars.Heat;
 using Xunit;
 
@@ -41,6 +42,7 @@ namespace RivalCars.Tests
                 Assert.False(c.NoPolice);
                 Assert.Equal("", c.DuelRival);
                 Assert.Equal(new[] { 8f, 3f }, new[] { c.ForkArrow, c.ForkPick });
+                Assert.Equal(new[] { 10f, 0.1f }, new[] { c.DogfightBreak, c.DogfightRepair });
                 Assert.Equal(new[] { 0.5f, 7000f }, new[] { c.FreeChance, c.FreeLength });
                 Assert.True(c.DuelIntro);
                 Assert.Equal(0.25f, c.DuelVolume);
@@ -423,6 +425,92 @@ namespace RivalCars.Tests
         }
     }
 
+    public class DogfightTests
+    {
+        const float Dt = 0.1f;
+
+        /// <summary>Until the next rival is due, s.</summary>
+        static float Wait(Dogfight plan, bool busy = false)
+        {
+            float time = 0f;
+            for (; !plan.Due && time < 100f; time += Dt)
+            {
+                plan.Update(Dt, busy);
+            }
+            return time;
+        }
+
+        [Fact]
+        public void TheFirstRivalComesAtOnceAndTheNextAfterTheBreak()
+        {
+            var plan = new Dogfight();
+            plan.Reset();
+            Assert.True(plan.Due);
+            Assert.True(plan.Called());
+            Assert.Equal(100f, Wait(plan, true), 0);
+            plan.Rest(10f);
+            Assert.InRange(Wait(plan), 9.8f, 10.2f);
+            Assert.True(plan.Called());
+        }
+
+        [Fact]
+        public void ARivalWhoDidNotComeIsCalledAgainWithNoMessage()
+        {
+            var plan = new Dogfight();
+            plan.Reset();
+            plan.Called();
+            Assert.InRange(Wait(plan), 4.8f, 5.2f);
+            Assert.False(plan.Called());
+        }
+
+        [Theory]
+        // From behind, fast or slow.
+        [InlineData(60f, false, false, 58.5f)]
+        [InlineData(37f, false, false, 36f)]
+        [InlineData(20f, false, false, 20f)]
+        // Ahead: sped up, unless it's faster, or parked.
+        [InlineData(30f, true, false, 31.5f)]
+        [InlineData(60f, true, false, 60f)]
+        [InlineData(2f, true, false, 2f)]
+        // The other way.
+        [InlineData(30f, true, true, 28.5f)]
+        [InlineData(1f, true, true, 0f)]
+        public void PoliceStayOffTheCarsOfAStart(float now, bool ahead, bool coming, float next) => Assert.Equal(next, Dogfight.Held(Dt, now, 40f, ahead, coming), 2);
+
+        [Fact]
+        public void WinsCountInPlaceOfPoints()
+        {
+            var score = new RunScore(HeatSettings.From(""), 2, false);
+            Assert.Equal(new[] { 0, 0, 0, 0 }, new[] { score.Race(1, true, 5), score.Takedown(0, 5, true), score.Escape(60f, 5), score.ExcessHeat(50f) });
+            score.Win();
+            score.Win();
+            Assert.Equal((2, 2, 2, false), (score.Wins, score.Total, score.Best, score.IsBest));
+            score.Win();
+            Assert.Equal((3, 3, true), (score.Total, score.Best, score.IsBest));
+            Assert.Equal(new[] { 0, 0 }, new[] { score.CashOut(), score.Winnings });
+            Assert.False(score.CanBeatBest);
+            Assert.Equal(new[] { "0 wins", "1 win", "12 wins" }, new[] { 0, 1, 12 }.Select(RunScore.WinsText));
+        }
+
+        [Fact]
+        public void HasNoStationsAndEndsWhenLost()
+        {
+            var rules = new RunRules(RunMode.Dogfight, 5);
+            Assert.True(rules.DuelsOnly && rules.EndsWhenLost && !rules.CountsRepairs);
+            Assert.False(new RunRules(RunMode.Yolo, 5).DuelsOnly || new RunRules(RunMode.Endless, 5).DuelsOnly);
+            StationList stations = StationList.Load(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "stations.csv"));
+            Vector3 place = stations.Middle(0);
+            Assert.True(stations.Count > 0 && stations.At(place, 5f) == 0);
+            stations.Open = false;
+            Assert.Equal((0, -1, 0), (stations.Count, stations.At(place, 5f), stations.Nearby(place, 3).Count));
+            Assert.NotNull(stations.Nearest(place));
+        }
+
+        [Fact]
+        public void TheKeyGoesThroughEveryMode() =>
+            Assert.Equal(new[] { RunMode.Yolo, RunMode.Dogfight, RunMode.Endless }, new[] { RunMode.Endless, RunMode.Yolo, RunMode.Dogfight }.Select(RunRules.Next));
+    }
+
     public class RunRulesTests
     {
         [Fact]
@@ -447,7 +535,7 @@ namespace RivalCars.Tests
         }
 
         [Fact]
-        public void NamesCanBeReadBack() => Assert.All(new[] { RunMode.Endless, RunMode.Yolo }, m => Assert.Equal(m, HeatSettings.From("[HeatRun]\nMode = " + RunRules.NameOf(m) + "\n").Mode));
+        public void NamesCanBeReadBack() => Assert.All(new[] { RunMode.Endless, RunMode.Yolo, RunMode.Dogfight }, m => Assert.Equal(m, HeatSettings.From("[HeatRun]\nMode = " + RunRules.NameOf(m) + "\n").Mode));
     }
 
     public class HeatMeterTests

@@ -8,11 +8,11 @@ using RadarDetector;
 
 namespace RivalCars.Heat
 {
-    /// <summary>Most winnings of a run in each mode, in a file of their own. No game calls.</summary>
+    /// <summary>Most winnings of a run in each mode, and most wins in Dogfight, in a file of their own. No game calls.</summary>
     sealed class BestScores
     {
         readonly string path;
-        Dictionary<RunMode, int> best = new Dictionary<RunMode, int> { [RunMode.Endless] = 0, [RunMode.Yolo] = 0 };
+        Dictionary<RunMode, int> best = None();
         /// <summary>Some aren't in the file yet.</summary>
         bool unsaved;
 
@@ -86,9 +86,11 @@ namespace RivalCars.Heat
             return true;
         }
 
+        static Dictionary<RunMode, int> None() => Enum.GetValues(typeof(RunMode)).Cast<RunMode>().ToDictionary(m => m, m => 0);
+
         static Dictionary<RunMode, int> Parse(string[] lines)
         {
-            var read = new Dictionary<RunMode, int> { [RunMode.Endless] = 0, [RunMode.Yolo] = 0 };
+            Dictionary<RunMode, int> read = None();
             foreach (string[] parts in lines.Select(l => l.Split('=')).Where(p => p.Length == 2))
             {
                 if (Enum.TryParse(parts[0].Trim(), true, out RunMode mode) && read.ContainsKey(mode)
