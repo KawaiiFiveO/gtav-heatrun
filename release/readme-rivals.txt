@@ -38,6 +38,9 @@ Usage
 Rivals appear on highways. Some will challenge you to race; others will simply speed past.
 Settings are in scripts/RivalCars.ini; rivals' names and driving styles are in scripts/RivalCars/names.txt.
 
+To have a rival always drive the same car, add its model name after the profile: Keisuke = fast, sultanrs. For the usual
+profile, leave it empty: Keisuke = , sultanrs.
+
 Rival Profile: the mod learns your driving style as you race rivals. When it's done (50km of racing), your profile code
 is added to scripts/RivalCars/player_code.txt. Add it to names.txt, or share it, for a rival that drives like you in-game.
 

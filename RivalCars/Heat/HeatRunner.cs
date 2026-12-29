@@ -729,6 +729,7 @@ namespace RivalCars.Heat
             }
             HeatLink.Settings = radar.Values;
             fleet.RunSettings = rivals.Values;
+            fleet.DuelRival = config.DuelRival;
             readSettings();
         }
 
@@ -959,7 +960,7 @@ namespace RivalCars.Heat
                 Say("Race ahead", MessageKind.Info, RunSound.Start);
             }
             duels.Update(dt, race.Duel != null, race.On, config.DuelEvery);
-            if (config.DuelEvery > 0f && config.DuelChance > 0f && duels.Due && pursuit.Free && race.CallDuel(now, Game.Player.Character))
+            if (config.DuelEvery > 0f && (config.DuelChance > 0f || config.DuelRival.Length > 0) && duels.Due && pursuit.Free && race.CallDuel(now, Game.Player.Character))
             {
                 duels.Called();
                 log.Event("duel due, rival called");
@@ -1165,6 +1166,7 @@ namespace RivalCars.Heat
                 PoliceOff.End,
                 () => HeatLink.Active = false,
                 () => fleet.RunSettings = null,
+                () => fleet.DuelRival = "",
                 readSettings,
                 () => fleet.Messages = null,
                 () => intro.End("run over"),

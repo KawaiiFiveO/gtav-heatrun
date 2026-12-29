@@ -89,6 +89,7 @@ def main(args):
     failed = False
     for line in lines:
         name, _, code = line.rpartition("=")
+        code = code.partition(",")[0]
         name = name.strip() or code.strip()
         try:
             profile = decode(code)

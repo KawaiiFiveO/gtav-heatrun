@@ -39,6 +39,7 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { 1500f, 6f, 20f, 10f }, new[] { c.RaceBehind, c.RaceForfeit, c.RaceLast, c.HeliDelay });
                 Assert.Equal(Keys.None, c.Intro);
                 Assert.False(c.NoPolice);
+                Assert.Equal("", c.DuelRival);
                 Assert.True(c.DuelIntro);
                 Assert.Equal(0.25f, c.DuelVolume);
                 Assert.Equal(new[] { 0.5f, 2500f, 0.5f, 300f, 200f, 120f }, new[] { c.JoinChance, c.JoinUntil, c.DuelChance, c.DuelEvery, c.DuelLead, c.DuelTime });
@@ -246,6 +247,9 @@ namespace RivalCars.Tests
             Assert.Equal(new int[6], c.Patrols);
             Assert.Equal(new int[6], c.RoadPatrol);
         }
+
+        [Fact]
+        public void ReadsTheDuelRival() => Assert.Equal("El Gato", HeatSettings.From("[Debug]\nDuelRival =  El Gato \n").DuelRival);
 
         [Fact]
         public void RaceKeyIsADebugKey() => Assert.Equal(Keys.Shift | Keys.F8, HeatSettings.From("[Debug]\nRace = Shift+F8\n").Race);

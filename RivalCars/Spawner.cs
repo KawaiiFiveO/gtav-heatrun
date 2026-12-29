@@ -101,13 +101,13 @@ namespace RivalCars
             Choose(now, player, 1);
         }
 
-        /// <summary>Spawns rivals behind the player now, or ahead, out of sight, that don't challenge.</summary>
-        public void Call(int now, Ped player, int count, bool ahead = false)
+        /// <summary>Spawns rivals behind the player now, or ahead, out of sight, that don't challenge. first is one's name; null for any.</summary>
+        public void Call(int now, Ped player, int count, bool ahead = false, RivalName first = null)
         {
             Called.Clear();
             called = true;
             calledAhead = ahead;
-            Choose(now, player, count);
+            Choose(now, player, count, first);
         }
 
         /// <summary>At the wheel of a car or motorcycle, with no mission or cutscene.</summary>
@@ -118,13 +118,13 @@ namespace RivalCars
                 && !Function.Call<bool>(Hash.IS_CUTSCENE_PLAYING) && !Function.Call<bool>(Hash.IS_PLAYER_SWITCH_IN_PROGRESS);
         }
 
-        void Choose(int now, Ped player, int count)
+        void Choose(int now, Ped player, int count, RivalName first = null)
         {
             for (int i = 0; i < count; i++)
             {
-                RivalName name = fleet.PickName(cars.Select(c => c.Name));
+                RivalName name = (i == 0 ? first : null) ?? fleet.PickName(cars.Select(c => c.Name));
                 Style style = fleet.PickProfile(name);
-                PoolCar car = fleet.PickCar(style.Pace);
+                PoolCar car = fleet.PickCar(name, style.Pace);
                 if (car != null)
                 {
                     cars.Add((car, name, style));

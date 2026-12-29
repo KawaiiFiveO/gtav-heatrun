@@ -12,11 +12,14 @@ namespace RivalCars
         public readonly string Name;
         /// <summary>Profile or code in the list; empty for the one from the hash.</summary>
         public readonly string Profile;
+        /// <summary>Model name of the car it always drives; empty for any.</summary>
+        public readonly string Car;
 
-        public RivalName(string name, string profile)
+        public RivalName(string name, string profile, string car = "")
         {
             Name = name;
             Profile = profile;
+            Car = car;
         }
 
         /// <summary>For the rival's mix of lines, its drifts, and its mistakes.</summary>
@@ -59,7 +62,14 @@ namespace RivalCars
             return name.Length > 0 ? name : "Player";
         }
 
-        /// <summary>Names from a file, one per line, with an optional profile or code: Keisuke = fast. Lines starting with ; are comments.</summary>
+        /// <summary>The name in the list, or a new one with no profile or car.</summary>
+        public static RivalName Find(IEnumerable<RivalName> names, string name) =>
+            names.FirstOrDefault(n => n.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? new RivalName(name, "");
+
+        /// <summary>
+        /// Names from a file, one per line, with an optional profile or code, and car: Keisuke = fast, sultanrs. Lines starting
+        /// with ; are comments.
+        /// </summary>
         public static List<RivalName> Load(string path) => Parse(File.ReadAllLines(path));
 
         public static List<RivalName> Parse(IEnumerable<string> lines)
@@ -72,7 +82,8 @@ namespace RivalCars
                 string name = parts[0].Trim();
                 if (name.Length > 0 && known.Add(name))
                 {
-                    names.Add(new RivalName(name, parts.Length > 1 ? parts[1].Trim() : ""));
+                    string[] values = parts.Length > 1 ? parts[1].Split(new[] { ',' }, 2) : new[] { "" };
+                    names.Add(new RivalName(name, values[0].Trim(), values.Length > 1 ? values[1].Trim() : ""));
                 }
             }
             return names;

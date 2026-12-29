@@ -33,6 +33,28 @@ namespace RivalCars.Tests
             Assert.Equal(new[] { "", "fast", "", "" }, names.Select(n => n.Profile));
         }
 
+        [Theory]
+        [InlineData("Keisuke = fast, sultanrs", "fast", "sultanrs")]
+        [InlineData("Keisuke = , sultanrs", "", "sultanrs")]
+        [InlineData("Keisuke = fast,", "fast", "")]
+        [InlineData("Keisuke = 6Y6A-FGMG-QYZV-QERA ,sultanrs ", "6Y6A-FGMG-QYZV-QERA", "sultanrs")]
+        [InlineData("Keisuke", "", "")]
+        public void ReadsCarsAfterProfiles(string line, string profile, string car)
+        {
+            RivalName name = RivalName.Parse(new[] { line }).Single();
+            Assert.Equal(new[] { "Keisuke", profile, car }, new[] { name.Name, name.Profile, name.Car });
+            Assert.Equal(new RivalName("Keisuke", profile).Pick(Style.Presets).Name, name.Pick(Style.Presets).Name);
+        }
+
+        [Fact]
+        public void FindsANameInTheListOrMakesOne()
+        {
+            List<RivalName> names = RivalName.Parse(new[] { "Takumi", "Keisuke = fast, sultanrs" });
+            Assert.Same(names[1], RivalName.Find(names, "keisuke"));
+            RivalName other = RivalName.Find(names, "Rena");
+            Assert.Equal(new[] { "Rena", "", "" }, new[] { other.Name, other.Profile, other.Car });
+        }
+
         [Fact]
         public void ShippedNamesAreReadAndSpreadOverTheProfiles()
         {

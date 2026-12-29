@@ -268,6 +268,9 @@ namespace RivalCars.Heat
         /// <summary>Debug: runs with no police. Patrols and RoadPatrol are 0, and a chase needs police that see the player.</summary>
         public bool NoPolice;
 
+        /// <summary>Debug: name of the rival in every duel; empty for any.</summary>
+        public string DuelRival;
+
         public static HeatConfig Load(string path)
         {
             IniFile ini = IniFile.Load(path);
@@ -380,6 +383,7 @@ namespace RivalCars.Heat
                 Log = ini.GetValue("Debug", "Log", false),
                 Overlay = ini.GetValue("Debug", "Overlay", false),
                 NoPolice = ini.GetValue("Debug", "NoPolice", false),
+                DuelRival = ini.GetValue("Debug", "DuelRival", "").Trim(),
                 HeliFrom = (int)Clamp(ini.GetValue("Police", "HeliFrom", 4f), 0f, 6f),
                 HeliShortest = Clamp(ini.GetValue("Police", "HeliShortest", 50f), 5f, 600f),
                 HeliLongest = Clamp(ini.GetValue("Police", "HeliLongest", 70f), 5f, 600f),

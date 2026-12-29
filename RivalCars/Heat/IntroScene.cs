@@ -40,6 +40,7 @@ namespace RivalCars.Heat
         Rival rival;
         IntroPath path;
         Model model;
+        RivalName name;
         /// <summary>height is the front car's middle over the road, m.</summary>
         float time, speed, height, wanted, ownAlong, rivalAlong, ownOff, rivalOff, most, ownFrom;
         int side, cam, loadUntil, nextClear, taken, removed;
@@ -77,17 +78,19 @@ namespace RivalCars.Heat
 
         Vehicle Front => ahead ? own : rival.Car;
 
-        /// <summary>Debug: starts with the closest rival, or a new one. Gives why it can't, null when it does.</summary>
+        /// <summary>Debug: starts with the closest rival, or a new one; the fleet's DuelRival where it's set. Gives why it can't, null when it does.</summary>
         public string Call(int now, Vehicle player)
         {
             const float Near = 300f;
             own = player;
-            Rival near = fleet.Nearest(player.Position);
-            if (near != null && near.Wreck == null && near.Car.Exists() && near.Car.Position.DistanceTo(player.Position) < Near)
+            bool set = fleet.DuelRival.Length > 0;
+            Rival near = set ? fleet.Rivals.FirstOrDefault(r => fleet.IsForDuels(r) && r.Wreck == null) : fleet.Nearest(player.Position);
+            if (near != null && near.Wreck == null && near.Car.Exists() && (set || near.Car.Position.DistanceTo(player.Position) < Near))
             {
                 return Start(player, near, RouteFrom(player), IsAhead(player, near.Car));
             }
-            model = fleet.RideModel();
+            name = fleet.DuelName ?? fleet.PickName(Array.Empty<RivalName>());
+            model = fleet.SetCar(name) is PoolCar car ? new Model(car.Hash) : fleet.RideModel();
             loadUntil = now + LoadMs;
             stage = Stage.Load;
             return null;
@@ -256,7 +259,6 @@ namespace RivalCars.Heat
                 stage = Stage.None;
                 return true;
             }
-            RivalName name = fleet.PickName(Array.Empty<RivalName>());
             failed = Start(own, fleet.Add(car, driver, fleet.Fast, name), route, false);
             return failed != null;
         }

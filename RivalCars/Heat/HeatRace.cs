@@ -160,15 +160,18 @@ namespace RivalCars.Heat
             return true;
         }
 
-        /// <summary>Has one rival come ahead for a duel. False off the freeway, too slow, or with a race or a challenger on.</summary>
+        /// <summary>
+        /// Has one rival come ahead for a duel, the fleet's DuelRival where it's set. False off the freeway, too slow, with a race
+        /// or a challenger on, or with DuelRival on the road already.
+        /// </summary>
         public bool CallDuel(int now, Ped player)
         {
             Vehicle car = player.CurrentVehicle;
-            if (Busy || spawner.Busy || spot >= 0 || Challenged || car == null || car.Speed < DuelSpeed || !CopDriver.OnMap(fleet, car))
+            if (Busy || spawner.Busy || spot >= 0 || Challenged || car == null || car.Speed < DuelSpeed || !CopDriver.OnMap(fleet, car) || fleet.Rivals.Any(fleet.IsForDuels))
             {
                 return false;
             }
-            spawner.Call(now, player, 1, true);
+            spawner.Call(now, player, 1, true, fleet.DuelName);
             calledAt = now;
             duelCalled = true;
             return true;
@@ -272,7 +275,7 @@ namespace RivalCars.Heat
             }
             LogRivals();
             Vector3 way = CopDriver.WayOf(player);
-            List<Rival> able = fleet.Rivals.Where(r => IsDriving(r) && !raced.Contains(r.Id)).ToList();
+            List<Rival> able = fleet.Rivals.Where(r => IsDriving(r) && !raced.Contains(r.Id) && !fleet.IsForDuels(r)).ToList();
             Rival first = able.FirstOrDefault(r => r.Challenger != null && r.Challenger.DroveOff), close = first
                 ?? able.FirstOrDefault(r => (r.Challenger == null || !r.Challenger.Active) && Race.Meets(r.Car.Position.DistanceTo(player.Position), Vector3.Dot(CopDriver.WayOf(r.Car), way), player.Speed * Rival.ToKmh));
             met = close != null ? met + dt : 0f;
@@ -283,7 +286,7 @@ namespace RivalCars.Heat
             nextTry = now + TryMs;
             List<Rival> field = able.Where(r => r == close
                 || (r.Car.Position.DistanceTo(close.Car.Position) < GroupRange && Vector3.Dot(CopDriver.WayOf(r.Car), way) > 0.5f)).ToList();
-            return Start(now, player, config, hot, field, first != null && field.Count == 1 && spot < 0 && fleet.Random.NextDouble() < config.DuelChance);
+            return Start(now, player, config, hot, field, first != null && field.Count == 1 && spot < 0 && fleet.DuelRival.Length == 0 && fleet.Random.NextDouble() < config.DuelChance);
         }
 
         /// <summary>For the log: rivals that came, and challenges that ended with no race.</summary>
@@ -408,7 +411,7 @@ namespace RivalCars.Heat
         void LookForJoining(float dt, IReadOnlyCollection<float> racing)
         {
             float first = racing.Min(), last = racing.Max();
-            List<Rival> joining = fleet.Rivals.Where(r => IsDriving(r) && !rivals.Contains(r)
+            List<Rival> joining = fleet.Rivals.Where(r => IsDriving(r) && !rivals.Contains(r) && !fleet.IsForDuels(r)
                 && join.Update(r.Id, dt, route.Left(r.Car.Position, CopDriver.WayOf(r.Car)), first, last)).ToList();
             Joined = joining;
             foreach (Rival rival in joining)
