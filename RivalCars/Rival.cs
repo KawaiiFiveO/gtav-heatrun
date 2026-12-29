@@ -371,6 +371,10 @@ namespace RivalCars
             onMap = now >= mapOffUntil && Planned.Update(position, Car.ForwardVector);
             if (onMap && !own)
             {
+                if (RaceRoads != null && Planned.ChangeTo(RaceRoads, position, Car.ForwardVector))
+                {
+                    log("changes to the race's road beside its own");
+                }
                 if (RaceRoads == null || !Planned.KeepTo(RaceRoads))
                 {
                     FollowPlayer(position);

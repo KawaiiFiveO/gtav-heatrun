@@ -262,6 +262,29 @@ namespace RivalCars
             return false;
         }
 
+        /// <summary>
+        /// Starts over on one of the roads, such as a race's, for a car that's right beside it with its route on another, as where
+        /// a freeway splits into two sides. True when it did.
+        /// </summary>
+        public bool ChangeTo(IReadOnlyList<MapRoad> roads, Vector3 position, Vector3 way)
+        {
+            const float Beside = 4f;
+            int now = legs.FindIndex(l => l.End >= gone);
+            if ((now >= 0 && IndexOf(roads, legs[now].Road) >= 0) || !map.Find(position, Flatland.Flat(way), Beside, out MapRoad road, out float along, out _, r => IndexOf(roads, r) >= 0))
+            {
+                return false;
+            }
+            Clear();
+            Start(road, along);
+            var rest = new List<MapRoad>();
+            for (int i = IndexOf(roads, road) + 1; i < roads.Count; i++)
+            {
+                rest.Add(roads[i]);
+            }
+            Take(new Detour(legs[legs.Count - 1].End, rest));
+            return true;
+        }
+
         static int IndexOf(IReadOnlyList<MapRoad> roads, MapRoad road)
         {
             for (int i = 0; i < roads.Count; i++)
@@ -392,6 +415,12 @@ namespace RivalCars
             {
                 return false;
             }
+            Start(road, along);
+            return true;
+        }
+
+        void Start(MapRoad road, float along)
+        {
             // The driver needs some road behind it.
             MapRoad first = road;
             float before = along;
@@ -410,7 +439,6 @@ namespace RivalCars
             behind.ForEach(Append);
             Append(road);
             gone = stops[stops.Count - 1].Along - road.Length + along;
-            return true;
         }
 
         void Append(MapRoad road)

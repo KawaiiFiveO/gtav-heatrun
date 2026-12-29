@@ -32,6 +32,63 @@ namespace RivalCars
             }
         }
 
+        /// <summary>
+        /// Rivals on one side of each split, whose race goes over the other, that change over while it's still beside them. cap is
+        /// their speed, km/h.
+        /// </summary>
+        static void Beside(RoadMap map, float cap)
+        {
+            foreach ((float least, float most) in new[] { (0f, 2f), (2f, 4f) })
+            {
+                Beside(map, cap, least, most, false);
+                Beside(map, cap, least, most, true);
+            }
+        }
+
+        /// <summary>stays is for rivals that keep to their own side, to compare.</summary>
+        static void Beside(RoadMap map, float cap, float least, float most, bool stays)
+        {
+            const float Drive = 500f;
+            var runs = new List<(bool On, float Outside, float Sideways)>();
+            foreach (MapRoad from in map.Roads)
+            {
+                List<MapRoad> next = from.Next.Select(n => map.Roads[n]).Where(r => !r.LaneChange && !r.Street).ToList();
+                foreach ((MapRoad own, MapRoad race) in next.SelectMany(a => next.Where(b => b != a).Select(b => (a, b))))
+                {
+                    var roads = new List<MapRoad> { race };
+                    while (roads.Sum(r => r.Length) < 3000f)
+                    {
+                        roads.Add(map.Straightest(roads[roads.Count - 1].Next, roads[roads.Count - 1].Nodes.Last().Direction, false));
+                    }
+                    for (float along = 5f; along < own.Length - 5f; along += 15f)
+                    {
+                        var rival = new Racer(map, own, along, Style.Presets[1], 7, cap / 3.6f, 0f);
+                        float gap = OffRoad(race, rival.Position) + race.Nodes[1].Lanes.Count * Lanes.Width / 2f;
+                        if (gap < least || gap >= most || !rival.Route() || (!stays && !rival.Plan.ChangeTo(roads, rival.Position, rival.Forward)))
+                        {
+                            continue;
+                        }
+                        float outside = 0f, sideways = 0f, driven = 0f;
+                        for (int frame = 0; driven < Drive && frame < 60 * 30; frame++)
+                        {
+                            if (frame % 12 == 0 && rival.Route() && !stays)
+                            {
+                                rival.Plan.KeepTo(roads);
+                            }
+                            Vector3 before = rival.Velocity;
+                            rival.Move(frame, new List<Obstacle>());
+                            driven += rival.Speed / 60f;
+                            sideways = Math.Max(sideways, frame < 6 ? 0f : Math.Abs(Vector3.Dot(rival.Velocity - before, Flatland.Right(rival.Forward))) * 60f);
+                            outside = Math.Max(outside, map.Roads.Min(r => OffRoad(r, rival.Position)));
+                        }
+                        runs.Add((roads.Min(r => OffRoad(r, rival.Position)) < 2f, outside, sideways));
+                        break;
+                    }
+                }
+            }
+            Console.WriteLine($"beside, {cap:0} km/h, {least:0.0} to {most:0.0} m, {(stays ? "stay" : "change")}: {runs.Count}, {runs.Count(r => r.On)} on the race's roads after {Drive:0} m, {runs.Count(r => r.Outside > 1f)} over 1 m off all roads, most {runs.Select(r => r.Outside).DefaultIfEmpty().Max():0.0} m; sideways {runs.Select(r => r.Sideways).OrderBy(v => v).ElementAtOrDefault(runs.Count / 2):0} m/s² in the middle, {runs.Select(r => r.Sideways).DefaultIfEmpty().Max():0} at most");
+        }
+
         static float Gap(RoadMap map, MapRoad a, MapRoad b, float distance)
         {
             Vector3 place = map.PointAhead(b, distance);

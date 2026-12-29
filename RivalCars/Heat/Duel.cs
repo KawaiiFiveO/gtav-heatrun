@@ -28,8 +28,11 @@ namespace RivalCars.Heat
         /// <summary>The route ends here.</summary>
         public void Stop() => TimeLeft = 0f;
 
-        /// <summary>own and other are the player's and the rival's distance left on the route, null off it; apart is between both, m; gone is for a rival out of the race.</summary>
-        public RaceEnd Update(float dt, float? own, float? other, float apart, bool gone)
+        /// <summary>
+        /// own and other are the player's and the rival's distance left on the route, null off it; place is how far the player is
+        /// ahead by where both cars are, m, below 0 behind; gone is for a rival out of the race.
+        /// </summary>
+        public RaceEnd Update(float dt, float? own, float? other, float place, bool gone)
         {
             if (gone)
             {
@@ -42,9 +45,10 @@ namespace RivalCars.Heat
             {
                 Lead = other.Value - own.Value;
             }
-            else if (off > Grace)
+            else if (off > Grace && (own.HasValue || other.HasValue))
             {
-                Lead = own.HasValue ? apart : -apart;
+                // A rival that left the route can still be in front.
+                Lead = own.HasValue ? place : -Math.Abs(place);
             }
             held = Math.Abs(Lead) >= Win ? held + dt : 0f;
             return held < Hold && TimeLeft > 0f ? RaceEnd.None : Lead >= 0f ? RaceEnd.Finished : RaceEnd.Beaten;

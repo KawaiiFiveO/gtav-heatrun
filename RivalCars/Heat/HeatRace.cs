@@ -68,6 +68,12 @@ namespace RivalCars.Heat
         Race race;
         Duel duel;
         RaceJoin join;
+        /// <summary>By a rival's Id, or Player: what was left for the car on the route in the last frame, m.</summary>
+        readonly Dictionary<int, float> lefts = new Dictionary<int, float>();
+        const int Player = -1;
+        /// <summary>In a duel, for how long the route hasn't been the first car's, s.</summary>
+        float strayed;
+        int nextRejoin;
         /// <summary>Of a duel or free race; null for other races.</summary>
         ForkPick pick;
         /// <summary>Null for other races.</summary>
@@ -425,6 +431,8 @@ namespace RivalCars.Heat
             join = new RaceJoin(fleet.Random, config.JoinChance, config.JoinUntil);
             pick = duel != null || free != null ? new ForkPick(config.ForkPick) : null;
             picked.Clear();
+            lefts.Clear();
+            strayed = 0f;
             until = pick?.FirstOpen(Choices(route.Length), route.Length);
             nextExtension = now;
             nextDuelLog = now + DuelLogMs;
@@ -529,7 +537,7 @@ namespace RivalCars.Heat
             }
             FindWay(now, at, facing, config);
             var field = new List<Racer>();
-            Racer own = Of(way, at, facing);
+            Racer own = Of(way, Player, player);
             Left = Math.Max(0f, own.Left);
             Fork = ForkAhead(at, facing, player.Speed, config);
             if (now > waitUntil)
@@ -539,7 +547,7 @@ namespace RivalCars.Heat
             foreach (Rival rival in rivals)
             {
                 bool gone = !IsDriving(rival);
-                Racer racer = gone ? new Racer { Left = float.MaxValue, ToGoal = float.MaxValue, Out = true } : Of(route, rival.Car.Position, CopDriver.WayOf(rival.Car));
+                Racer racer = gone ? new Racer { Left = float.MaxValue, ToGoal = float.MaxValue, Out = true } : Of(route, rival.Id, rival.Car);
                 racer.Out |= racer.Left - own.Left > fleet.Config.Range;
                 field.Add(racer);
                 if (!gone && !waiting.Contains(rival.Id))
@@ -582,11 +590,13 @@ namespace RivalCars.Heat
             Vector3 at = player.Position, facing = CopDriver.WayOf(player);
             if (!gone)
             {
-                Extend(now, route.LeftFor(at, facing), route.LeftFor(rival.Car.Position, CopDriver.WayOf(rival.Car)), config);
+                Rejoin(now, dt, player, rival, config);
+                Extend(now, LeftOf(player), LeftOf(rival), config);
                 PickRoad(now, player, config);
             }
-            float? own = route.LeftFor(at, facing), other = gone ? null : route.LeftFor(rival.Car.Position, CopDriver.WayOf(rival.Car));
-            RaceEnd end = duel.Update(dt, own, other, gone ? 0f : rival.Car.Position.DistanceTo(at), gone);
+            float? own = LeftOf(player), other = gone ? null : LeftOf(rival);
+            float place = gone ? 0f : rival.Car.Position.DistanceTo(at) * (route.IsAhead(at, facing, rival.Car.Position) == false ? -1f : 1f);
+            RaceEnd end = duel.Update(dt, own, other, place, gone);
             Left = Math.Max(0f, own ?? Left);
             Fork = ForkAhead(at, facing, player.Speed, config);
             if (!gone)
@@ -635,11 +645,11 @@ namespace RivalCars.Heat
         void PickRoad(int now, Vehicle player, HeatConfig config)
         {
             Vector3 at = player.Position, facing = CopDriver.WayOf(player);
-            float? own = route.LeftFor(at, facing);
+            float? own = LeftOf(player);
             var others = new List<(Rival Rival, float Left)>();
             for (int i = 0; i < rivals.Count; i++)
             {
-                if (IsDriving(rivals[i]) && !race.IsDone(i) && route.LeftFor(rivals[i].Car.Position, CopDriver.WayOf(rivals[i].Car)) is float left)
+                if (IsDriving(rivals[i]) && !race.IsDone(i) && LeftOf(rivals[i]) is float left)
                 {
                     others.Add((rivals[i], left));
                 }
@@ -668,6 +678,7 @@ namespace RivalCars.Heat
                     route = way = next;
                     nextGuide = now;
                     rivals.Where(IsDriving).ToList().ForEach(r => r.RaceRoads = route.Roads);
+                    Shift(gone);
                     (own, first, last) = (own - gone, first - gone, last - gone);
                     forks = Choices(last);
                 }
@@ -721,6 +732,59 @@ namespace RivalCars.Heat
             return names;
         }
 
+        /// <summary>What's left on the route, m; null off it.</summary>
+        float? LeftOf(Rival rival) => LeftOf(rival.Id, rival.Car);
+
+        float? LeftOf(Vehicle player) => LeftOf(Player, player);
+
+        float? LeftOf(int id, Vehicle car)
+        {
+            float? left = route.LeftFor(car.Position, CopDriver.WayOf(car), lefts.TryGetValue(id, out float before) ? before : (float?)null);
+            if (left.HasValue)
+            {
+                lefts[id] = left.Value;
+            }
+            return left;
+        }
+
+        /// <summary>For another route, on which all have this much less left, m.</summary>
+        void Shift(float less)
+        {
+            foreach (int id in lefts.Keys.ToList())
+            {
+                lefts[id] -= less;
+            }
+        }
+
+        /// <summary>In a duel, the route goes on from the first car once that one is on another road, with the other car off the route, too, or a rival first.</summary>
+        void Rejoin(int now, float dt, Vehicle player, Rival rival, HeatConfig config)
+        {
+            const float After = 0.7f;
+            bool own = LeftOf(player).HasValue, other = LeftOf(rival).HasValue, rivalFirst = duel.Lead < 0f;
+            // A player who took another road than the one that's picked is behind.
+            strayed = !other && (rivalFirst || !own) ? strayed + dt : 0f;
+            if (strayed < After || now < nextRejoin)
+            {
+                return;
+            }
+            nextRejoin = now + TryMs;
+            Vehicle first = rivalFirst ? rival.Car : player;
+            RaceRoute next = RaceRoute.Make(fleet.Map, first.Position, CopDriver.WayOf(first), DuelRoute, fleet.Random);
+            if (next == null)
+            {
+                return;
+            }
+            strayed = 0f;
+            route = way = next;
+            rival.RaceRoads = route.Roads;
+            lefts.Clear();
+            picked.Clear();
+            pick = new ForkPick(config.ForkPick);
+            until = pick.FirstOpen(route.Choices(route.Length), route.Length);
+            ShowWay(config);
+            log(string.Format(CultureInfo.InvariantCulture, "duel: off the route, another one from the {0}'s road at {1:0}, {2:0}, lead {3:0} m, {4:0} m, {5} roads", rivalFirst ? "rival" : "player", first.Position.X, first.Position.Y, duel.Lead, route.Length, route.Roads.Count));
+        }
+
         /// <summary>Makes the route of a duel longer before the leader gets to its end. own and other are what's left for both, m.</summary>
         void Extend(int now, float? own, float? other, HeatConfig config)
         {
@@ -740,6 +804,7 @@ namespace RivalCars.Heat
                 }
                 return;
             }
+            Shift(last - next.Length);
             route = way = next;
             rivals[0].RaceRoads = route.Roads;
             ShowWay(config);
@@ -833,10 +898,14 @@ namespace RivalCars.Heat
 
         bool IsDriving(Rival rival) => rival.Car.Exists() && rival.Wreck == null && fleet.Rivals.Contains(rival);
 
-        static Racer Of(RaceRoute by, Vector3 position, Vector3 facing)
+        /// <summary>A car off the route has at least as much left as it had on it: straight to the goal is shorter.</summary>
+        Racer Of(RaceRoute by, int id, Vehicle car)
         {
-            float straight = Flatland.Flatten(by.Goal - position).Length();
-            return new Racer { Left = by.Left(position, facing) ?? straight, ToGoal = straight };
+            float straight = Flatland.Flatten(by.Goal - car.Position).Length();
+            bool known = lefts.TryGetValue(id, out float before);
+            float left = by.LeftFor(car.Position, CopDriver.WayOf(car), known ? before : (float?)null) ?? Math.Max(straight, known ? before : 0f);
+            lefts[id] = left;
+            return new Racer { Left = left, ToGoal = straight };
         }
     }
 }

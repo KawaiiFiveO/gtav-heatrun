@@ -332,6 +332,70 @@ namespace RivalCars.Tests
         }
 
         [Fact]
+        public void ACarHasItsPlaceFacingAnyWay()
+        {
+            foreach (MapRoad road in Map.Roads.Where(r => r.Highway && !r.Street && !r.LaneChange && r.Length > 250f).Where((r, i) => i % 4 == 0))
+            {
+                RaceRoute route = RaceRoute.Make(Map, road.Nodes[1].Position, road.Nodes[1].Direction, 5000f, new Random(3));
+                Func<float, RoadNode?> ahead = route.Ahead(road.Nodes[1].Position, road.Nodes[1].Direction);
+                foreach (float distance in new[] { 200f, 900f, 2000f, 3500f })
+                {
+                    RoadNode at = ahead(distance).Value, front = ahead(distance + 60f).Value;
+                    float left = route.Left(at.Position, at.Direction).Value;
+                    for (int turn = 0; turn < 360; turn += 30)
+                    {
+                        double a = turn * Math.PI / 180.0;
+                        var way = new Vector3((float)(at.Direction.X * Math.Cos(a) - at.Direction.Y * Math.Sin(a)), (float)(at.Direction.X * Math.Sin(a) + at.Direction.Y * Math.Cos(a)), 0f);
+                        float? found = route.LeftFor(at.Position, way, left);
+                        Assert.True(found.HasValue && Math.Abs(found.Value - left) < 16f, $"road {road.Index}, {distance:0} m, turned {turn}: {found} of {left}");
+                    }
+                    Assert.False(route.IsAhead(at.Position, at.Direction, front.Position));
+                    Assert.True(route.IsAhead(front.Position, front.Direction, at.Position));
+                }
+            }
+        }
+
+        /// <summary>Where a freeway splits into two sides, a rival whose own way is over the other one gets on the race's.</summary>
+        [Fact]
+        public void ARivalBesideTheRouteChangesToIt()
+        {
+            int changed = 0;
+            foreach (MapRoad from in Map.Roads.Where(r => r.Highway && !r.Street))
+            {
+                List<MapRoad> next = from.Next.Select(n => Map.Roads[n]).Where(r => !r.LaneChange && !r.Street).ToList();
+                foreach ((MapRoad own, MapRoad race) in next.SelectMany(a => next.Where(b => b != a).Select(b => (a, b))))
+                {
+                    RoadNode at = own.Nodes[1];
+                    if (!Map.Find(at.Position, at.Direction, 4f, out _, out _, out _, r => r == race) || own.Along[1] < 5f)
+                    {
+                        continue;
+                    }
+                    RaceRoute route = RaceRoute.Make(Map, race.Nodes[1].Position, race.Nodes[1].Direction, 3000f, new Random(2));
+                    if (route == null || route.Roads.Contains(own) || !route.Roads.Contains(race))
+                    {
+                        continue;
+                    }
+                    var plan = new RoutePlan(Map, 5);
+                    Assert.True(plan.Update(at.Position, at.Direction));
+                    if (plan.ChangeTo(route.Roads, at.Position, at.Direction))
+                    {
+                        changed++;
+                        Assert.True(plan.Ready && plan.Length > 1000f);
+                    }
+                    Assert.True(plan.KeepTo(route.Roads));
+                    Assert.Contains(race.Index, plan.Roads);
+                    Assert.False(plan.ChangeTo(route.Roads, at.Position, at.Direction));
+                }
+            }
+            Assert.True(changed > 3, changed + " changed");
+            // Not with the route farther off.
+            MapRoad far = Map.Roads.First(r => r.Highway && !r.Street && r.Length > 600f);
+            var other = new RoutePlan(Map, 5);
+            Assert.True(other.Update(far.Nodes[2].Position, far.Nodes[2].Direction));
+            Assert.False(other.ChangeTo(new List<MapRoad>(), far.Nodes[2].Position, far.Nodes[2].Direction));
+        }
+
+        [Fact]
         public void RivalsKeepToTheLongerRoute()
         {
             MapRoad road = Map.Roads.First(r => r.Highway && !r.Street && r.Length > 600f);
@@ -721,6 +785,27 @@ namespace RivalCars.Tests
             duel = Make();
             duel.Update(2f, 1000f, null, 120f, false);
             Assert.Equal(120f, duel.Lead);
+        }
+
+        [Fact]
+        public void ARivalInFrontIsAheadAlsoOffTheRoute()
+        {
+            // The player crashed, and the rival drove on over another road.
+            Duel duel = Make();
+            Run(duel, -37f, 1f);
+            Assert.Equal(RaceEnd.None, duel.Update(1f, 1000f, null, -150f, false));
+            Assert.Equal(-37f, duel.Lead, 1);
+            Assert.Equal(RaceEnd.Beaten, duel.Update(1f, 1000f, null, -225f, false));
+            Assert.Equal(-225f, duel.Lead);
+        }
+
+        [Fact]
+        public void TheLeadStaysWithBothOffTheRoute()
+        {
+            Duel duel = Make();
+            Run(duel, -37f, 1f);
+            Assert.Equal(RaceEnd.None, duel.Update(3f, null, null, 225f, false));
+            Assert.Equal(-37f, duel.Lead, 1);
         }
 
         [Fact]

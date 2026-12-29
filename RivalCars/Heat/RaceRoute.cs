@@ -213,8 +213,40 @@ namespace RivalCars.Heat
         /// <summary>Distance to the goal along the route, below 0 past it, m; null off the route, or against it.</summary>
         public float? Left(Vector3 position, Vector3 way) => goalAlong - Along(position, way);
 
-        /// <summary>The same for a car facing either way.</summary>
-        public float? LeftFor(Vector3 position, Vector3 way) => Left(position, way) ?? Left(position, -way);
+        /// <summary>
+        /// The same for a car facing any way, such as after a spin. A route can have more than one road there; the one closest to
+        /// before, what was left in the last frame, m, counts.
+        /// </summary>
+        public float? LeftFor(Vector3 position, Vector3 way, float? before = null)
+        {
+            const float Jump = 15f;
+            Vector3 flat = Flatland.Flat(way), right = Flatland.Right(flat);
+            float? best = null;
+            foreach (Vector3 to in new[] { flat, -flat, right, -right })
+            {
+                float? left = Left(position, to);
+                if (left.HasValue && (before == null || Math.Abs(left.Value - before.Value) < Jump))
+                {
+                    return left;
+                }
+                best = left.HasValue && (best == null || Math.Abs(left.Value - before.Value) < Math.Abs(best.Value - before.Value)) ? left : best;
+            }
+            return best;
+        }
+
+        /// <summary>Whether a place on the route is ahead of another place, by the direction of the road there; null for one off the route.</summary>
+        public bool? IsAhead(Vector3 position, Vector3 way, Vector3 other)
+        {
+            Vector3 flat = Flatland.Flat(way), right = Flatland.Right(flat);
+            foreach (Vector3 to in new[] { flat, -flat, right, -right })
+            {
+                if (map.Find(position, to, Reach, out MapRoad road, out float along, out _, r => roads.Contains(r)))
+                {
+                    return Vector3.Dot(other - position, road.Nodes[Math.Max(0, Array.FindIndex(road.Along, a => a >= along))].Direction) < 0f;
+                }
+            }
+            return null;
+        }
 
         /// <summary>From the first road's start to a road's end, m; the largest number for none, or one that's not on the route.</summary>
         float EndOf(MapRoad road)
