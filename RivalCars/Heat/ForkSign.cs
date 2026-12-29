@@ -5,7 +5,7 @@ using GTA.Math;
 
 namespace RivalCars.Heat
 {
-    /// <summary>What the HUD shows at a fork of a duel: both roads, or the one that's picked. No game calls.</summary>
+    /// <summary>What the HUD shows at a fork of a duel or free race: both roads, or the one that's picked. No game calls.</summary>
     struct ForkSign
     {
         public string Left, Right;

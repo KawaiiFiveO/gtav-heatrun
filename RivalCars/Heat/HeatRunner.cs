@@ -403,7 +403,7 @@ namespace RivalCars.Heat
             }
             if (!intro.On)
             {
-                police.UpdateRoadPatrols(now, dt, target, pursuit.State, race.Route, race.Goal.HasValue ? race.Left : (float?)null, config, heat.Level);
+                police.UpdateRoadPatrols(now, dt, target, pursuit.State, race.Route, race.On && race.Duel == null ? race.Left : (float?)null, config, heat.Level);
             }
             TakeClocks();
             UpdatePursuit(dt, player, target);
@@ -930,7 +930,7 @@ namespace RivalCars.Heat
         /// <summary>A race's start.</summary>
         void SayRace()
         {
-            string kind = race.Duel != null ? "Duel" : "Race";
+            string kind = race.Duel != null ? "Duel" : race.Free ? "Free race" : "Race";
             Say(race.Hot ? "Hot " + kind.ToLowerInvariant() : kind, MessageKind.Info, RunSound.Race, race.Duel != null ? I($"{race.Duel.Win:0} m ahead wins") : Compass.Distance(race.Left));
         }
 

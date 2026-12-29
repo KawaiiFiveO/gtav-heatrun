@@ -14,7 +14,7 @@ namespace RivalCars.Heat
     {
         /// <summary>A race is on; and a waypoint, a race spot, and a station that's ready are there.</summary>
         public bool Racing, HasWaypoint, HasSpot, HasStation;
-        /// <summary>It's a duel.</summary>
+        /// <summary>It's a duel, or a free race with its goal not known.</summary>
         public bool NoGoal;
         /// <summary>The run car's, 0 to 1.</summary>
         public float Health;

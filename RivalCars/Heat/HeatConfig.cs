@@ -164,7 +164,7 @@ namespace RivalCars.Heat
         /// <summary>A sign or an arrow shows the next fork or turn this long before it, s; 0 for never.</summary>
         public float ForkArrow;
 
-        /// <summary>In a duel, the first car picks the road this long before a fork, s; 0 for no choice.</summary>
+        /// <summary>In a duel or free race, the first car picks the road this long before a fork, s; 0 for no choice.</summary>
         public float ForkPick;
         /// <summary>At forks, that's the GPS's arrow in place of a road sign.</summary>
         public bool ForkGpsArrows;
@@ -201,6 +201,9 @@ namespace RivalCars.Heat
 
         /// <summary>Longest time between duels, s; 0 for only those by a challenge.</summary>
         public float DuelEvery;
+
+        /// <summary>Share of races with a fork on their way whose first car picks the road at forks; and their length, m.</summary>
+        public float FreeChance, FreeLength;
 
         /// <summary>Duels start with an animation; and volume of its sound, 0 to 1.</summary>
         public bool DuelIntro;
@@ -429,6 +432,8 @@ namespace RivalCars.Heat
                 JoinChance = Percent(ini, "Race", "JoinChance", 50f) / 100f,
                 JoinUntil = Clamp(ini.GetValue("Race", "JoinUntil", 2.5f), 0f, 20f) * 1000f,
                 DuelChance = Percent(ini, "Race", "DuelChance", 50f) / 100f,
+                FreeChance = Percent(ini, "Race", "FreeChance", 50f) / 100f,
+                FreeLength = Clamp(ini.GetValue("Race", "FreeLength", 7f), 2f, 30f) * 1000f,
                 DuelEvery = Clamp(ini.GetValue("Race", "DuelEvery", 300f), 0f, 7200f),
                 DuelIntro = ini.GetValue("Race", "DuelIntro", true),
                 DuelVolume = Percent(ini, "Race", "DuelVolume", 25f) / 100f,

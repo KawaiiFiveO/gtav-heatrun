@@ -432,8 +432,8 @@ namespace RivalCars.Heat
         }
 
         /// <summary>
-        /// At a fork of a duel, a sign for each road, pink for left and blue for right, with the one on the player's side lit while
-        /// they choose; then only the one that's picked.
+        /// At a fork of a duel or free race, a sign for each road, pink for left and blue for right, with the one on the player's
+        /// side lit while they choose; then only the one that's picked.
         /// </summary>
         public static void DrawFork(HeatConfig config, ForkSign sign)
         {

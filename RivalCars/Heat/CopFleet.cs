@@ -355,7 +355,7 @@ namespace RivalCars.Heat
 
         /// <summary>
         /// With no chase, puts police on the player's road ahead now and then, for them to meet: around the middle of a race,
-        /// too. toGoal is the race's distance left, m, null with no goal; route is null with no race on.
+        /// too. toGoal is the race's distance left, m, null for a duel or no race; route is null with no race on.
         /// </summary>
         public void UpdateRoadPatrols(int now, float dt, Entity target, Pursuit state, RaceRoute route, float? toGoal, HeatConfig config, int heat)
         {

@@ -440,6 +440,10 @@ namespace RivalCars.Tests
 
         static readonly MapRoad One = new MapRoad { Index = 1 }, Two = new MapRoad { Index = 2 }, Three = new MapRoad { Index = 3 };
 
+        /// <summary>With one rival at most, and both at the same speed.</summary>
+        static int? Update(ForkPick pick, List<ForkChoice> forks, float? own, float? other, float speed, float beside) =>
+            pick.Update(forks, own, speed, beside, other.HasValue ? new[] { (other.Value, speed) } : Array.Empty<(float, float)>());
+
         static ForkChoice At(MapRoad from, float left, int side = 1) => new ForkChoice { From = from, Left = left, Side = side };
 
         /// <summary>Both cars drive at 50 m/s from own and other, m to the goal. Gives what's picked, and the first car's distance to the fork then, m.</summary>
@@ -453,7 +457,7 @@ namespace RivalCars.Tests
                 {
                     return (null, 0f);
                 }
-                if (pick.Update(ahead, a, b, speed, speed, beside) is int side)
+                if (Update(pick, forks.Where(f => f.Left < Math.Max(a, b)).ToList(), a, b, speed, beside) is int side)
                 {
                     return (side, To(ahead[0], first));
                 }
@@ -485,10 +489,10 @@ namespace RivalCars.Tests
         {
             var pick = new ForkPick(3f);
             var forks = new List<ForkChoice> { At(One, 2000f) };
-            Assert.Null(pick.Update(forks, null, 2600f, 50f, 50f, -4f));
+            Assert.Null(Update(pick, forks, null, 2600f, 50f, -4f));
             Assert.False(pick.Mine);
-            Assert.Null(pick.Update(forks, null, null, 50f, 50f, -4f));
-            Assert.Equal(1, pick.Update(forks, null, 2140f, 50f, 50f, -4f));
+            Assert.Null(Update(pick, forks, null, null, 50f, -4f));
+            Assert.Equal(1, Update(pick, forks, null, 2140f, 50f, -4f));
         }
 
         [Fact]
@@ -500,15 +504,43 @@ namespace RivalCars.Tests
             Assert.Null(pick.Open);
             pick = new ForkPick(3f);
             var forks = new List<ForkChoice> { At(One, 2000f), At(Two, 1800f), At(Three, 1000f) };
-            Assert.Null(pick.Update(forks, 2600f, 2700f, 50f, 50f, -4f));
-            Assert.Equal(One, pick.FirstOpen(forks));
-            Assert.Equal(-1, pick.Update(forks, 2150f, 2250f, 50f, 50f, -4f));
-            pick.Update(forks, 2149f, 2249f, 50f, 50f, -4f);
-            Assert.Equal(Three, pick.FirstOpen(forks));
-            Assert.Null(pick.Update(forks.Skip(1).ToList(), 1990f, 2090f, 50f, 50f, -4f));
+            Assert.Null(Update(pick, forks, 2600f, 2700f, 50f, -4f));
+            Assert.Equal(One, pick.FirstOpen(forks, 2600f));
+            Assert.Equal(-1, Update(pick, forks, 2150f, 2250f, 50f, -4f));
+            Update(pick, forks, 2149f, 2249f, 50f, -4f);
+            Assert.Equal(Three, pick.FirstOpen(forks, 2149f));
+            Assert.Null(Update(pick, forks.Skip(1).ToList(), 1990f, 2090f, 50f, -4f));
             Assert.Null(pick.Open);
-            pick.Update(forks.Skip(2).ToList(), 1790f, 1890f, 50f, 50f, -4f);
+            Update(pick, forks.Skip(2).ToList(), 1790f, 1890f, 50f, -4f);
             Assert.Equal(Three, pick.Open.Value.From);
+        }
+
+        [Fact]
+        public void TheFirstOfAllCarsPicks()
+        {
+            var pick = new ForkPick(3f);
+            var forks = new List<ForkChoice> { At(One, 2000f) };
+            Assert.Null(pick.Update(forks, 2700f, 50f, -4f, new[] { (2800f, 50f), (2650f, 70f), (2660f, 50f) }));
+            Assert.Equal((1, false), (pick.First, pick.Mine));
+            // By its own speed, 210 m before the fork.
+            Assert.Null(pick.Update(forks, 2260f, 50f, -4f, new[] { (2360f, 50f), (2215f, 70f), (2220f, 50f) }));
+            Assert.Equal(1, pick.Update(forks, 2250f, 50f, -4f, new[] { (2350f, 50f), (2205f, 70f), (2210f, 50f) }));
+            Assert.Equal(One, pick.Picked.From);
+        }
+
+        [Fact]
+        public void APickedForkStaysSoWithTheFirstCarOffTheRoute()
+        {
+            var pick = new ForkPick(3f);
+            var forks = new List<ForkChoice> { At(One, 2000f), At(Two, 1000f) };
+            Assert.Null(Update(pick, forks, 2600f, 3000f, 50f, -4f));
+            Assert.Equal(-1, Update(pick, forks, 2149f, 2549f, 50f, -4f));
+            Assert.Null(Update(pick, forks, 1900f, 2300f, 50f, -4f));
+            Assert.Equal(Two, pick.Open.Value.From);
+            Assert.Null(Update(pick, forks, null, 2290f, 50f, -4f));
+            Assert.Null(pick.Open);
+            Assert.Equal(Two, pick.FirstOpen(forks, 2290f));
+            Assert.Null(Update(pick, forks, null, 2100f, 50f, -4f));
         }
 
         [Fact]
@@ -517,7 +549,7 @@ namespace RivalCars.Tests
             var pick = new ForkPick(0f);
             var forks = new List<ForkChoice> { At(One, 2000f) };
             Assert.Null(Drive(pick, forks, 3000f, 3100f, -4f).Side);
-            Assert.Null(pick.FirstOpen(forks));
+            Assert.Null(pick.FirstOpen(forks, 3000f));
         }
 
         [Fact]
@@ -560,6 +592,72 @@ namespace RivalCars.Tests
                 }
             }
             Assert.True(same.Count == 0, "the same at the end of roads " + string.Join(", ", same));
+        }
+    }
+
+    public class FreeRaceTests
+    {
+        static readonly RoadMap Map = RoadMap.Load(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "roadmap.csv"), new HumanRoads());
+
+        /// <summary>From every freeway, with the other road picked at every fork: the race stays as long as it was, and ends on a highway.</summary>
+        [Fact]
+        public void EveryPickKeepsTheLength()
+        {
+            const float Wanted = 7000f, Behind = 300f;
+            var random = new Random(4);
+            int races = 0, picks = 0, most = 0;
+            foreach (MapRoad road in Map.Roads.Where(r => r.Highway && !r.Street && !r.LaneChange && r.Length > 250f))
+            {
+                RaceRoute route = RaceRoute.Make(Map, road.Nodes[1].Position, road.Nodes[1].Direction, Wanted, random);
+                if (!FreeRace.CanBe(route, 50f, 3f))
+                {
+                    continue;
+                }
+                races++;
+                var race = new FreeRace(route, Wanted);
+                int taken = 0;
+                // What the first car has driven, and the last car's distance left.
+                float driven = 0f, last = route.Length;
+                while (FreeRace.ChoicesOf(route, last - (driven > 0f ? Behind : 0f)) is List<ForkChoice> forks && forks.Count > 0)
+                {
+                    ForkChoice fork = forks[0];
+                    float first = fork.Left + 150f, back = Math.Min(first + Behind, last);
+                    driven += last - (driven > 0f ? Behind : 0f) - first;
+                    RaceRoute next = race.Take(route, fork, fork.Side < 0 ? fork.RightRoad : fork.LeftRoad, back, random);
+                    if (next != null)
+                    {
+                        taken++;
+                        route = next;
+                        last = route.Length;
+                        Assert.InRange(driven + last - (back - first), Wanted - 1f, Wanted + 400f);
+                        // Past this fork.
+                        first = last - (back - first);
+                    }
+                    last = first - 200f + Behind;
+                    driven += 200f;
+                }
+                picks += taken;
+                most = Math.Max(most, taken);
+                Assert.True(route.Roads.Any(r => r.Highway && r.Nodes.Any(n => n.Position == route.Goal)));
+            }
+            Assert.InRange(races, 20, 200);
+            Assert.True(picks > races / 2 && most > 1, $"{races} races, {picks} picks, {most} at most");
+        }
+
+        [Fact]
+        public void OnlyWithAForkFarEnoughFromBothEnds()
+        {
+            // A fork after 600 m.
+            Vector3[] Line(Vector3 from, Vector3 to) => Enumerable.Range(0, 101).Select(i => from + (to - from) * (i / 100f)).ToArray();
+            Vector3 fork = new Vector3(0f, 600f, 0f);
+            RoadMap map = RoadMap.Of(new HumanRoads(), (Line(Vector3.Zero, fork), new[] { 1, 2 }), (Line(fork, new Vector3(-6000f, 7000f, 0f)), new[] { 0 }), (Line(fork, new Vector3(6000f, 7000f, 0f)), new[] { 0 }));
+            RaceRoute From(float y, float length) => RaceRoute.Make(map, new Vector3(0f, y, 0f), new Vector3(0f, 1f, 0f), length, new Random(1));
+            Assert.True(FreeRace.CanBe(From(50f, 3000f), 50f, 3f));
+            Assert.False(FreeRace.CanBe(From(50f, 3000f), 50f, 0f));
+            // 250 m are needed at 50 m/s.
+            Assert.False(FreeRace.CanBe(From(400f, 3000f), 50f, 3f));
+            // Under 500 m from the fork to the goal.
+            Assert.False(FreeRace.CanBe(From(50f, 800f), 50f, 3f));
         }
     }
 

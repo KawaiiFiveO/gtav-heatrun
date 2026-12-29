@@ -5,8 +5,8 @@ using System.Linq;
 namespace RivalCars.Heat
 {
     /// <summary>
-    /// The choice of road at the forks of a duel: the first car at a line before a fork picks for both, the player by their side
-    /// of the road. No game calls.
+    /// The choice of road at the forks of a duel or free race: the first car at a line before a fork picks for all, the player by
+    /// their side of the road. No game calls.
     /// </summary>
     sealed class ForkPick
     {
@@ -30,8 +30,14 @@ namespace RivalCars.Heat
         /// <summary>The next fork, not picked yet; null for none.</summary>
         public ForkChoice? Open { get; private set; }
 
+        /// <summary>The one picked last.</summary>
+        public ForkChoice Picked { get; private set; }
+
+        /// <summary>The first car, by its number in others; -1 for the player.</summary>
+        public int First { get; private set; } = -1;
+
         /// <summary>The player is first, and picks.</summary>
-        public bool Mine { get; private set; }
+        public bool Mine => First < 0;
 
         /// <summary>-1 for the player on the left side of the road, 1 for the right.</summary>
         public int Side => side;
@@ -39,26 +45,45 @@ namespace RivalCars.Heat
         /// <summary>From the first car to the line, m.</summary>
         public float ToLine { get; private set; }
 
-        /// <summary>The first of the forks that's still to be picked, by the road that ends there; null for none.</summary>
-        public MapRoad FirstOpen(IEnumerable<ForkChoice> ahead) => time > 0f ? ahead.Select(f => f.From).FirstOrDefault(r => !done.Contains(r)) : null;
+        /// <summary>The first fork that's still to be picked, for a first car with left to go, m, by the road that ends there; null for none.</summary>
+        public MapRoad FirstOpen(IEnumerable<ForkChoice> forks, float left) => time > 0f ? forks.Where(f => f.Left < left).Select(f => f.From).FirstOrDefault(r => !done.Contains(r)) : null;
+
+        static float LineOf(float speed, float time) => Math.Max(Least, speed * time);
+
+        /// <summary>From a car at a speed, m/s, to a fork, at least, for a choice, m; time is from the line to the fork, s.</summary>
+        public static float Needed(float speed, float time) => LineOf(speed, time) + speed * Room;
 
         /// <summary>
-        /// Call each frame. ahead has the forks ahead of the first car, own and other what's left on the route for the player and
-        /// the rival, m, null for one off it, speeds are m/s, and beside is how far the player is right of the middle of the road, m.
+        /// Call each frame. forks has those ahead of the last car, own is what's left on the route for the player, m, null off it,
+        /// and beside how far they are right of the middle of the road, m; others has the rivals on the route. Speeds are m/s.
         /// Gives the side in the frame one is picked, -1 or 1; null in others.
         /// </summary>
-        public int? Update(IReadOnlyList<ForkChoice> ahead, float? own, float? other, float ownSpeed, float otherSpeed, float beside)
+        public int? Update(IReadOnlyList<ForkChoice> forks, float? own, float ownSpeed, float beside, IReadOnlyList<(float Left, float Speed)> others)
         {
             Open = null;
-            done.RemoveWhere(r => !ahead.Any(f => f.From == r));
-            if (ahead.Count == 0 || time <= 0f || (!own.HasValue && !other.HasValue))
+            // One that's picked stays so until every car is past it, also with the first one off the route.
+            done.RemoveWhere(r => !forks.Any(f => f.From == r));
+            if (time <= 0f || (!own.HasValue && others.Count == 0))
+            {
+                return null;
+            }
+            First = -1;
+            float left = own ?? float.MaxValue, speed = ownSpeed;
+            for (int i = 0; i < others.Count; i++)
+            {
+                if (others[i].Left < left)
+                {
+                    (left, speed, First) = (others[i].Left, others[i].Speed, i);
+                }
+            }
+            List<ForkChoice> ahead = forks.Where(f => f.Left < left).ToList();
+            if (ahead.Count == 0)
             {
                 return null;
             }
             ForkChoice next = ahead[0];
-            Mine = own.HasValue && !(other < own);
-            float speed = Mine ? ownSpeed : otherSpeed, far = (Mine ? own : other).Value - next.Left, line = Math.Max(Least, speed * time), needed = line + speed * Room;
-            ToLine = far - line;
+            float far = left - next.Left, needed = Needed(speed, time);
+            ToLine = far - LineOf(speed, time);
             if (next.From != from)
             {
                 from = next.From;
@@ -74,7 +99,8 @@ namespace RivalCars.Heat
                 if (ToLine <= 0f)
                 {
                     done.Add(from);
-                    // The rival's is the road its route has.
+                    Picked = next;
+                    // A rival's is the road its route has.
                     return Mine ? side : next.Side;
                 }
                 Open = next;
