@@ -48,6 +48,9 @@ namespace RivalCars.Tests
         [InlineData(361)]
         public void SomeBlipsAreLeftOut(int sprite) => Assert.False(BlipLook.Shows(sprite));
 
+        [Fact]
+        public void ShowsWhatTheMinimapDoes() => Assert.Equal(new[] { 2, 4, 5, 6, 8, 9, 10 }, Enumerable.Range(0, 11).Where(BlipLook.OnMinimap));
+
         [Theory]
         // Police car and helicopter.
         [InlineData(42, false, false, true)]

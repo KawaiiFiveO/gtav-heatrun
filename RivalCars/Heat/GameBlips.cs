@@ -75,7 +75,7 @@ namespace RivalCars.Heat
             foreach (Blip blip in World.GetAllBlips())
             {
                 int handle = blip.Handle, sprite = Function.Call<int>(Hash.GET_BLIP_SPRITE, handle), type = Function.Call<int>(Hash.GET_BLIP_INFO_ID_TYPE, handle);
-                if (type == Radius || !BlipLook.Shows(sprite) || (policeHidden && BlipLook.IsPolice(sprite)) || !OnMinimap(Function.Call<int>(Hash.GET_BLIP_INFO_ID_DISPLAY, handle)) || Function.Call<int>(Hash.GET_BLIP_ALPHA, handle) == 0)
+                if (type == Radius || !BlipLook.Shows(sprite) || (policeHidden && BlipLook.IsPolice(sprite)) || !BlipLook.OnMinimap(Function.Call<int>(Hash.GET_BLIP_INFO_ID_DISPLAY, handle)) || Function.Call<int>(Hash.GET_BLIP_ALPHA, handle) == 0)
                 {
                     continue;
                 }
@@ -95,9 +95,6 @@ namespace RivalCars.Heat
                 yield return new GameBlip { Handle = handle, Entity = entity, Mark = mark, Flashes = Function.Call<bool>(Hash.IS_BLIP_FLASHING, handle) };
             }
         }
-
-        /// <summary>By SET_BLIP_DISPLAY: others are on the pause map only, or nowhere.</summary>
-        static bool OnMinimap(int display) => display == 2 || display == 5 || display == 6 || display >= 8;
 
         static Vector3 PlaceOf(int blip) => Function.Call<Vector3>(Hash.GET_BLIP_INFO_ID_COORD, blip);
 

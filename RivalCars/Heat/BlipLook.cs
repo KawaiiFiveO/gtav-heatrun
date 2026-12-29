@@ -63,6 +63,9 @@ namespace RivalCars.Heat
 
         public static bool Shows(int sprite) => !LeftOut.Contains(sprite);
 
+        /// <summary>By SET_BLIP_DISPLAY, as the game's minimap: 4 is a new blip's, 3 is on the pause map only, and 0, 1, and 7 are nowhere.</summary>
+        public static bool OnMinimap(int display) => display == 2 || (display >= 4 && display != 7);
+
         public static bool IsPolice(int sprite) => Police.Contains(sprite) || Helicopters.Contains(sprite);
 
         /// <summary>Shows with MapIcons.Minimal: police, vehicles and peds, and places with a GPS route.</summary>
