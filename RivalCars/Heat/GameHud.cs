@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using GTA;
 using GTA.Native;
@@ -21,10 +23,12 @@ namespace RivalCars.Heat
         /// <summary>Of Parts, what stays outside a run: wanted stars and money.</summary>
         static readonly int[] KeptRoaming = { 1, 3, 4, 13 }, Money = { 3, 4, 13 };
         const int WantedStars = 1;
+        const string Lingering = "hidden a frame later";
 
+        /// <summary>Aside from SelectWeapon, which is held. WeaponWheelNext and WeaponWheelPrev count as pressed at rest.</summary>
         static readonly Control[] WeaponKeys =
         {
-            Control.WeaponWheelNext, Control.WeaponWheelPrev, Control.SelectNextWeapon, Control.SelectPrevWeapon, Control.SelectWeapon,
+            Control.SelectNextWeapon, Control.SelectPrevWeapon,
             Control.VehicleSelectNextWeapon, Control.VehicleSelectPrevWeapon, Control.PrevWeapon, Control.NextWeapon,
             Control.SelectWeaponUnarmed, Control.SelectWeaponMelee, Control.SelectWeaponHandgun, Control.SelectWeaponShotgun, Control.SelectWeaponSmg,
             Control.SelectWeaponAutoRifle, Control.SelectWeaponSniper, Control.SelectWeaponHeavy, Control.SelectWeaponSpecial,
@@ -32,7 +36,10 @@ namespace RivalCars.Heat
         static readonly Control[] AimKeys = { Control.Aim, Control.Attack, Control.VehicleAim, Control.VehicleAttack, Control.VehicleAttack2 };
 
         static bool hidden, wanted, tried, check, lingers, roaming;
-        static int weaponUntil;
+        static int weaponUntil, pausedAt, frames;
+        static string pausedBy;
+        /// <summary>For logs: frames in which HideAll was paused, by what paused it.</summary>
+        static readonly Dictionary<string, int> pauses = new Dictionary<string, int>();
 
         /// <summary>At the last Hide, the minimap was on again.</summary>
         public static bool CameBack { get; private set; }
@@ -73,12 +80,18 @@ namespace RivalCars.Heat
                 return;
             }
             wanted = false;
-            if (WeaponKeys.Any(Pressed) || IsActive(WeaponWheel) || (roaming && (Pressed(Control.CharacterWheel) || Money.Any(IsActive))))
+            frames++;
+            string reason = PauseReason();
+            if (reason != null)
             {
                 weaponUntil = now + WeaponMs;
+                pausedAt = now;
+                pausedBy = reason;
             }
             if (lingers || now < weaponUntil)
             {
+                string by = lingers ? Lingering : pausedBy;
+                pauses[by] = (pauses.TryGetValue(by, out int count) ? count : 0) + 1;
                 return;
             }
             AllHidden = true;
@@ -125,7 +138,39 @@ namespace RivalCars.Heat
             }
         }
 
+        /// <summary>What HideAll would block; null for nothing.</summary>
+        static string PauseReason()
+        {
+            if (Pressed(Control.SelectWeapon))
+            {
+                return nameof(Control.SelectWeapon);
+            }
+            foreach (Control key in WeaponKeys)
+            {
+                if (JustPressed(key))
+                {
+                    return key.ToString();
+                }
+            }
+            return IsActive(WeaponWheel) ? "weapon wheel" : !roaming ? null : Pressed(Control.CharacterWheel) ? "character wheel" : Money.Any(IsActive) ? "money" : null;
+        }
+
+        /// <summary>For logs: what paused the last HideAll.</summary>
+        public static string DescribePause(int now) => lingers ? Lingering : pausedBy == null ? "nothing" : FormattableString.Invariant($"{pausedBy} {now - pausedAt} ms ago");
+
+        /// <summary>For logs: share of frames in which HideAll was paused since ClearPauses, by what paused it.</summary>
+        public static string DescribePauses() =>
+            FormattableString.Invariant($"game's HUD hidden whole in {frames - pauses.Values.Sum()} of {frames} frames; paused by: {(pauses.Count == 0 ? "nothing" : string.Join(", ", pauses.OrderByDescending(p => p.Value).Select(p => FormattableString.Invariant($"{p.Key} {100f * p.Value / frames:0.0}%"))))}");
+
+        public static void ClearPauses()
+        {
+            frames = 0;
+            pauses.Clear();
+        }
+
         static bool IsActive(int part) => Function.Call<bool>(Hash.IS_HUD_COMPONENT_ACTIVE, part);
+
+        static bool JustPressed(Control control) => Function.Call<bool>(Hash.IS_CONTROL_JUST_PRESSED, 0, (int)control) || Function.Call<bool>(Hash.IS_DISABLED_CONTROL_JUST_PRESSED, 0, (int)control);
 
         static bool Pressed(Control control) => Function.Call<bool>(Hash.IS_CONTROL_PRESSED, 0, (int)control) || Function.Call<bool>(Hash.IS_DISABLED_CONTROL_PRESSED, 0, (int)control);
     }

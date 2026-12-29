@@ -50,6 +50,7 @@ namespace RivalCars.Heat
             mapWatch.Reset();
             scriptWatch.Reset();
             scriptChanges.Reset();
+            GameHud.ClearPauses();
             nextName = nextBlipLog = 0;
             blips?.Reset();
         }
@@ -178,13 +179,14 @@ namespace RivalCars.Heat
             scriptWatch.Update(now, back, () => threads.Values);
             if (back)
             {
-                log.Event(FormattableString.Invariant($"game's minimap back at {at.X:0}, {at.Y:0}, {(minimapDrawn ? "drawn" : "not drawn")}, HUD {(GameHud.AllHidden ? "hidden" : "not hidden")}; scripts: {scriptChanges.Describe(now)}"));
+                log.Event(FormattableString.Invariant($"game's minimap back at {at.X:0}, {at.Y:0}, {(minimapDrawn ? "drawn" : "not drawn")}, HUD {(GameHud.AllHidden ? "hidden" : "not hidden, paused by " + GameHud.DescribePause(now))}; scripts: {scriptChanges.Describe(now)}"));
             }
         }
 
         /// <summary>At the end of a run.</summary>
         public void LogScripts()
         {
+            log.Event(GameHud.DescribePauses());
             string scripts = scriptWatch.Describe();
             if (scripts != null)
             {
