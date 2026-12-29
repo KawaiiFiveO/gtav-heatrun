@@ -23,6 +23,8 @@ namespace RivalCars.Heat
         /// <summary>Road needed after the end, and cleared of vehicles, m; and half the width cleared, beside the way and with the camera's side, m.</summary>
         const float After = 200f, Cleared = 150f, HalfWidth = 2.7f, CameraWidth = 5.5f;
         const int LoadMs = 10000, ClearMs = 150;
+        /// <summary>By GET_RENDERING_CAM.</summary>
+        const int GameCamera = -1;
         /// <summary>Of the camera's way that's checked for walls ahead of it, s.</summary>
         const float WallAhead = 0.4f;
 
@@ -40,7 +42,8 @@ namespace RivalCars.Heat
         Model model;
         /// <summary>height is the front car's middle over the road, m.</summary>
         float time, speed, height, wanted, ownAlong, rivalAlong, ownOff, rivalOff, most, ownFrom;
-        int side, cam, loadUntil, nextClear, taken, removed, rendering, switches;
+        int side, cam, loadUntil, nextClear, taken, removed;
+        IntroWatch watch;
         /// <summary>The player is in front.</summary>
         bool ahead;
 
@@ -133,7 +136,7 @@ namespace RivalCars.Heat
             own = player;
             rival = other;
             time = most = 0f;
-            taken = removed = nextClear = switches = 0;
+            taken = removed = nextClear = 0;
             speed = player.Speed;
             height = Math.Max(0.2f, Math.Min(1.2f, Front.HeightAboveGround));
             ownFrom = path.Start;
@@ -144,6 +147,7 @@ namespace RivalCars.Heat
             rival.Led = true;
             cam = Function.Call<int>(Hash.CREATE_CAM_WITH_PARAMS, "DEFAULT_SCRIPTED_CAMERA", at.X, at.Y, at.Z, 0f, 0f, 0f, IntroCamera.Fov, false, 2);
             Function.Call(Hash.DISPLAY_HUD, false);
+            watch = new IntroWatch("animation", cam);
             stage = Stage.Move;
             Aim(0f);
             Show();
@@ -179,6 +183,8 @@ namespace RivalCars.Heat
                 End("a car is gone");
                 return true;
             }
+            // Before this frame's changes, for those of other scripts.
+            Watch();
             dt = Math.Max(dt, 0.001f);
             time += dt;
             TakeControls();
@@ -213,11 +219,11 @@ namespace RivalCars.Heat
                     HideCamera();
                     time = MoveTime;
                     stage = Stage.Hold;
-                    rendering = Function.Call<int>(Hash.GET_RENDERING_CAM);
+                    log(watch.Describe());
+                    watch = new IntroWatch("countdown", GameCamera);
                 }
                 return false;
             }
-            WatchCamera();
             if (time < MoveTime + HoldTime)
             {
                 return false;
@@ -346,12 +352,27 @@ namespace RivalCars.Heat
             Function.Call(Hash.RENDER_SCRIPT_CAMS, true, false, 0, true, false, 0);
         }
 
-        /// <summary>For the log: camera switches during the countdown.</summary>
-        void WatchCamera()
+        void Watch()
         {
-            int before = rendering;
-            rendering = Function.Call<int>(Hash.GET_RENDERING_CAM);
-            switches += rendering == before ? 0 : 1;
+            watch.Update(new IntroFrame
+            {
+                HudHidden = Function.Call<bool>(Hash.IS_HUD_HIDDEN),
+                MinimapDrawn = Function.Call<bool>(Hash.IS_MINIMAP_RENDERING),
+                Camera = Function.Call<int>(Hash.GET_RENDERING_CAM),
+                Gear = own.CurrentGear,
+                Revs = own.CurrentRPM,
+                Length = Game.LastFrameTime,
+            }, DescribeCamera);
+        }
+
+        string DescribeCamera(int camera)
+        {
+            if (camera == GameCamera || !Function.Call<bool>(Hash.DOES_CAM_EXIST, camera))
+            {
+                return camera == GameCamera ? "the game's" : I($"{camera}, gone");
+            }
+            Vector3 at = Function.Call<Vector3>(Hash.GET_CAM_COORD, camera);
+            return I($"{camera}, {at.DistanceTo(own.Position):0.0} m from the player's car, field of view {Function.Call<float>(Hash.GET_CAM_FOV, camera):0}");
         }
 
         void HideCamera()
@@ -438,7 +459,8 @@ namespace RivalCars.Heat
                 rival.Led = false;
             }
             float apart = own.Exists() && rival.Car.Exists() ? own.Position.DistanceTo(rival.Car.Position) : 0f;
-            log(I($"intro: over, {why}, {time:0.0} s, {ownAlong - ownFrom:0} m, {speed * Rival.ToKmh:0} km/h, {apart:0.0} m apart, wanted {IntroCamera.LastGap:0}; most off the way after {Settled} s {most:0.00} m, last {ownOff:0.00} and {rivalOff:0.00} m; {removed} vehicles removed; camera switched {switches} times in the countdown, last {rendering}"));
+            log(I($"intro: over, {why}, {time:0.0} s, {ownAlong - ownFrom:0} m, {speed * Rival.ToKmh:0} km/h, {apart:0.0} m apart, wanted {IntroCamera.LastGap:0}; most off the way after {Settled} s {most:0.00} m, last {ownOff:0.00} and {rivalOff:0.00} m; {removed} vehicles removed"));
+            log(watch.Describe());
         }
 
         static string I(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
