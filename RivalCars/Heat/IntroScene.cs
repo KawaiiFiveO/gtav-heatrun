@@ -360,14 +360,16 @@ namespace RivalCars.Heat
             Function.Call(Hash.POINT_CAM_AT_ENTITY, cam, Front.Handle, aim.X, aim.Y, aim.Z, true);
         }
 
-        /// <summary>DriftPhysicsV turns off every script camera once as its own gives way.</summary>
+        /// <summary>
+        /// Call each frame, even with the camera on the screen: DriftPhysicsV turns off every script camera as its own gives way,
+        /// which GET_RENDERING_CAM shows only a frame later. With its StayOn, its camera would start again in that frame.
+        /// </summary>
         void Show()
         {
-            if (Function.Call<int>(Hash.GET_RENDERING_CAM) == cam)
+            if (Function.Call<int>(Hash.GET_RENDERING_CAM) != cam)
             {
-                return;
+                taken++;
             }
-            taken++;
             Function.Call(Hash.SET_CAM_ACTIVE, cam, true);
             Function.Call(Hash.RENDER_SCRIPT_CAMS, true, false, 0, true, false, 0);
         }
