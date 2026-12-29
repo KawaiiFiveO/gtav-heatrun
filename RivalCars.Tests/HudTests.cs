@@ -620,6 +620,8 @@ namespace RivalCars.Tests
                     MapHud.Show(config, scene);
                 }
                 HeatHud.DrawCar(config, new RunRules(RunMode.Endless, 0), 0.8f, 1f, textured);
+                HeatHud.DrawRivals(config, 0.02f, 0.16f, RivalRow.Shown(Array.Empty<RivalRow>(), new[] { new RivalRow { Name = "Mercer", Car = "NSX", Lead = -45f }, new RivalRow { Name = "Sonoshee", Car = "RX-7", Lead = 85f } }, 4), false);
+                HeatHud.DrawName(config, "Mercer", 0.36f, 0.42f, 0.4f, 1f);
             });
             return draw;
         }

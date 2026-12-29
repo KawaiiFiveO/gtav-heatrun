@@ -482,15 +482,18 @@ namespace RivalCars
             }
             if (!GameApi.IsHudHidden())
             {
-                if (heat.On)
+                if (!autopilot.On)
                 {
-                    heat.DrawRivals(advantage);
+                    if (heat.ShowsHud)
+                    {
+                        heat.DrawRivals(advantage);
+                    }
+                    else
+                    {
+                        advantage.Draw(fleet.Config);
+                    }
                 }
-                else if (!autopilot.On)
-                {
-                    advantage.Draw(fleet.Config);
-                }
-                Action<Rival, float, float, float, float> name = heat.On ? heat.DrawName : (Action<Rival, float, float, float, float>)DrawName;
+                Action<Rival, float, float, float, float> name = heat.ShowsHud ? heat.DrawName : (Action<Rival, float, float, float, float>)DrawName;
                 foreach (Rival rival in fleet.Rivals)
                 {
                     rival.Tag.Draw(rival, now, Game.LastFrameTime, player.Position, fleet.Config.NameTags, name);

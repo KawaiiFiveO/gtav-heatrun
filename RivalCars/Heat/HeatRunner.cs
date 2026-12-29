@@ -557,6 +557,9 @@ namespace RivalCars.Heat
         /// <summary>Call at the end of each frame.</summary>
         public void EndFrame() => GameHud.HideAll(now);
 
+        /// <summary>The HUD shows, in a run or outside one; rivals are in its style then.</summary>
+        public bool ShowsHud => On || freeHud.On;
+
         /// <summary>Rival Cars' list of rivals, in the HUD's style: those of the race first, by place.</summary>
         public void DrawRivals(AdvantageMeter meter)
         {
