@@ -34,6 +34,7 @@ namespace RivalCars.Tests
                 Assert.Equal(Keys.None, c.Race);
                 Assert.Equal(new[] { 4000f, 6000f, 25f, 1000f, 400f }, new[] { c.RaceShortest, c.RaceLongest, c.GoalRadius, c.RaceLeave, c.RaceTimeout });
                 Assert.Equal(new[] { 60f, 180f, 0.5f, 0.03f }, new[] { c.StationSpeed, c.StationCooldown, c.CompassX, c.CompassY });
+                Assert.Equal(0.95f, c.RepairUnder);
                 Assert.True(c.SpeedingAnyHeat && c.StationBlips && c.ShowCompass);
                 Assert.Equal(RaceGuide.Route, c.Guide);
                 Assert.Equal(20, c.GuideWidth);
@@ -329,6 +330,17 @@ namespace RivalCars.Tests
 
     public class MessageBarTests
     {
+        [Fact]
+        public void AHeldMessageCanChangeItsTextAndTime()
+        {
+            var bar = new MessageBar();
+            Heat.Message cashed = bar.Hold(1000, null, "Cashed out", "100", MessageKind.Money, MessageBar.ShownMs);
+            Assert.Same(cashed, bar.Hold(1020, cashed, "Cashed out, new best", "150", MessageKind.Money, MessageBar.ShownMs));
+            Heat.Message shown = Assert.Single(bar.Rows(4900)).Message;
+            Assert.Equal(("Cashed out, new best", "150"), (shown.Text, shown.Value));
+            Assert.Empty(bar.Rows(5000));
+        }
+
         [Fact]
         public void ShowsTheLatestFewForAShortTime()
         {

@@ -301,6 +301,54 @@ namespace RivalCars.Tests
         }
     }
 
+    public class StationVisitTests
+    {
+        [Fact]
+        public void PointsOfADriftAreOneSum()
+        {
+            var visit = new StationVisit(3);
+            Assert.False(visit.Used);
+            Assert.Equal(new[] { true, false, false }, new[] { 2667, 1, 2 }.Select(visit.Cash));
+            Assert.Equal(2670, visit.Cashed);
+            Assert.True(visit.Used);
+        }
+
+        [Fact]
+        public void AMomentOutOfReachIsTheSameVisit()
+        {
+            var visit = new StationVisit(3);
+            Assert.False(visit.IsOver(2f, -1));
+            Assert.False(visit.IsOver(0.1f, 3));
+            Assert.False(visit.IsOver(2f, -1));
+            Assert.True(visit.IsOver(2f, -1));
+        }
+
+        [Fact]
+        public void AnotherStationIsAnotherVisit() => Assert.True(new StationVisit(3).IsOver(0.01f, 4));
+
+        [Fact]
+        public void SaysEachThingOnceAndKeepsTheLowestSpeed()
+        {
+            var visit = new StationVisit(3);
+            Assert.Equal(new[] { true, false, true }, new[] { "police", "police", "cooldown" }.Select(visit.IsNew));
+            visit.Pass(90f);
+            visit.Pass(72f);
+            visit.Pass(80f);
+            Assert.Equal(72f, visit.Slowest);
+        }
+    }
+
+    public class RepairUnderTests
+    {
+        [Theory]
+        [InlineData("80", 0.8f)]
+        [InlineData("0", 0f)]
+        [InlineData("-5", 0f)]
+        [InlineData("250", 0.995f)]
+        public void IsAShareUpToUndamaged(string percent, float share) =>
+            Assert.Equal(share, HeatSettings.From("[Stations]\nRepairUnder = " + percent + "\n").RepairUnder, 4);
+    }
+
     public class PoliceRadioTests
     {
         static readonly Vector3 Player = new Vector3(1000f, 500f, 20f), Way = new Vector3(0f, 60f, 0f);

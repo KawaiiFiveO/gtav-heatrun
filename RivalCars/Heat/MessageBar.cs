@@ -19,8 +19,10 @@ namespace RivalCars.Heat
     sealed class MessageBar
     {
         public const int MostRows = 3;
-        /// <summary>Time shown, for one with a changing value from its last change, and of fading in and out, ms.</summary>
-        const int ShownMs = 4000, HeldMs = 2400, FadeMs = 200;
+        /// <summary>Time shown, ms.</summary>
+        public const int ShownMs = 4000;
+        /// <summary>Time shown for one with a changing value, from its last change, and of fading in and out, ms.</summary>
+        const int HeldMs = 2400, FadeMs = 200;
 
         readonly List<Message> messages = new List<Message>();
 
@@ -34,16 +36,17 @@ namespace RivalCars.Heat
         }
 
         /// <summary>Keeps a message whose value changes: held is the one from the last call, null for a new one. Returns the one shown.</summary>
-        public Message Hold(int now, Message held, string text, string value, MessageKind kind)
+        public Message Hold(int now, Message held, string text, string value, MessageKind kind, int lasts = HeldMs)
         {
             // Others push it out.
             if (held == null || !messages.Contains(held))
             {
                 Add(now, text, value, kind);
                 held = messages[messages.Count - 1];
-                held.Lasts = HeldMs;
+                held.Lasts = lasts;
                 return held;
             }
+            held.Text = text;
             held.Value = value;
             held.At = Math.Max(held.At, now - FadeMs);
             return held;

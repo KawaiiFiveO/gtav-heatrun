@@ -1,3 +1,5 @@
+using System;
+
 namespace RivalCars.Heat
 {
     /// <summary>Where the GPS leads by itself, from HeatRun.ini: anywhere; anywhere but stations; to a race's goal only; to that and the waypoint; or nowhere.</summary>
@@ -70,7 +72,7 @@ namespace RivalCars.Heat
             {
                 return needs.NoGoal ? GpsAim.Forks : GpsAim.Goal;
             }
-            bool repair = needs.CanRepair && needs.Health < config.GasHealth + (Aim == GpsAim.Repair ? Margin : 0f), cash = needs.CanCashOut && config.GasStake > 0 && needs.Stake >= config.GasStake;
+            bool repair = needs.CanRepair && needs.Health < Math.Min(config.RepairUnder, config.GasHealth + (Aim == GpsAim.Repair ? Margin : 0f)), cash = needs.CanCashOut && config.GasStake > 0 && needs.Stake >= config.GasStake;
             GpsAim station = !needs.HasStation ? GpsAim.None : repair ? GpsAim.Repair : cash ? GpsAim.CashOut : GpsAim.None;
             switch (Mode)
             {

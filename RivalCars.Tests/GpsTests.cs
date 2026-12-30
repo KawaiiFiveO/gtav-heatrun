@@ -627,6 +627,13 @@ namespace RivalCars.Tests
         }
 
         [Fact]
+        public void LeadsOnlyToARepairThatStationsMake()
+        {
+            HeatConfig config = HeatSettings.From("[Gps]\nGasHealth = 100\n[Stations]\nRepairUnder = 95\n");
+            Assert.Equal(new[] { GpsAim.Race, GpsAim.Repair }, new[] { 0.96f, 0.94f }.Select(h => new GpsChoice().Update(Needs(health: h), config)));
+        }
+
+        [Fact]
         public void StaysWithARepairNearTheLimit()
         {
             var choice = new GpsChoice();

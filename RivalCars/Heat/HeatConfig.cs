@@ -234,6 +234,10 @@ namespace RivalCars.Heat
 
         /// <summary>Highest speed at a gas station to use it, km/h, and time until it can be used again, s.</summary>
         public float StationSpeed, StationCooldown;
+        /// <summary>Stations repair the car with its health under this, 0 to Undamaged; 0 for never.</summary>
+        public float RepairUnder;
+        /// <summary>Health falls a little short of 1 with no damage.</summary>
+        const float Undamaged = 0.995f;
         public bool StationBlips;
 
         /// <summary>Gas stations and the goal on a compass at the top; its middle, 0 to 1 across and down the screen.</summary>
@@ -469,6 +473,7 @@ namespace RivalCars.Heat
                 SpotsMove = Clamp(ini.GetValue("Race", "SpotsMove", 180f), 0f, 3600f),
                 StationSpeed = Clamp(ini.GetValue("Stations", "StationSpeed", 60f), 5f, 300f),
                 StationCooldown = Clamp(ini.GetValue("Stations", "StationCooldown", 180f), 0f, 3600f),
+                RepairUnder = Math.Min(Undamaged, Percent(ini, "Stations", "RepairUnder", 95f) / 100f),
                 StationBlips = ini.GetValue("Stations", "StationBlips", true),
                 ShowCompass = ini.GetValue("Hud", "Compass", true),
                 CompassX = Percent(ini, "Hud", "CompassX", 50f) / 100f,

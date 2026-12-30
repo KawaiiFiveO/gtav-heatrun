@@ -85,6 +85,8 @@ namespace RivalCars.Heat
         RunCar car;
         Stunts stunts;
         StuntWatch stuntWatch;
+        /// <summary>Null away from stations.</summary>
+        StationVisit visit;
         int now, nextLog, nextRoad, nextShare, trapUntil;
         /// <summary>Textures and rectangles of the HUD in the last frame, and the most in a frame of the run, as of the last log of it.</summary>
         int lastDrawn, mostDrawn;
@@ -444,7 +446,7 @@ namespace RivalCars.Heat
                 IntroHud.DrawCount(config, (goAt - now) / 1000f, null);
                 goAt = now - goAt > 2000 ? -1 : goAt;
             }
-            UseStation(player);
+            UseStation(dt, player);
             float bustLevel = bust.Level;
             bool busted = bust.Update(dt, target.Speed * ToKmh, pursuit.State == Pursuit.Chase ? police.Nearest(target.Position) : float.MaxValue, config);
             sounds.Tick(now, bust.Level, bust.Level > bustLevel);
@@ -743,6 +745,7 @@ namespace RivalCars.Heat
             helicopter = blockShown = helicopterCalled = false;
             voices.Start(config, vehicle, RunSettings.Lines(TextOf(iniPath)).Where(l => l.Section.Equals("VoiceCars", StringComparison.OrdinalIgnoreCase)).Select(l => new KeyValuePair<string, string>(l.Name, l.Value)));
             stations.Reset();
+            visit = null;
             spots.Reset();
             duels.Reset(config.DuelEvery);
             gears.Reset();
@@ -1234,50 +1237,111 @@ namespace RivalCars.Heat
         /// At a gas station or garage, driven through slowly: repairs the run car, and cashes out the stakes with no police
         /// looking.
         /// </summary>
-        void UseStation(Ped player)
+        void UseStation(float dt, Ped player)
         {
-            if (!car.IsUsable || !player.IsInVehicle(car.Car) || car.Car.Speed * ToKmh > config.StationSpeed)
+            bool own = car.IsUsable && player.IsInVehicle(car.Car);
+            int station = stations.At(own ? car.Car.Position : player.Position, StationReach);
+            if (visit?.IsOver(dt, station) == true)
             {
-                return;
+                EndVisit();
             }
-            int station = stations.At(car.Car.Position, StationReach);
             if (station < 0)
             {
                 return;
             }
-            bool repairs = car.Health < 0.995f && stations.IsReady(station, now, config.StationCooldown);
-            if (repairs && !rules.CanRepair)
+            visit = visit ?? new StationVisit(station);
+            if (!own)
+            {
+                LogUnused("not in the run car", player.CurrentVehicle is Vehicle other ? "in " + other.DisplayName : "on foot");
+                return;
+            }
+            float kmh = car.Car.Speed * ToKmh;
+            visit.Pass(kmh);
+            if (kmh > config.StationSpeed)
+            {
+                return;
+            }
+            bool damaged = car.Health < config.RepairUnder, ready = stations.IsReady(station, now, config.StationCooldown), repairs = damaged && ready && rules.CanRepair;
+            if (damaged && ready && !rules.CanRepair)
             {
                 // Said once in each cooldown.
                 stations.Use(station, now);
-                repairs = false;
                 Deny("No repairs left");
             }
-            bool cashes = score.Stakes > 0 && pursuit.State != Pursuit.Chase && !police.PlayerSeen;
+            string blocked = pursuit.State == Pursuit.Chase ? "chase" : police.PlayerSeen ? "seen by police" : null;
+            bool cashes = score.Stakes > 0 && blocked == null;
             if (repairs)
             {
                 stations.Use(station, now);
                 car.Repair();
                 rules.Repair();
+                visit.Repaired = true;
             }
-            if (!repairs && !cashes)
-            {
-                return;
-            }
-            int points = cashes ? score.CashOut() : 0;
-            bool best = cashes && SaveBest();
-            log.Event(I($"{(stations.IsGarage(station) ? "garage" : "gas station")} {station + 1}: {(repairs ? "repaired, " : "")}{points} cashed out, stakes {score.Stakes}, winnings {score.Winnings}, {pursuit.State}"));
             if (cashes)
             {
-                Say((repairs ? "Repaired, cashed out" : "Cashed out") + (best ? ", new best" : ""), MessageKind.Money, RunSound.CashOut, I($"{points:N0}"));
-                return;
+                CashOut(repairs);
             }
-            Say("Repaired", MessageKind.Info, RunSound.Repair);
-            if (score.Stakes > 0)
+            else if (repairs)
             {
-                Say("No cashing out with police after you", MessageKind.Police, RunSound.None);
+                log.Event(I($"{NameOf(station)}: repaired, stakes {score.Stakes}, {blocked ?? "nothing to cash out"}"));
+                Say("Repaired", MessageKind.Info, RunSound.Repair);
+            }
+            else
+            {
+                LogUnused("no repair: " + (!damaged ? "health" : !rules.CanRepair ? "none left" : "cooldown") + "; no cashing out: " + (blocked ?? "no stake"), I($"health {car.Health:0.000}, stakes {score.Stakes}, {pursuit.State}"));
+            }
+            if (score.Stakes > 0 && blocked != null && visit.IsNew("police"))
+            {
+                Say("No cashing out with police around", MessageKind.Police, RunSound.None);
             }
         }
+
+        /// <summary>One message and sound in a visit, with the sum.</summary>
+        void CashOut(bool repairs)
+        {
+            int points = score.CashOut();
+            bool first = visit.Cash(points);
+            visit.Unsaved = true;
+            if (first)
+            {
+                SaveVisit();
+                log.Event(I($"{NameOf(visit.Station)}: {(repairs ? "repaired, " : "")}{points} cashed out, winnings {score.Winnings}, {pursuit.State}"));
+                sounds.Want(now, RunSound.CashOut);
+            }
+            string text = (visit.Repaired ? "Repaired, cashed out" : "Cashed out") + (score.IsBest && bests.Known ? ", new best" : "");
+            visit.Message = messages.Hold(now, visit.Message, text, I($"{visit.Cashed:N0}"), MessageKind.Money, MessageBar.ShownMs);
+        }
+
+        void SaveVisit()
+        {
+            visit.Unsaved = false;
+            SaveBest();
+        }
+
+        void EndVisit()
+        {
+            if (visit.Unsaved)
+            {
+                SaveVisit();
+                log.Event(I($"{NameOf(visit.Station)}: left, {visit.Cashed} cashed out in all, winnings {score.Winnings}"));
+            }
+            else if (!visit.Used && visit.Slowest < float.MaxValue && visit.Slowest > config.StationSpeed)
+            {
+                LogUnused("too fast", I($"{visit.Slowest:0} km/h at the slowest"));
+            }
+            visit = null;
+        }
+
+        /// <summary>Why a station does nothing, each reason once in a visit.</summary>
+        void LogUnused(string why, string details)
+        {
+            if (!visit.Used && visit.IsNew(why))
+            {
+                log.Event(I($"{NameOf(visit.Station)} not used, {why} ({details}), run car {(car.IsUsable ? car.Car.DisplayName : "gone")}"));
+            }
+        }
+
+        string NameOf(int station) => I($"{(stations.IsGarage(station) ? "garage" : "gas station")} {station + 1}");
 
         void Take(TakedownKind kind)
         {
