@@ -35,7 +35,7 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { 4000f, 6000f, 25f, 1000f, 400f }, new[] { c.RaceShortest, c.RaceLongest, c.GoalRadius, c.RaceLeave, c.RaceTimeout });
                 Assert.Equal(new[] { 60f, 180f, 0.5f, 0.03f }, new[] { c.StationSpeed, c.StationCooldown, c.CompassX, c.CompassY });
                 Assert.Equal(0.95f, c.RepairUnder);
-                Assert.True(c.SpeedingAnyHeat && c.StationBlips && c.ShowCompass);
+                Assert.True(c.SpeedingAnyHeat && c.StationBlips && c.ShowCompass && c.CarMark);
                 Assert.Equal(RaceGuide.Route, c.Guide);
                 Assert.Equal(20, c.GuideWidth);
                 Assert.Equal(new[] { 1500f, 6f, 20f, 10f }, new[] { c.RaceBehind, c.RaceForfeit, c.RaceLast, c.HeliDelay });
@@ -637,6 +637,35 @@ namespace RivalCars.Tests
         [Fact]
         public void TheKeyGoesThroughEveryMode() =>
             Assert.Equal(new[] { RunMode.Yolo, RunMode.Dogfight, RunMode.Endless }, new[] { RunMode.Endless, RunMode.Yolo, RunMode.Dogfight }.Select(RunRules.Next));
+    }
+
+    public class RideWatchTests
+    {
+        const int Own = 7, Taxi = 8, Van = 9;
+
+        [Theory]
+        [InlineData(new[] { Own, Own }, 0, false)]
+        [InlineData(new[] { Own, 0, 0 }, 0, true)]
+        [InlineData(new[] { Own, 0, Taxi, Taxi }, 1, true)]
+        [InlineData(new[] { Own, 0, Taxi, Van }, 2, true)]
+        [InlineData(new[] { Own, 0, Taxi, 0, Taxi }, 2, true)]
+        [InlineData(new[] { Own, 0, Taxi, 0, Own }, 1, false)]
+        public void WarnsOnceForEachTimeInAnotherCar(int[] rides, int warnings, bool away)
+        {
+            var watch = new RideWatch();
+            Assert.Equal(warnings, rides.Count(r => watch.Update(r, Own)));
+            Assert.Equal(away, watch.Away);
+        }
+
+        [Fact]
+        public void ANewRunStartsInTheRunCar()
+        {
+            var watch = new RideWatch();
+            watch.Update(Taxi, Own);
+            watch.Reset();
+            Assert.False(watch.Away);
+            Assert.True(watch.Update(Taxi, Own));
+        }
     }
 
     public class RunRulesTests

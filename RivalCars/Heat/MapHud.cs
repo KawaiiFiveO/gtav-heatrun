@@ -6,7 +6,7 @@ using GTA.Math;
 
 namespace RivalCars.Heat
 {
-    enum MapMarkKind { Waypoint, Station, Garage, Spot, Goal, Police, Rival, Helicopter, Roadblock, Blip }
+    enum MapMarkKind { Waypoint, Station, Garage, Spot, Goal, Police, Rival, Helicopter, Roadblock, Car, Blip }
 
     /// <summary>A place on the round map; those with OnEdge show at its edge while they're farther. Heading is for those with an arrow, deg.</summary>
     struct MapMark
@@ -47,7 +47,7 @@ namespace RivalCars.Heat
     static class MapHud
     {
         static readonly Color Plain = Color.White, Ground = Color.FromArgb(232, 16, 22, 40), Roads = Color.FromArgb(190, 204, 228), Way = Color.FromArgb(255, 204, 0), Search = Color.FromArgb(95, 225, 25, 50),
-            Money = Color.FromArgb(246, 236, 84), Red = Color.FromArgb(255, 70, 70), Blue = Color.FromArgb(80, 150, 255), Orange = Color.FromArgb(255, 128, 0), Own = Color.FromArgb(186, 104, 255), Grey = Color.FromArgb(200, 202, 208), Soft = Color.FromArgb(205, 210, 222);
+            Money = Color.FromArgb(246, 236, 84), Red = Color.FromArgb(255, 70, 70), Blue = Color.FromArgb(80, 150, 255), Orange = Color.FromArgb(255, 128, 0), Own = Color.FromArgb(186, 104, 255), Teal = Color.FromArgb(60, 235, 205), Grey = Color.FromArgb(200, 202, 208), Soft = Color.FromArgb(205, 210, 222);
         /// <summary>The car's health stands this far over the map.</summary>
         const float HealthOver = 24f;
         /// <summary>Street and area, under the map, and the height of the area's letters.</summary>
@@ -83,7 +83,7 @@ namespace RivalCars.Heat
             Pieces(view.Line(scene.Way, WayWide, "map_line", "map_dot"), scene.Own ? Own : Way);
             Color ring = scene.State != Pursuit.Chase && scene.State != Pursuit.Escaping ? Plain : scene.Flash ? Red : Blue;
             draw.MapPart("map_ring", 0f, 0f, size * MapTiles.RingSize, size * MapTiles.RingSize, 0f, ring, false);
-            foreach (MapMark mark in scene.Marks.OrderBy(m => m.Kind == MapMarkKind.Waypoint ? 3 : m.Kind == MapMarkKind.Police ? 2 : m.Kind == MapMarkKind.Blip ? 0 : 1))
+            foreach (MapMark mark in scene.Marks.OrderBy(m => m.Kind == MapMarkKind.Waypoint || m.Kind == MapMarkKind.Car ? 3 : m.Kind == MapMarkKind.Police ? 2 : m.Kind == MapMarkKind.Blip ? 0 : 1))
             {
                 Mark(draw, view, mark, scene);
             }
@@ -139,6 +139,9 @@ namespace RivalCars.Heat
                     break;
                 case MapMarkKind.Roadblock:
                     draw.MapPart("map_block", x, y, BlockSize, BlockSize, 0f, Plain, true);
+                    break;
+                case MapMarkKind.Car:
+                    draw.Icon("car", x, y, Icon * 1.2f, Teal);
                     break;
                 case MapMarkKind.Blip when mark.Letter != null:
                     draw.Icon(BlipLook.Dot, x, y, LetterDot, mark.Color);

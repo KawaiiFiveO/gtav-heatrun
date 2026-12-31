@@ -149,6 +149,42 @@ namespace RivalCars.Tests
             return draw;
         }
 
+        /// <summary>In another car, with the run car in view, on the compass, and at the map's edge.</summary>
+        static RecordingDraw InOtherCar(Size screen, bool textured, string settings = "")
+        {
+            HeatConfig config = HeatSettings.From(settings);
+            var messages = new MessageBar();
+            messages.Add(1000, "Not your run car: no repairs or cashing out", "", MessageKind.Bad);
+            var draw = new RecordingDraw(config, screen, textured);
+            var parked = new Vector3(-60f, 140f, 0f);
+            Show(draw, () =>
+            {
+                HeatHud.DrawCompass(config, Stations(), 0, Vector3.Zero, 20f, null, null, parked);
+                HeatHud.DrawRunCar(config, 0.6f, 0.45f, parked.Length());
+                HeatHud.DrawScore(config, BarOf(new HeatMeter(config)), new RunScore(config, 0));
+                if (draw.HasMap)
+                {
+                    var scene = new MapScene { Heading = 20f, View = 20f, Range = 100f, Street = "Elgin Ave", Area = "Hawick" };
+                    scene.Marks.Add(new MapMark { Kind = MapMarkKind.Car, Place = parked, OnEdge = true });
+                    MapHud.Show(config, scene);
+                }
+                HeatHud.DrawCar(config, new RunRules(RunMode.Yolo, 3), 0.8f, 1f, draw.HasMap);
+                HeatHud.DrawPursuit(config, new PursuitState(), 0, new HeliShift(), 0f);
+                HeatHud.DrawMessages(config, messages, 2000);
+            });
+            return draw;
+        }
+
+        [Fact]
+        public void TheRunCarIsMarkedOverItOnTheMapAndOnTheCompass()
+        {
+            Assert.Equal(3, InOtherCar(Usual, true).Items.Count(i => i.Name == "icon_car"));
+            string away = Compass.Distance(new Vector3(-60f, 140f, 0f).Length());
+            string[] texts = InOtherCar(Usual, false).Items.Select(i => i.Text).ToArray();
+            Assert.Contains(away, texts);
+            Assert.Contains("RUN CAR " + away, texts);
+        }
+
         static readonly RoadMap Roads = RoadMap.Load(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "roadmap.csv"), new HumanRoads());
 
         /// <summary>The round map on a freeway through the city, with a race on, or police searching.</summary>
@@ -214,7 +250,7 @@ namespace RivalCars.Tests
         {
             foreach (bool textured in new[] { true, false })
             {
-                foreach (RecordingDraw draw in new[] { Busy(new Size(width, height), textured), Caught(new Size(width, height), textured) })
+                foreach (RecordingDraw draw in new[] { Busy(new Size(width, height), textured), Caught(new Size(width, height), textured), InOtherCar(new Size(width, height), textured) })
                 {
                     Assert.NotEmpty(draw.Items);
                     // Bands fade out toward their ends, and a chevron's texture has room around it.
@@ -1148,7 +1184,7 @@ namespace RivalCars.Tests
         {
             string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "hud");
             Directory.CreateDirectory(folder);
-            foreach ((string name, RecordingDraw draw) in new[] { ("chase", Busy(Usual, true)), ("busted", Caught(Usual, true)), ("search", Search()), ("ramp", Ramp()), ("free-roam", FreeRoaming()), ("off-road", OffRoad()), ("arrows", Trailed()), ("pressure", Pressed()), ("duel", Dueling(85f)), ("duel-behind", Dueling(-120f)), ("dogfight", Fighting(3, 12)), ("fork-choose", Dueling(85f, true, Fork(-1, false))), ("fork-rival", Dueling(-60f, true, Fork(0, false, "Sonoshee"))), ("fork-picked", Dueling(85f, true, Fork(-1, true))), ("fork-right", Dueling(-60f, true, Fork(1, true))), ("start-1", Starting(0.12f)), ("start-2", Starting(0.42f)), ("start-3", Starting(0.72f)), ("start-4", Starting(2f)), ("count-3", Counting(2.6f, "Shift to 3")), ("count-go", Counting(-0.3f, null)), ("plain", Busy(Usual, false)), ("game-font", Busy(Usual, true, "[Hud]\nFont = Game\n")), ("no-health", Busy(Usual, true, "[Hud]\nCarHealth = Never\n")) })
+            foreach ((string name, RecordingDraw draw) in new[] { ("chase", Busy(Usual, true)), ("busted", Caught(Usual, true)), ("search", Search()), ("other-car", InOtherCar(Usual, true)), ("ramp", Ramp()), ("free-roam", FreeRoaming()), ("off-road", OffRoad()), ("arrows", Trailed()), ("pressure", Pressed()), ("duel", Dueling(85f)), ("duel-behind", Dueling(-120f)), ("dogfight", Fighting(3, 12)), ("fork-choose", Dueling(85f, true, Fork(-1, false))), ("fork-rival", Dueling(-60f, true, Fork(0, false, "Sonoshee"))), ("fork-picked", Dueling(85f, true, Fork(-1, true))), ("fork-right", Dueling(-60f, true, Fork(1, true))), ("start-1", Starting(0.12f)), ("start-2", Starting(0.42f)), ("start-3", Starting(0.72f)), ("start-4", Starting(2f)), ("count-3", Counting(2.6f, "Shift to 3")), ("count-go", Counting(-0.3f, null)), ("plain", Busy(Usual, false)), ("game-font", Busy(Usual, true, "[Hud]\nFont = Game\n")), ("no-health", Busy(Usual, true, "[Hud]\nCarHealth = Never\n")) })
             {
                 string[] rows = draw.Items.Select(i => string.Join("\t", new object[] { i.Name, i.X, i.Y, i.Width, i.Height, i.U1, i.V1, i.U2, i.V2, i.Color.R, i.Color.G, i.Color.B, i.Color.A, i.Layer, i.Text, i.Turn }
                     .Select(v => Convert.ToString(v, CultureInfo.InvariantCulture)))).ToArray();

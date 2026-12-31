@@ -253,6 +253,9 @@ namespace RivalCars.Heat
         /// <summary>Size of the arrows for the race's rivals out of view, 0 for none; and distance where they start to fade out, m.</summary>
         public float RivalArrows, RivalArrowRange;
 
+        /// <summary>The run car is marked while the player is out of it.</summary>
+        public bool CarMark;
+
         public CarHealthShown CarHealth;
         /// <summary>How long it shows after damage, s.</summary>
         public float CarHealthTime;
@@ -483,6 +486,7 @@ namespace RivalCars.Heat
                 SolidRivals = ini.GetValue("Hud", "SolidRivals", true),
                 RivalArrows = Clamp(ini.GetValue("Hud", "RivalArrows", 1f), 0f, 3f),
                 RivalArrowRange = Clamp(ini.GetValue("Hud", "RivalArrowRange", 100f), 20f, 500f),
+                CarMark = ini.GetValue("Hud", "CarMark", true),
                 CarHealth = Enum.TryParse(ini.GetValue("Hud", "CarHealth", "Always").Trim(), true, out CarHealthShown health) && Enum.IsDefined(typeof(CarHealthShown), health) ? health : CarHealthShown.Always,
                 CarHealthTime = Clamp(ini.GetValue("Hud", "CarHealthTime", 4f), 0f, 60f),
                 CarX = Percent(ini, "Hud", "CarX", 1.6f) / 100f,

@@ -55,8 +55,8 @@ namespace RivalCars.Heat
             blips?.Reset();
         }
 
-        /// <summary>Draws the round map in place of the game's.</summary>
-        public void Draw(int now, float dt, Entity target, Pursuit state, HeatConfig config)
+        /// <summary>Draws the round map in place of the game's. car is the run car's place while it's marked.</summary>
+        public void Draw(int now, float dt, Entity target, Pursuit state, HeatConfig config, Vector3? car = null)
         {
             const int NameMs = 500, FlashMs = 400;
             if (config.MapAlone)
@@ -70,9 +70,9 @@ namespace RivalCars.Heat
                 street = GameApi.StreetName(at);
                 areaName = GameApi.AreaName(at);
             }
-            if (target is Vehicle car)
+            if (target is Vehicle ride)
             {
-                sway.Update(now, dt, car.Handle, car.Velocity, car.RightVector, car.ForwardVector, car.IsInAir, config.MapSway ? config.MapSwayAmount : 0f);
+                sway.Update(now, dt, ride.Handle, ride.Velocity, ride.RightVector, ride.ForwardVector, ride.IsInAir, config.MapSway ? config.MapSwayAmount : 0f);
             }
             else
             {
@@ -97,6 +97,10 @@ namespace RivalCars.Heat
                 (scene.SearchMiddle, scene.SearchRadius) = police.SearchPlace;
             }
             MarkPlaces(scene, now, at, config);
+            if (car is Vector3 own)
+            {
+                scene.Marks.Add(new MapMark { Kind = MapMarkKind.Car, Place = own, OnEdge = true });
+            }
             scene.Marks.AddRange(fleet.Rivals.Where(r => r.Car.Exists() && r.Wreck == null).Select(r => new MapMark { Kind = MapMarkKind.Rival, Place = r.Car.Position, Heading = r.Car.Heading }));
             if (blips != null)
             {

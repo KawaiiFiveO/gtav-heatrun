@@ -321,7 +321,7 @@ namespace RivalCars.Heat
         }
 
         /// <summary>A strip at the top with directions, the nearest gas stations and garages, and a race's goal, and the player's own waypoint, from the camera's view.</summary>
-        public static void DrawCompass(HeatConfig config, StationList stations, int now, Vector3 player, float heading, Vector3? goal, Vector3? waypoint = null)
+        public static void DrawCompass(HeatConfig config, StationList stations, int now, Vector3 player, float heading, Vector3? goal, Vector3? waypoint = null, Vector3? car = null)
         {
             const float Half = 215f, Icon = 27f, Below = 22f, Letters = 10.9f, LeastGap = 54f;
             const int Shown = 3;
@@ -359,6 +359,10 @@ namespace RivalCars.Heat
                     Draw.Text(Compass.Distance(Vector3.Distance2D(player, place)), across, Below, Letters, color, Align.Center);
                 }
             }
+            if (car.HasValue)
+            {
+                Mark(car.Value, "car", Safe);
+            }
             if (waypoint.HasValue)
             {
                 Mark(waypoint.Value, null, Own);
@@ -372,6 +376,16 @@ namespace RivalCars.Heat
                 bool ready = stations.IsReady(station, now, config.StationCooldown);
                 Mark(stations.Middle(station), stations.IsGarage(station) ? "wrench" : "pump", ready ? Money : Color.FromArgb(110, Money));
             }
+        }
+
+        /// <summary>Over the run car while the player is out of it, with the distance to it, m; x and y are 0 to 1 across and down the screen.</summary>
+        public static void DrawRunCar(HeatConfig config, float x, float y, float distance)
+        {
+            const float Diamond = 46f, Icon = 24f, Above = 50f, TextAbove = 14f, Letters = 13f;
+            Draw.At(x, y, config.HudScale);
+            Draw.Texture("diamond", 0f, -Above, Diamond, Diamond, Safe);
+            Draw.Icon("car", 0f, -Above, Icon, Dark);
+            Draw.Text(Draw.Textured ? Compass.Distance(distance) : "RUN CAR " + Compass.Distance(distance), 0f, -TextAbove, Letters, Safe, Align.Center);
         }
 
         /// <summary>A purple diamond with a white middle.</summary>

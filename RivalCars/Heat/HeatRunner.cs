@@ -49,6 +49,7 @@ namespace RivalCars.Heat
         readonly PursuitState pursuit = new PursuitState();
         readonly BustMeter bust = new BustMeter();
         readonly RoofTimer roof = new RoofTimer();
+        readonly RideWatch rideWatch = new RideWatch();
         readonly PlayerGuard guard;
         readonly BigMessage message = new BigMessage();
         readonly MessageBar messages = new MessageBar();
@@ -403,6 +404,7 @@ namespace RivalCars.Heat
                 log.Event(I($"car flipped back, health {car.Health:0.00}"));
                 car.Flip();
             }
+            WatchRide(player);
             LookAtLights(player);
             foreach (TakedownKind kind in police.Update(now, dt, player, pursuit.State, race.Rivals, config, heat.Level))
             {
@@ -504,13 +506,26 @@ namespace RivalCars.Heat
             }
         }
 
+        /// <summary>Marks the run car while the player is out of it, and warns them in another one.</summary>
+        void WatchRide(Ped player)
+        {
+            Vehicle current = player.CurrentVehicle;
+            if (rideWatch.Update(current?.Handle ?? 0, car.Car.Handle))
+            {
+                log.Event("in another car: " + current.DisplayName);
+                Deny(rules.DuelsOnly ? "Not your run car" : "Not your run car: no repairs or cashing out");
+            }
+            car.ShowBlip(config.CarMark && rideWatch.Away);
+        }
+
         void DrawHud(float dt, Ped player, Entity target)
         {
+            Vector3? own = config.CarMark && rideWatch.Away && car.IsUsable ? car.Car.Position : (Vector3?)null;
             race.DrawSpots(target.Position);
             gps.Update(now, dt, target, new GpsNeeds { Health = car.Health, Stake = score.Stakes, CanRepair = rules.CanRepair, CanCashOut = pursuit.Free }, config);
             if (config.ShowCompass)
             {
-                HeatHud.DrawCompass(config, stations, now, target.Position, GameplayCamera.Rotation.Z, race.On ? race.Goal : NearestSpot(target.Position), gps.Waypoint);
+                HeatHud.DrawCompass(config, stations, now, target.Position, GameplayCamera.Rotation.Z, race.On ? race.Goal : NearestSpot(target.Position), gps.Waypoint, own);
             }
             if (race.On)
             {
@@ -524,6 +539,11 @@ namespace RivalCars.Heat
                 }
             }
             DrawWay(target);
+            if (own is Vector3 parked)
+            {
+                const float Over = 1.5f;
+                PlayerView.DrawAt(parked + Vector3.WorldUp * Over, (x, y) => HeatHud.DrawRunCar(config, x, y, parked.DistanceTo(target.Position)));
+            }
             HeatHud.DrawHealth(config, police.Active, now, dt, target.Position);
             heatBar.Update(dt, heat, config.HeatBarSpeed);
             HeatHud.DrawScore(config, heatBar, score);
@@ -531,7 +551,7 @@ namespace RivalCars.Heat
             if (round)
             {
                 HeatHud.Draw.Opacity = HeatHud.Draw.MapOpacity(now, config.MapFadeIn);
-                map.Draw(now, dt, target, pursuit.State, config);
+                map.Draw(now, dt, target, pursuit.State, config, own);
             }
             hurt.Update(now, car.Health, config.CarHealthTime);
             // Its place depends on the map.
@@ -730,6 +750,7 @@ namespace RivalCars.Heat
             bust.Clear();
             car = new RunCar(vehicle, config.PlayerDamage, config.CosmeticDamage, config.MostDent);
             car.Repair();
+            rideWatch.Reset();
             guard.Start(player);
             PoliceOff.Start();
             HeatLink.Active = true;
@@ -1543,6 +1564,8 @@ namespace RivalCars.Heat
             int lost = score.Lose();
             intro.End("reset");
             goAt = -1;
+            rideWatch.Reset();
+            car.ShowBlip(false);
             pressure.Clear();
             race.End();
             voices.Lose(now, busted);

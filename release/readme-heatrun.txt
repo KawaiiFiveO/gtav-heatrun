@@ -34,6 +34,9 @@ During a Run, rack up points by winning races and wrecking cops! At the Gas Stat
 cash in your points to add them to your total score. Gas Stations also repair your car. As the
 Heat level increases, the police get stronger, but you also earn more points.
 
+Finish a Run in the car you started it in: only that car is repaired and can cash in your points.
+If you get out, it's marked on the screen, map, and compass.
+
 Rivals spawn continuously on the freeways, while cops drive much faster and more aggressively.
 They also take increased damage, so slam them into the walls, and keep driving nonstop!
 

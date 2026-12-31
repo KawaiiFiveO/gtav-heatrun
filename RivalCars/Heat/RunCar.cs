@@ -32,6 +32,7 @@ namespace RivalCars.Heat
         int nextDents;
         /// <summary>Kept by the mod, and not by the game or another mod before it.</summary>
         bool claimed;
+        Blip blip;
 
         /// <summary>damage is the factor of damage it takes.</summary>
         public RunCar(Vehicle car, float damage, bool cosmetic, float mostDent)
@@ -151,9 +152,35 @@ namespace RivalCars.Heat
             Function.Call(Hash.SET_VEHICLE_ENGINE_ON, Car.Handle, true, true, false);
         }
 
+        /// <summary>On the game's maps, at the minimap's edge while it's farther.</summary>
+        public void ShowBlip(bool shown)
+        {
+            const int CarSprite = 225;
+            if (!shown || !IsUsable)
+            {
+                if (blip != null && blip.Exists())
+                {
+                    blip.Delete();
+                }
+                blip = null;
+                return;
+            }
+            if (blip != null && blip.Exists())
+            {
+                return;
+            }
+            blip = Car.AddBlip();
+            if (blip != null)
+            {
+                Function.Call(Hash.SET_BLIP_SPRITE, blip.Handle, CarSprite);
+                blip.Name = "Run car";
+            }
+        }
+
         /// <summary>Gives the car back to the game.</summary>
         public void Release()
         {
+            ShowBlip(false);
             if (Car.Exists())
             {
                 Function.Call(Hash.SET_VEHICLE_DAMAGE_SCALE, Car.Handle, 1f);
