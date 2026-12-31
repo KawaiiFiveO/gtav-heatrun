@@ -8,7 +8,7 @@ namespace RivalCars.Heat
 {
     /// <summary>
     /// The start animation of a duel on the screen: place, direction, weather, and time at the top; the rival's nameplate at the
-    /// lower right; and the countdown. Sizes are in pixels of a screen 1080 high.
+    /// lower right or top left; fades; and the countdown. Sizes are in pixels of a screen 1080 high.
     /// </summary>
     static class IntroHud
     {
@@ -16,20 +16,37 @@ namespace RivalCars.Heat
         const float Wide = 600f, High = 92f, Step = 34f, RoomLeft = 24f, RoomRight = 32f, RoomOver = 3f, Left = 142f;
         /// <summary>The band with the name.</summary>
         const float Band = 62f;
-        /// <summary>Times from the start, s: V and S meet, the panel is there, its flash is over, and the title is there; and of the fade at the end.</summary>
+        /// <summary>Times from the nameplate's start, s: V and S meet, the panel is there, and its flash is over; from the title's, it's there; and of the fade at the end.</summary>
         const float Meet = 0.28f, PlateFrom = 0.3f, PlateIn = 0.6f, FlashOut = 1.05f, TitleIn = 0.5f, Out = 0.4f;
         static readonly Color Plain = Color.White, Soft = Color.FromArgb(205, 210, 222), Dark = Color.FromArgb(12, 12, 20), Hot = Color.FromArgb(255, 30, 112),
             HotBand = Color.FromArgb(190, 8, 78), Pink = Color.FromArgb(255, 110, 160), Safe = Color.FromArgb(60, 235, 205), Shift = Color.FromArgb(255, 200, 0);
 
         static HudDraw Draw => HeatHud.Draw;
 
-        /// <summary>time is from the start, and end when it's all gone, s.</summary>
-        public static void Show(HeatConfig config, IntroText text, float time, float end)
+        /// <summary>time is from the animation's start, s.</summary>
+        public static void Show(HeatConfig config, IntroText text, IntroCamera film, float time)
         {
-            float shown = Part(end - time, 0f, Out);
-            DrawTitle(config, text, shown * Part(time, 0f, TitleIn));
-            DrawPlate(config, text, time, shown);
+            Shade(film.ShadeAt(time));
+            if (time >= film.TitleFrom && time < film.TitleUntil)
+            {
+                DrawTitle(config, text, Part(film.TitleUntil - time, 0f, Out) * Part(time - film.TitleFrom, 0f, TitleIn));
+            }
+            if (time >= film.CardFrom && time < film.CardUntil)
+            {
+                DrawPlate(config, text, time - film.CardFrom, Part(film.CardUntil - time, 0f, Out), film.CardAtTop);
+            }
             Draw.Opacity = 1f;
+        }
+
+        /// <summary>A color over the whole screen, behind the text.</summary>
+        static void Shade(Color color)
+        {
+            const float Over = 4f;
+            if (color.A > 0)
+            {
+                Draw.At(0f, 0f, 1f);
+                Draw.Block(-Over, -Over, Draw.ScreenWidth + 2f * Over, HudDraw.ScreenHeight + 2f * Over, color);
+            }
         }
 
         static void DrawTitle(HeatConfig config, IntroText text, float shown)
@@ -53,12 +70,23 @@ namespace RivalCars.Heat
             }
         }
 
-        static void DrawPlate(HeatConfig config, IntroText text, float time, float shown)
+        static void DrawPlate(HeatConfig config, IntroText text, float time, float shown, bool atTop)
         {
             // Of the plate's corner, from the screen's; V and S by their middles; and how far off all start.
-            const float Right = 828f, Down = 208f, V = 55f, S = 99f, Letters = 87f, Apart = 420f, Far = 760f;
+            const float Right = 828f, Up = 208f, TopLeft = 33f, TopDown = 68f, V = 55f, S = 99f, Letters = 87f, Apart = 420f, Far = 760f;
             float apart = Apart * (1f - Eased(Part(time, 0f, Meet)));
-            Draw.At(1f, 1f, config.HudScale, -Right, -Down);
+            void At(float off)
+            {
+                if (atTop)
+                {
+                    Draw.At(0f, 0f, config.HudScale, TopLeft - off, TopDown);
+                }
+                else
+                {
+                    Draw.At(1f, 1f, config.HudScale, off - Right, -Up);
+                }
+            }
+            At(0f);
             Draw.Opacity = shown * Part(time, 0f, Meet / 2f);
             Draw.Texture("vs_v", V - apart, High / 2f, Letters, Letters, Plain);
             Draw.Texture("vs_s", S + apart, High / 2f, Letters, Letters, Plain);
@@ -66,7 +94,7 @@ namespace RivalCars.Heat
             {
                 return;
             }
-            Draw.At(1f, 1f, config.HudScale, Far * (1f - Eased(Part(time, PlateFrom, PlateIn))) - Right, -Down);
+            At(Far * (1f - Eased(Part(time, PlateFrom, PlateIn))));
             Draw.Opacity = shown;
             Panel(0f, Band, Color.FromArgb(225, HotBand));
             Panel(Band, High + Step, Color.FromArgb(215, Dark));

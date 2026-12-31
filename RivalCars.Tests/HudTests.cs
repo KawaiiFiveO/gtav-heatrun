@@ -373,11 +373,11 @@ namespace RivalCars.Tests
         static IntroText Intro(int won, int lost) => new IntroText { Name = "Keisuke", Car = "RX-7", Won = won, Lost = lost, Place = "Los Santos Fwy", Direction = "Southbound", Weather = "Dry", Time = "Night" };
 
         /// <summary>The start animation of a duel after a time, s.</summary>
-        static RecordingDraw Starting(float time, IntroText text = null, Size? screen = null, bool textured = true)
+        static RecordingDraw Starting(float time, IntroText text = null, Size? screen = null, bool textured = true, IntroCamera film = null)
         {
             HeatConfig config = HeatSettings.From("");
             var draw = new RecordingDraw(config, screen ?? Usual, textured);
-            Show(draw, () => IntroHud.Show(config, text ?? Intro(3, 4), time, 3.5f));
+            Show(draw, () => IntroHud.Show(config, text ?? Intro(3, 4), film ?? IntroCamera.Short, time));
             return draw;
         }
 
@@ -399,9 +399,12 @@ namespace RivalCars.Tests
                     IntroText wide = Intro(12, 10);
                     wide.Name = "Wolfgang Amadeus Mozart the Third";
                     wide.Car = "Trans Am 20000 Special Edition";
-                    RecordingDraw draw = Starting(2f, wide, screen, textured);
-                    Assert.All(draw.Items.Where(i => i.Name != "band"), i => Assert.True(i.X - i.Width / 2f >= 0f && i.X + i.Width / 2f <= 1f && i.Y - i.Height / 2f >= 0f && i.Y + i.Height / 2f <= 1f, i.Name + " " + i.Text + " " + i.X + " " + i.Y));
-                    Assert.InRange(draw.Items.Count, 10, 70);
+                    foreach ((IntroCamera film, float time, int least) in new[] { (IntroCamera.Short, 2f, 10), (IntroCamera.Long, 2f, 5), (IntroCamera.Long, 11f, 5) })
+                    {
+                        RecordingDraw draw = Starting(time, wide, screen, textured, film);
+                        Assert.All(draw.Items.Where(i => i.Name != "band"), i => Assert.True(i.X - i.Width / 2f >= 0f && i.X + i.Width / 2f <= 1f && i.Y - i.Height / 2f >= 0f && i.Y + i.Height / 2f <= 1f, i.Name + " " + i.Text + " " + i.X + " " + i.Y));
+                        Assert.InRange(draw.Items.Count, least, 70);
+                    }
                 }
             }
         }
@@ -428,6 +431,35 @@ namespace RivalCars.Tests
             // V and S meet.
             float Apart(RecordingDraw d) => d.Items.Single(i => i.Name == "vs_s").X - d.Items.Single(i => i.Name == "vs_v").X;
             Assert.True(Apart(Starting(0.05f)) > 5f * Apart(there));
+        }
+
+        [Fact]
+        public void TheLongAnimationHasItsTitleFirstAndTheNameplateAtTheTopLeft()
+        {
+            string[] Texts(float time) => Starting(time, null, null, false, IntroCamera.Long).Items.Where(i => i.Name == "text" && i.Color.A > 0).Select(i => i.Text).ToArray();
+            Assert.Equal(new[] { "LOS SANTOS FWY", "SOUTHBOUND", "DRY", "NIGHT" }, Texts(1.5f));
+            Assert.Empty(Texts(5f));
+            Assert.Equal(new[] { "KEISUKE", "RX-7", "RIVAL  ", "3", "WINS", "-", "4" }, Texts(10f));
+            Assert.Empty(Texts(14f));
+            RecordingDraw early = Starting(8.7f, film: IntroCamera.Long), there = Starting(10f, film: IntroCamera.Long);
+            float Plate(RecordingDraw d) => d.Items.First(i => i.Name == "plate").X;
+            Assert.True(Plate(early) < Plate(there) - 0.02f);
+            Assert.All(there.Items, i => Assert.True(i.X < 0.5f && i.Y < 0.25f, i.Name));
+        }
+
+        [Fact]
+        public void FadesCoverTheScreenBehindTheNameplate()
+        {
+            foreach (Size screen in new[] { Usual, new Size(3440, 1440) })
+            {
+                foreach ((float time, int shade) in new[] { (0f, 0), (8f, 255), (12.44f, 0), (15.39f, 0) })
+                {
+                    RecordingDraw.Item first = Starting(time, null, screen, true, IntroCamera.Long).Items.First();
+                    Assert.Equal(Color.FromArgb(255, shade, shade, shade).ToArgb(), first.Color.ToArgb());
+                    Assert.True(first.X - first.Width / 2f < 0f && first.X + first.Width / 2f > 1f && first.Y - first.Height / 2f < 0f && first.Y + first.Height / 2f > 1f);
+                }
+            }
+            Assert.DoesNotContain(Starting(10f, film: IntroCamera.Long).Items, i => i.Name == "band");
         }
 
         [Fact]
@@ -1184,7 +1216,7 @@ namespace RivalCars.Tests
         {
             string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "hud");
             Directory.CreateDirectory(folder);
-            foreach ((string name, RecordingDraw draw) in new[] { ("chase", Busy(Usual, true)), ("busted", Caught(Usual, true)), ("search", Search()), ("other-car", InOtherCar(Usual, true)), ("ramp", Ramp()), ("free-roam", FreeRoaming()), ("off-road", OffRoad()), ("arrows", Trailed()), ("pressure", Pressed()), ("duel", Dueling(85f)), ("duel-behind", Dueling(-120f)), ("dogfight", Fighting(3, 12)), ("fork-choose", Dueling(85f, true, Fork(-1, false))), ("fork-rival", Dueling(-60f, true, Fork(0, false, "Sonoshee"))), ("fork-picked", Dueling(85f, true, Fork(-1, true))), ("fork-right", Dueling(-60f, true, Fork(1, true))), ("start-1", Starting(0.12f)), ("start-2", Starting(0.42f)), ("start-3", Starting(0.72f)), ("start-4", Starting(2f)), ("count-3", Counting(2.6f, "Shift to 3")), ("count-go", Counting(-0.3f, null)), ("plain", Busy(Usual, false)), ("game-font", Busy(Usual, true, "[Hud]\nFont = Game\n")), ("no-health", Busy(Usual, true, "[Hud]\nCarHealth = Never\n")) })
+            foreach ((string name, RecordingDraw draw) in new[] { ("chase", Busy(Usual, true)), ("busted", Caught(Usual, true)), ("search", Search()), ("other-car", InOtherCar(Usual, true)), ("ramp", Ramp()), ("free-roam", FreeRoaming()), ("off-road", OffRoad()), ("arrows", Trailed()), ("pressure", Pressed()), ("duel", Dueling(85f)), ("duel-behind", Dueling(-120f)), ("dogfight", Fighting(3, 12)), ("fork-choose", Dueling(85f, true, Fork(-1, false))), ("fork-rival", Dueling(-60f, true, Fork(0, false, "Sonoshee"))), ("fork-picked", Dueling(85f, true, Fork(-1, true))), ("fork-right", Dueling(-60f, true, Fork(1, true))), ("start-1", Starting(0.12f)), ("start-2", Starting(0.42f)), ("start-3", Starting(0.72f)), ("start-4", Starting(2f)), ("start-long-title", Starting(1.8f, film: IntroCamera.Long)), ("start-long-slide", Starting(8.78f, film: IntroCamera.Long)), ("start-long-card", Starting(10f, film: IntroCamera.Long)), ("start-long-black", Starting(12.2f, film: IntroCamera.Long)), ("count-3", Counting(2.6f, "Shift to 3")), ("count-go", Counting(-0.3f, null)), ("plain", Busy(Usual, false)), ("game-font", Busy(Usual, true, "[Hud]\nFont = Game\n")), ("no-health", Busy(Usual, true, "[Hud]\nCarHealth = Never\n")) })
             {
                 string[] rows = draw.Items.Select(i => string.Join("\t", new object[] { i.Name, i.X, i.Y, i.Width, i.Height, i.U1, i.V1, i.U2, i.V2, i.Color.R, i.Color.G, i.Color.B, i.Color.A, i.Layer, i.Text, i.Turn }
                     .Select(v => Convert.ToString(v, CultureInfo.InvariantCulture)))).ToArray();

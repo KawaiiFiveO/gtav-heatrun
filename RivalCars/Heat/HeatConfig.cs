@@ -220,9 +220,9 @@ namespace RivalCars.Heat
         /// <summary>Share of races with a fork on their way whose first car picks the road at forks; and their length, m.</summary>
         public float FreeChance, FreeLength;
 
-        /// <summary>Duels start with an animation; and volume of its sound, 0 to 1.</summary>
+        /// <summary>Duels start with an animation; share of them with the long one, and volume of its sound, 0 to 1.</summary>
         public bool DuelIntro;
-        public float DuelVolume;
+        public float DuelLongIntro, DuelVolume;
         /// <summary>A race ends for a player who goes the wrong way this long, and with everyone else at the goal this long, s; 0 for never.</summary>
         public float RaceForfeit, RaceLast;
         /// <summary>Distance behind the last racer that forfeits a race, m; 0 for none.</summary>
@@ -466,6 +466,7 @@ namespace RivalCars.Heat
                 FreeLength = Clamp(ini.GetValue("Race", "FreeLength", 7f), 2f, 30f) * 1000f,
                 DuelEvery = Clamp(ini.GetValue("Race", "DuelEvery", 300f), 0f, 7200f),
                 DuelIntro = ini.GetValue("Race", "DuelIntro", true),
+                DuelLongIntro = Percent(ini, "Race", "DuelLongIntro", 33f) / 100f,
                 DuelVolume = Percent(ini, "Race", "DuelVolume", 25f) / 100f,
                 DuelLead = Clamp(ini.GetValue("Race", "DuelLead", 200f), 50f, 400f),
                 DuelTime = Clamp(ini.GetValue("Race", "DuelTime", 120f), 20f, 1800f),

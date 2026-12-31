@@ -67,6 +67,7 @@ namespace RivalCars.Heat
         readonly string driftIni;
         SoundVoice introSound;
         IntroText introText = new IntroText();
+        bool introSounded;
         int counted, goAt = -1;
         /// <summary>DriftPhysicsV's manual transmission is on.</summary>
         bool manual;
@@ -738,6 +739,7 @@ namespace RivalCars.Heat
             score = new RunScore(config, bests[rules.Mode], !rules.DuelsOnly);
             stations.Open = !rules.DuelsOnly;
             race.DuelsOnly = rules.DuelsOnly;
+            intro.LongChance = config.DuelLongIntro;
             race.CanStart = rules.DuelsOnly && config.DuelIntro ? CanDuelStart : (Func<Vehicle, Rival, RaceRoute, bool>)null;
             dogfight.Reset();
             noPlace = null;
@@ -903,7 +905,7 @@ namespace RivalCars.Heat
             return pursuit.State != Pursuit.Patrol && police.Nearest(ride.Position) < Crash ? "Police too close" : police.RoadblockPlace.HasValue ? "Roadblock ahead" : null;
         }
 
-        /// <summary>In the first frame of the start animation: what it says, and its sound.</summary>
+        /// <summary>In the first frame of the start animation: what it says.</summary>
         void BeginIntro(Vehicle ride)
         {
             Rival rival = intro.Rival;
@@ -924,6 +926,19 @@ namespace RivalCars.Heat
             counted = 0;
             goAt = -1;
             manual = File.Exists(driftIni) && IniFile.Load(driftIni).GetValue("Transmission", "Mode", "Auto").Trim().Equals("Manual", StringComparison.OrdinalIgnoreCase);
+            introSound = null;
+            introSounded = false;
+            SoundIntro();
+        }
+
+        /// <summary>The start animation's sound, once its nameplate comes.</summary>
+        void SoundIntro()
+        {
+            if (introSounded || intro.Time < intro.Film.CardFrom)
+            {
+                return;
+            }
+            introSounded = true;
             introSound = config.DuelVolume > 0f ? audio.Play(audio.Load("duel_start"), false, config.DuelVolume) : null;
             LogAudio();
         }
@@ -973,7 +988,8 @@ namespace RivalCars.Heat
             }
             if (intro.Shows)
             {
-                IntroHud.Show(config, introText, intro.Time, IntroScene.MoveTime);
+                SoundIntro();
+                IntroHud.Show(config, introText, intro.Film, intro.Time);
             }
             else if (intro.Left is float left)
             {

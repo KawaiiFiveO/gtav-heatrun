@@ -47,7 +47,7 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { 10f, 0.1f }, new[] { c.DogfightBreak, c.DogfightRepair });
                 Assert.Equal(new[] { 0.5f, 7000f }, new[] { c.FreeChance, c.FreeLength });
                 Assert.True(c.DuelIntro);
-                Assert.Equal(0.25f, c.DuelVolume);
+                Assert.Equal(new[] { 0.33f, 0.25f }, new[] { c.DuelLongIntro, c.DuelVolume });
                 Assert.Equal(new[] { 0.5f, 2500f, 0.5f, 300f, 200f, 120f }, new[] { c.JoinChance, c.JoinUntil, c.DuelChance, c.DuelEvery, c.DuelLead, c.DuelTime });
                 Assert.Equal(new[] { 1, 1, 2, 2, 3, 3 }, c.RoadPatrol);
                 Assert.Equal(new[] { 6000f, 5000f, 4000f, 4000f, 3000f, 3000f }, c.RoadPatrolEvery);
