@@ -41,7 +41,7 @@ namespace RivalCars.Tests
                 Assert.Equal(new[] { 1500f, 6f, 20f, 10f }, new[] { c.RaceBehind, c.RaceForfeit, c.RaceLast, c.HeliDelay });
                 Assert.Equal(Keys.None, c.Intro);
                 Assert.False(c.NoPolice);
-                Assert.Equal("", c.DuelRival);
+                Assert.Empty(c.DuelRivals);
                 Assert.Equal(new[] { 8f, 3f }, new[] { c.ForkArrow, c.ForkPick });
                 Assert.Equal(new[] { 0.6f, 5f, 3f, 21f, 5f, 200f }, new[] { c.SpotTime, c.BlindTime, c.BlindSearchTime, c.NightFrom, c.NightTo, c.BlindAttack });
                 Assert.Equal(new[] { 10f, 0.1f }, new[] { c.DogfightBreak, c.DogfightRepair });
@@ -255,7 +255,11 @@ namespace RivalCars.Tests
         }
 
         [Fact]
-        public void ReadsTheDuelRival() => Assert.Equal("El Gato", HeatSettings.From("[Debug]\nDuelRival =  El Gato \n").DuelRival);
+        public void ReadsTheDuelRivals()
+        {
+            Assert.Equal(new[] { "El Gato" }, HeatSettings.From("[Debug]\nDuelRival =  El Gato \n").DuelRivals);
+            Assert.Equal(new[] { "Keisuke", "El Gato", "Bunta" }, HeatSettings.From("[Debug]\nDuelRival = Keisuke,El Gato , , Bunta,\n").DuelRivals);
+        }
 
         [Fact]
         public void RaceKeyIsADebugKey() => Assert.Equal(Keys.Shift | Keys.F8, HeatSettings.From("[Debug]\nRace = Shift+F8\n").Race);

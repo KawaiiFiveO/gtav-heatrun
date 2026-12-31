@@ -297,7 +297,7 @@ namespace RivalCars.Heat
         public bool NoPolice;
 
         /// <summary>Debug: name of the rival in every duel; empty for any.</summary>
-        public string DuelRival;
+        public string[] DuelRivals;
 
         public static HeatConfig Load(string path)
         {
@@ -417,7 +417,7 @@ namespace RivalCars.Heat
                 Log = ini.GetValue("Debug", "Log", false),
                 Overlay = ini.GetValue("Debug", "Overlay", false),
                 NoPolice = ini.GetValue("Debug", "NoPolice", false),
-                DuelRival = ini.GetValue("Debug", "DuelRival", "").Trim(),
+                DuelRivals = Names(ini.GetValue("Debug", "DuelRival", "")),
                 HeliFrom = (int)Clamp(ini.GetValue("Police", "HeliFrom", 4f), 0f, 6f),
                 HeliShortest = Clamp(ini.GetValue("Police", "HeliShortest", 50f), 5f, 600f),
                 HeliLongest = Clamp(ini.GetValue("Police", "HeliLongest", 70f), 5f, 600f),

@@ -96,13 +96,13 @@ namespace RivalCars.Heat
 
         float SubjectAlong => OnOwn ? ownAlong : rivalAlong;
 
-        /// <summary>Debug: starts with the closest rival, or a new one; the fleet's DuelRival where it's set. Gives why it can't, null when it does.</summary>
+        /// <summary>Debug: starts with the closest rival, or a new one; the next of the fleet's Duelists where there are any. Gives why it can't, null when it does.</summary>
         public string Call(int now, Vehicle player)
         {
             const float Near = 300f;
             own = player;
-            bool set = fleet.DuelRival.Length > 0;
-            Rival near = set ? fleet.Rivals.FirstOrDefault(r => fleet.IsForDuels(r) && r.Wreck == null) : fleet.Nearest(player.Position);
+            bool set = fleet.Duelists.Any;
+            Rival near = set ? fleet.Rivals.FirstOrDefault(r => fleet.Duelists.IsNext(r.Name) && r.Wreck == null) : fleet.Nearest(player.Position);
             if (near != null && near.Wreck == null && near.Car.Exists() && (set || near.Car.Position.DistanceTo(player.Position) < Near))
             {
                 return Start(player, near, RouteFrom(player), IsAhead(player, near.Car));

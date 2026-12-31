@@ -50,8 +50,8 @@ namespace RivalCars
         public IReadOnlyDictionary<string, string> RunSettings { get; set; }
         public Style[] Styles { get; private set; } = Style.Presets;
         public List<RivalName> Names { get; private set; } = new List<RivalName>();
-        /// <summary>In a run of HeatRun, name of the rival that comes for duels only; empty for any.</summary>
-        public string DuelRival { get; set; } = "";
+        /// <summary>In a run of HeatRun, the rivals that come for duels only; none for any.</summary>
+        public DuelTurns Duelists { get; } = new DuelTurns();
         public HumanRoads Human { get; private set; } = new HumanRoads();
         public RoadMap Map { get; private set; } = new RoadMap();
         /// <summary>For HeatRun's GPS.</summary>
@@ -209,15 +209,12 @@ namespace RivalCars
             return car;
         }
 
-        /// <summary>A name with no rival on the road, not in taken, and not DuelRival, that had no turn yet; null for none.</summary>
+        /// <summary>A name with no rival on the road, not in taken, and not of Duelists, that had no turn yet; null for none.</summary>
         public RivalName PickName(IEnumerable<RivalName> taken) =>
-            round.Pick(Names, new HashSet<string>(Rivals.Select(r => r.Name).Concat(taken.Where(n => n != null).Select(n => n.Name)).Append(DuelRival), StringComparer.OrdinalIgnoreCase));
+            round.Pick(Names, new HashSet<string>(Rivals.Select(r => r.Name).Concat(taken.Where(n => n != null).Select(n => n.Name)).Concat(Duelists.Names), StringComparer.OrdinalIgnoreCase));
 
-        /// <summary>DuelRival's; null with none set.</summary>
-        public RivalName DuelName => DuelRival.Length > 0 ? RivalName.Find(Names, DuelRival) : null;
-
-        /// <summary>The rival is DuelRival.</summary>
-        public bool IsForDuels(Rival rival) => DuelRival.Length > 0 && rival.Name.Equals(DuelRival, StringComparison.OrdinalIgnoreCase);
+        /// <summary>Of the next of Duelists; null with none.</summary>
+        public RivalName DuelName => Duelists.Any ? RivalName.Find(Names, Duelists.Next) : null;
 
         /// <summary>The name had its turn.</summary>
         public void UseName(RivalName name)

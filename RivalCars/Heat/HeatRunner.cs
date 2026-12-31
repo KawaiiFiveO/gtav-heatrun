@@ -796,7 +796,7 @@ namespace RivalCars.Heat
             }
             HeatLink.Settings = radar.Values;
             fleet.RunSettings = rivals.Values;
-            fleet.DuelRival = config.DuelRival;
+            fleet.Duelists.Names = config.DuelRivals;
             readSettings();
         }
 
@@ -1136,7 +1136,7 @@ namespace RivalCars.Heat
             {
                 CallNext(dt);
             }
-            else if (config.DuelEvery > 0f && (config.DuelChance > 0f || config.DuelRival.Length > 0))
+            else if (config.DuelEvery > 0f && (config.DuelChance > 0f || config.DuelRivals.Length > 0))
             {
                 CallDuel(dt);
             }
@@ -1408,7 +1408,7 @@ namespace RivalCars.Heat
                 PoliceOff.End,
                 () => HeatLink.Active = false,
                 () => fleet.RunSettings = null,
-                () => fleet.DuelRival = "",
+                () => fleet.Duelists.Names = Array.Empty<string>(),
                 readSettings,
                 () => fleet.Messages = null,
                 () => intro.End("run over"),

@@ -194,7 +194,7 @@ namespace RivalCars.Heat
         }
 
         /// <summary>
-        /// Has one rival come ahead for a duel, the fleet's DuelRival where it's set. Gives why none can be called, null when one
+        /// Has one rival come ahead for a duel, the next of the fleet's Duelists where there are any. Gives why none can be called, null when one
         /// is.
         /// </summary>
         public string CallDuel(int now, Ped player)
@@ -204,13 +204,13 @@ namespace RivalCars.Heat
                 return why;
             }
             // One that raced already is only on the way out.
-            foreach (Rival old in fleet.Rivals.Where(r => fleet.IsForDuels(r) && raced.Contains(r.Id) && !PlayerView.Sees(r.Car.Position)).ToList())
+            foreach (Rival old in fleet.Rivals.Where(r => fleet.Duelists.IsNext(r.Name) && raced.Contains(r.Id) && !PlayerView.Sees(r.Car.Position)).ToList())
             {
                 fleet.Remove(old, true);
             }
-            if (fleet.Rivals.Any(fleet.IsForDuels))
+            if (fleet.Rivals.Any(r => fleet.Duelists.IsNext(r.Name)))
             {
-                return "DuelRival on the road";
+                return fleet.Duelists.Next + " on the road";
             }
             spawner.Call(now, player, 1, true, fleet.DuelName);
             calledAt = now;
@@ -330,7 +330,7 @@ namespace RivalCars.Heat
             }
             LogRivals();
             Vector3 way = CopDriver.WayOf(player);
-            List<Rival> able = fleet.Rivals.Where(r => IsDriving(r) && !raced.Contains(r.Id) && !fleet.IsForDuels(r)).ToList();
+            List<Rival> able = fleet.Rivals.Where(r => IsDriving(r) && !raced.Contains(r.Id) && !fleet.Duelists.Has(r.Name)).ToList();
             Rival first = able.FirstOrDefault(r => r.Challenger != null && r.Challenger.DroveOff), close = first
                 ?? able.FirstOrDefault(r => (r.Challenger == null || !r.Challenger.Active) && Race.Meets(r.Car.Position.DistanceTo(player.Position), Vector3.Dot(CopDriver.WayOf(r.Car), way), player.Speed * Rival.ToKmh));
             met = close != null ? met + dt : 0f;
@@ -341,7 +341,7 @@ namespace RivalCars.Heat
             nextTry = now + TryMs;
             List<Rival> field = able.Where(r => r == close
                 || (r.Car.Position.DistanceTo(close.Car.Position) < GroupRange && Vector3.Dot(CopDriver.WayOf(r.Car), way) > 0.5f)).ToList();
-            return Start(now, player, config, hot, field, first != null && field.Count == 1 && spot < 0 && fleet.DuelRival.Length == 0 && fleet.Random.NextDouble() < config.DuelChance);
+            return Start(now, player, config, hot, field, first != null && field.Count == 1 && spot < 0 && !fleet.Duelists.Any && fleet.Random.NextDouble() < config.DuelChance);
         }
 
         /// <summary>For the log: rivals that came, and challenges that ended with no race.</summary>
@@ -441,6 +441,11 @@ namespace RivalCars.Heat
             LeaveSpot();
             race = new Race(config, rivals.Count, hot);
             duel = alone && rivals.Count == 1 ? new Duel(config.DuelLead, config.DuelTime) : null;
+            if (duel != null && fleet.Duelists.Any)
+            {
+                fleet.Duelists.Use(rivals[0].Name);
+                log("duel: next rival " + fleet.Duelists.Next);
+            }
             join = new RaceJoin(fleet.Random, config.JoinChance, config.JoinUntil);
             pick = duel != null || free != null ? new ForkPick(config.ForkPick) : null;
             picked.Clear();
@@ -514,7 +519,7 @@ namespace RivalCars.Heat
         void LookForJoining(float dt, IReadOnlyCollection<float> racing)
         {
             float first = racing.Min(), last = racing.Max();
-            List<Rival> joining = fleet.Rivals.Where(r => IsDriving(r) && !rivals.Contains(r) && !fleet.IsForDuels(r)
+            List<Rival> joining = fleet.Rivals.Where(r => IsDriving(r) && !rivals.Contains(r) && !fleet.Duelists.Has(r.Name)
                 && join.Update(r.Id, dt, route.Left(r.Car.Position, CopDriver.WayOf(r.Car)), first, last)).ToList();
             Joined = joining;
             foreach (Rival rival in joining)
