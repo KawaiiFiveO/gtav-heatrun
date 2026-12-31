@@ -109,7 +109,7 @@ namespace RivalCars
             {
                 RivalName name = fleet.PickName(cars.Select(c => c.Name));
                 Style style = fleet.PickProfile(name);
-                PoolCar car = fleet.PickCar(style.Pace);
+                PoolCar car = fleet.PickCar(name, style.Pace);
                 if (car != null)
                 {
                     cars.Add((car, name, style));

@@ -27,5 +27,5 @@ for i, right in enumerate(plain):
         swapped[i], swapped[j] = swapped[j], swapped[i]
         assert fails("".join(swapped)) == (plain[i] != plain[j])
 assert all(fails(c) for c in ("", "fast", "0" * 16, plain + "0", "U" * 16))
-assert "LeftCurves = 1\n" in d.ini(d.decode(FAST)) and d.main(["Keisuke = " + FAST]) == 0 and d.main([plain[::-1]]) == 1
+assert "LeftCurves = 1\n" in d.ini(d.decode(FAST)) and d.main(["Keisuke = " + FAST]) == 0 and d.main(["Keisuke = " + FAST + ", sultanrs"]) == 0 and d.main([plain[::-1]]) == 1
 print("ok")

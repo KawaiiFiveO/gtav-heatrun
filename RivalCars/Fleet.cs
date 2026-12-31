@@ -166,9 +166,26 @@ namespace RivalCars
             MarkCars();
         }
 
-        /// <summary>For a rival that drives at pace, a share of its car's top speed; null with no cars to use.</summary>
-        public PoolCar PickCar(float pace)
+        /// <summary>The name's car in names.txt; null for none, or with its model not in the game.</summary>
+        PoolCar SetCar(RivalName name)
         {
+            if (string.IsNullOrEmpty(name?.Car))
+            {
+                return null;
+            }
+            var model = new Model(name.Car);
+            PoolCar car = Pool.Cars.FirstOrDefault(c => c.Hash == model.Hash) ?? Installed(model);
+            log(car != null ? I($"{name.Name} drives {car.Name}, {car.Top:0} km/h, by names.txt") : I($"{name.Name}: not a car in the game: {name.Car}"));
+            return car;
+        }
+
+        /// <summary>The name's own car, or one for a rival that drives at pace, a share of its car's top speed; null with no cars to use.</summary>
+        public PoolCar PickCar(RivalName name, float pace)
+        {
+            if (SetCar(name) is PoolCar set)
+            {
+                return set;
+            }
             Vehicle own = Game.Player.Character.CurrentVehicle;
             float top = own == null ? 0f : Rival.LimitsOf(own.Model).Top * ToKmh;
             PoolCar car = Pool.Pick(Random, Config, own?.Model.Hash ?? 0, top, pace);
@@ -285,10 +302,9 @@ namespace RivalCars
             var excluded = new HashSet<int>(Config.Exclude.Select(n => new Model(n).Hash));
             foreach (int hash in listed.Where(h => !Pool.Cars.Any(c => c.Hash == h)))
             {
-                var model = new Model(hash);
-                if (model.IsInCdImage && model.IsCar)
+                if (Installed(new Model(hash)) is PoolCar car)
                 {
-                    Pool.Cars.Add(new PoolCar { Hash = hash, OnlyListed = true, Name = Vehicle.GetModelDisplayName(model), Top = Rival.LimitsOf(model).Top * ToKmh });
+                    Pool.Cars.Add(car);
                 }
             }
             foreach (PoolCar car in Pool.Cars)
@@ -297,6 +313,10 @@ namespace RivalCars
                 car.Excluded = excluded.Contains(car.Hash);
             }
         }
+
+        /// <summary>For a car that's not in Pool; null for a model that's not in the game, or not a car.</summary>
+        static PoolCar Installed(Model model) => model.IsInCdImage && model.IsCar
+            ? new PoolCar { Hash = model.Hash, OnlyListed = true, Name = Vehicle.GetModelDisplayName(model), Top = Rival.LimitsOf(model).Top * ToKmh } : null;
 
         /// <summary>The 959 when it's installed, for the pace the profiles are made for; otherwise a game car, which is much slower.</summary>
         public Model RideModel()
