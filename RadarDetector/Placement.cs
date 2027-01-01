@@ -4,7 +4,7 @@ using GTA.Math;
 
 namespace RadarDetector
 {
-    enum Placement { Shifts, Adversarial }
+    enum Placement { Shifts, Adversarial, None }
 
     /// <summary>Seeded xorshift random numbers, the same sequence on every .NET version. No game calls.</summary>
     sealed class SeededRandom

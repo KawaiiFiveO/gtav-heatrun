@@ -26,8 +26,16 @@ namespace RivalCars.Heat
         /// <summary>heat and own are the text of HeatRun.ini and RivalCars.ini.</summary>
         public static RunSettings ForRivalCars(string heat, string own) => Read(heat, "RivalCars", own, RivalCarsOwn);
 
-        /// <summary>heat and own are the text of HeatRun.ini and RadarDetector.ini.</summary>
-        public static RunSettings ForRadarDetector(string heat, string own) => Read(heat, "RadarDetector", own, RadarDetectorOwn);
+        /// <summary>heat and own are the text of HeatRun.ini and RadarDetector.ini; noPolice leaves out speed traps.</summary>
+        public static RunSettings ForRadarDetector(string heat, string own, bool noPolice = false)
+        {
+            RunSettings settings = Read(heat, "RadarDetector", own, RadarDetectorOwn);
+            if (noPolice)
+            {
+                settings.Values["Placement"] = "None";
+            }
+            return settings;
+        }
 
         static RunSettings Read(string heat, string mod, string own, string[] kept)
         {

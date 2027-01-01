@@ -92,7 +92,7 @@ namespace RadarDetector
             }
         }
 
-        /// <summary>Adversarial placement's chance now, 0 to 1; 0 with shifts.</summary>
+        /// <summary>Adversarial placement's chance now, 0 to 1; 0 with other placement.</summary>
         public float AdversaryChance(Config config) =>
             config.Placement == Placement.Adversarial ? Adversary.Chance(adversary.SinceEncounter, config.AdversarialTime) : 0f;
 
@@ -269,6 +269,7 @@ namespace RadarDetector
         /// </summary>
         public void Clear(string why)
         {
+            nextPlacement = 0;
             foreach (Trap t in traps)
             {
                 t.Active = t.Adversarial = false;
@@ -283,6 +284,11 @@ namespace RadarDetector
             if (config.DebugSpotsTransmit)
             {
                 traps.ForEach(t => t.Desired = true);
+                return;
+            }
+            if (config.Placement == Placement.None)
+            {
+                traps.ForEach(t => t.Desired = t.Adversarial = false);
                 return;
             }
             if (config.Placement == Placement.Shifts)

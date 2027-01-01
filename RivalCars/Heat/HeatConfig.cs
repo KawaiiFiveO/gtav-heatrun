@@ -293,7 +293,7 @@ namespace RivalCars.Heat
         /// <summary>Debug features.</summary>
         public bool Log, Overlay;
 
-        /// <summary>Debug: runs with no police. Patrols and RoadPatrol are 0, and a chase needs police that see the player.</summary>
+        /// <summary>Debug: runs with no police. Patrols and RoadPatrol are 0, Radar Detector has no speed traps, and a chase needs police that see the player.</summary>
         public bool NoPolice;
 
         /// <summary>Debug: name of the rival in every duel; empty for any.</summary>

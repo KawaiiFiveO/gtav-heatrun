@@ -788,7 +788,7 @@ namespace RivalCars.Heat
         {
             string heatRun = TextOf(iniPath), folder = Path.GetDirectoryName(iniPath);
             RunSettings rivals = RunSettings.ForRivalCars(heatRun, TextOf(Path.Combine(folder, "RivalCars.ini"))),
-                radar = RunSettings.ForRadarDetector(heatRun, TextOf(Path.Combine(folder, "RadarDetector.ini")));
+                radar = RunSettings.ForRadarDetector(heatRun, TextOf(Path.Combine(folder, "RadarDetector.ini")), config.NoPolice);
             foreach ((string mod, RunSettings settings) in new[] { ("Rival Cars", rivals), ("Radar Detector", radar) })
             {
                 log.Event("settings of " + mod + ": " + string.Join(", ", settings.Values.Select(v => v.Key + " = " + v.Value)));
@@ -1434,15 +1434,8 @@ namespace RivalCars.Heat
             {
                 log.Event(I($"clocked at {kmh} km/h"));
                 Offend("speed trap");
-                if (config.NoPolice)
-                {
-                    CopFleet.Dismiss(officer);
-                }
-                else
-                {
-                    trapUntil = now + TrapMs;
-                    police.Adopt(now, officer, config, heat.Level);
-                }
+                trapUntil = now + TrapMs;
+                police.Adopt(now, officer, config, heat.Level);
                 if (kmh >= config.TrapSpeed)
                 {
                     int points = score.Trap(kmh, heat.Level);

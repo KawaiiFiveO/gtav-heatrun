@@ -53,6 +53,8 @@ namespace RadarDetector.Tests
                     Config given = Config.Load(shipped, run);
                     Assert.Equal(Placement.Adversarial, given.Placement);
                     Assert.Equal(0.125f, given.MovingChance, 4);
+                    run["Placement"] = "None";
+                    Assert.Equal(Placement.None, Config.Load(shipped, run).Placement);
                     Assert.Equal(read.TrapRange, given.TrapRange);
                     Assert.Equal(empty.MuteKey, read.MuteKey);
                     Assert.Equal(empty.HideKey, read.HideKey);

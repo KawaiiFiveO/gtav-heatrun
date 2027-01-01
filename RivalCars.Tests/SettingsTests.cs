@@ -94,6 +94,15 @@ namespace RivalCars.Tests
             Assert.Empty(RunSettings.ForRadarDetector("[RadarDetector]\nMute = F1\nOn = false\n", "").Values);
         }
 
+        [Fact]
+        public void NoPoliceLeavesOutSpeedTraps()
+        {
+            string own = Shipped("RadarDetector.ini");
+            Assert.Equal("None", RunSettings.ForRadarDetector("[RadarDetector]\nplacement = Adversarial\n", own, true).Values["Placement"]);
+            Assert.Equal("None", RunSettings.ForRadarDetector("", own, true).Values["Placement"]);
+            Assert.Empty(RunSettings.ForRadarDetector("", own).Values);
+        }
+
         /// <summary>A run's settings have no section.</summary>
         [Theory]
         [InlineData("RivalCars.ini")]

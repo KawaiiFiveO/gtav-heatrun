@@ -166,6 +166,11 @@ namespace RadarDetector
                 {
                     TurnOff("run ended");
                 }
+                if (heat && config.Placement == Placement.None)
+                {
+                    traps.Clear("run with no traps");
+                    pursuits.Clear("run with no traps");
+                }
                 LogEvent("run " + (heat ? "started, settings: " + string.Join(", ", (HeatLink.Settings ?? new Dictionary<string, string>()).Select(s => s.Key + " = " + s.Value)) : "ended"));
             }
             // HeatRun clears the wanted level itself.
