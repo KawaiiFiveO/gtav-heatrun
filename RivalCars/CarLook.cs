@@ -41,12 +41,12 @@ namespace RivalCars
         /// <summary>Null for the game's choice.</summary>
         public Paint? Primary { get; private set; }
         public Paint? Secondary { get; private set; }
-        /// <summary>From 1; 0 for the game's choice.</summary>
-        public int Livery { get; private set; }
+        /// <summary>From 1; 0 for none, null for the game's choice.</summary>
+        public int? Livery { get; private set; }
         /// <summary>Values that are neither paint nor livery.</summary>
         public List<string> Unread { get; } = new List<string>();
 
-        /// <summary>Reads values in any order: #F2F2F2 or 111 for all paint, 111/0 for primary and secondary, and livery 2.</summary>
+        /// <summary>Reads values in any order: #F2F2F2 or 111 for all paint, 111/0 for primary and secondary, and livery 2, or livery 0 for none.</summary>
         public static CarLook Parse(IEnumerable<string> values)
         {
             var look = new CarLook();
@@ -63,7 +63,7 @@ namespace RivalCars
         bool ReadLivery(string value)
         {
             if (!value.StartsWith(LiveryKey, StringComparison.OrdinalIgnoreCase)
-                || !int.TryParse(value.Substring(LiveryKey.Length).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int number) || number == 0)
+                || !int.TryParse(value.Substring(LiveryKey.Length).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int number))
             {
                 return false;
             }
@@ -83,7 +83,7 @@ namespace RivalCars
             return true;
         }
 
-        /// <summary>Livery numbers differ between cars, so the livery is only for the one set with it. Returns problems, for the log.</summary>
+        /// <summary>Livery numbers differ between cars, so a livery is only for the one set with it; livery 0 is for any. Returns problems, for the log.</summary>
         public List<string> Apply(Vehicle car, bool isSetCar)
         {
             List<string> problems = Unread.Select(v => "not paint or a livery: " + v).ToList();
@@ -91,13 +91,20 @@ namespace RivalCars
             {
                 SetPaint(car, primary, secondary);
             }
-            if (Livery > 0 && !isSetCar)
+            if (Livery == 0)
             {
-                problems.Add("livery needs the car it's for");
+                RemoveLivery(car);
             }
-            else if (Livery > 0 && !SetLivery(car, Livery))
+            else if (Livery is int livery)
             {
-                problems.Add("no livery " + Livery.ToString(CultureInfo.InvariantCulture) + " on " + car.DisplayName);
+                if (!isSetCar)
+                {
+                    problems.Add("livery needs the car it's for");
+                }
+                else if (!SetLivery(car, livery))
+                {
+                    problems.Add("no livery " + livery.ToString(CultureInfo.InvariantCulture) + " on " + car.DisplayName);
+                }
             }
             return problems;
         }
@@ -140,6 +147,21 @@ namespace RivalCars
                 return true;
             }
             return false;
+        }
+
+        /// <summary>Removes a mod kit's livery and the model's own.</summary>
+        static void RemoveLivery(Vehicle car)
+        {
+            const int NoLivery = -1;
+            if (Function.Call<int>(Hash.GET_NUM_MOD_KITS, car.Handle) > 0)
+            {
+                Function.Call(Hash.SET_VEHICLE_MOD_KIT, car.Handle, 0);
+                Function.Call(Hash.REMOVE_VEHICLE_MOD, car.Handle, LiveryMod);
+            }
+            if (Function.Call<int>(Hash.GET_VEHICLE_LIVERY_COUNT, car.Handle) > 0)
+            {
+                Function.Call(Hash.SET_VEHICLE_LIVERY, car.Handle, NoLivery);
+            }
         }
     }
 }
