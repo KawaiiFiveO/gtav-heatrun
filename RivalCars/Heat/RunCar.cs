@@ -21,7 +21,7 @@ namespace RivalCars.Heat
             new Vector3(-0.95f, 0.3f, 0f), new Vector3(0.95f, 0.3f, 0f), new Vector3(-0.95f, -0.3f, 0f), new Vector3(0.95f, -0.3f, 0f), new Vector3(0f, 0f, 0.9f),
         };
 
-        readonly CarLook look;
+        readonly CarCopy look;
         readonly float damage;
         /// <summary>Damage shows, and doesn't change how the car drives.</summary>
         readonly bool cosmetic;
@@ -41,7 +41,7 @@ namespace RivalCars.Heat
             this.damage = damage;
             this.cosmetic = cosmetic;
             tiresBurst = Function.Call<bool>(Hash.GET_VEHICLE_TYRES_CAN_BURST, car.Handle);
-            look = new CarLook(car);
+            look = new CarCopy(car);
             Take(car);
         }
 

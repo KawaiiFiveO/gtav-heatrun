@@ -14,12 +14,14 @@ namespace RivalCars
         public readonly string Profile;
         /// <summary>Model name of the car it always drives; empty for any.</summary>
         public readonly string Car;
+        public readonly CarLook Look;
 
-        public RivalName(string name, string profile, string car = "")
+        public RivalName(string name, string profile, string car = "", CarLook look = null)
         {
             Name = name;
             Profile = profile;
             Car = car;
+            Look = look ?? new CarLook();
         }
 
         /// <summary>For the rival's mix of lines, its drifts, and its mistakes.</summary>
@@ -67,8 +69,8 @@ namespace RivalCars
             names.FirstOrDefault(n => n.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? new RivalName(name, "");
 
         /// <summary>
-        /// Names from a file, one per line, with an optional profile or code, and car: Keisuke = fast, sultanrs. Lines starting
-        /// with ; are comments.
+        /// Names from a file, one per line, with an optional profile or code, car, paint, and livery:
+        /// Keisuke = fast, sultanrs, #F2F2F2, livery 2. Lines starting with ; are comments.
         /// </summary>
         public static List<RivalName> Load(string path) => Parse(File.ReadAllLines(path));
 
@@ -82,8 +84,8 @@ namespace RivalCars
                 string name = parts[0].Trim();
                 if (name.Length > 0 && known.Add(name))
                 {
-                    string[] values = parts.Length > 1 ? parts[1].Split(new[] { ',' }, 2) : new[] { "" };
-                    names.Add(new RivalName(name, values[0].Trim(), values.Length > 1 ? values[1].Trim() : ""));
+                    string[] values = parts.Length > 1 ? parts[1].Split(',') : new[] { "" };
+                    names.Add(new RivalName(name, values[0].Trim(), values.Length > 1 ? values[1].Trim() : "", CarLook.Parse(values.Skip(2))));
                 }
             }
             return names;

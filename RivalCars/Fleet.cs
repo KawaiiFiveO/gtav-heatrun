@@ -192,6 +192,13 @@ namespace RivalCars
             return car;
         }
 
+        /// <summary>Gives a rival's new car the paint and livery of its name in names.txt.</summary>
+        public void SetLook(Vehicle car, RivalName name)
+        {
+            bool isSetCar = name.Car.Length > 0 && new Model(name.Car).Hash == car.Model.Hash;
+            name.Look.Apply(car, isSetCar).ForEach(p => log(name.Name + ": " + p));
+        }
+
         /// <summary>The name's own car, or one for a rival that drives at pace, a share of its car's top speed; null with no cars to use.</summary>
         public PoolCar PickCar(RivalName name, float pace)
         {

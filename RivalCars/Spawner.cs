@@ -339,6 +339,7 @@ namespace RivalCars
             Rival rival = fleet.Add(car, driver, choice.Style, choice.Name);
             if (choice.Name != null)
             {
+                fleet.SetLook(car, choice.Name);
                 fleet.UseName(choice.Name);
             }
             bool detector = choice.Style.Detector > 0f || fleet.Random.NextDouble() < fleet.Config.DetectorChance;

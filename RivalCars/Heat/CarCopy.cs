@@ -4,7 +4,7 @@ using GTA.Native;
 namespace RivalCars.Heat
 {
     /// <summary>A car's model and look: colors, mods, wheels, extras, livery, plate, and window tint.</summary>
-    sealed class CarLook
+    sealed class CarCopy
     {
         /// <summary>Mod types with an index are 0 to 49, aside from the toggles, 17 to 22, such as turbo.</summary>
         const int ModTypes = 50, FirstToggle = 17, LastToggle = 22, FrontWheels = 23, RearWheels = 24, Extras = 14;
@@ -18,7 +18,7 @@ namespace RivalCars.Heat
         /// <summary>Extras 1 to 14.</summary>
         readonly bool[] extraExists = new bool[Extras + 1], extraOn = new bool[Extras + 1];
 
-        public CarLook(Vehicle v)
+        public CarCopy(Vehicle v)
         {
             int car = v.Handle;
             Model = v.Model.Hash;

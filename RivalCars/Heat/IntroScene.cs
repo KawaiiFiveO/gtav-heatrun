@@ -380,6 +380,10 @@ namespace RivalCars.Heat
                 stage = Stage.None;
                 return true;
             }
+            if (name != null)
+            {
+                fleet.SetLook(car, name);
+            }
             failed = Start(own, fleet.Add(car, driver, fleet.Fast, name), route, false);
             return failed != null;
         }
