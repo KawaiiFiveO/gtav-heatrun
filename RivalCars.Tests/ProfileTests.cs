@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using GTA.Math;
@@ -44,6 +45,42 @@ namespace RivalCars.Tests
             RivalName name = RivalName.Parse(new[] { line }).Single();
             Assert.Equal(new[] { "Keisuke", profile, car }, new[] { name.Name, name.Profile, name.Car });
             Assert.Equal(new RivalName("Keisuke", profile).Pick(Style.Presets).Name, name.Pick(Style.Presets).Name);
+        }
+
+        static string Show(Paint? paint) => paint is Paint p ? p.Custom is Color c ? $"{c.R},{c.G},{c.B}" : $"{p.Number}" : "";
+
+        [Theory]
+        [InlineData("fast, sultanrs", "", "", 0)]
+        [InlineData("fast, sultanrs, #F2F2F2, livery 2", "242,242,242", "242,242,242", 2)]
+        [InlineData("fast, sultanrs, Livery 12 , 111", "111", "111", 12)]
+        [InlineData(", sultanrs, 111/#0a0B0c", "111", "10,11,12", 0)]
+        [InlineData("fast, , 160 / 0", "160", "0", 0)]
+        [InlineData("fast, sultanrs, , livery 1,", "", "", 1)]
+        public void ReadsPaintAndLiveryAfterCars(string values, string primary, string secondary, int livery)
+        {
+            CarLook look = RivalName.Parse(new[] { "Keisuke = " + values }).Single().Look;
+            Assert.Equal(new[] { primary, secondary }, new[] { Show(look.Primary), Show(look.Secondary) });
+            Assert.Equal(livery, look.Livery);
+            Assert.Empty(look.Unread);
+        }
+
+        [Theory]
+        [InlineData("161")]
+        [InlineData("-1")]
+        [InlineData("white")]
+        [InlineData("#FFF")]
+        [InlineData("#F2F2F2F2")]
+        [InlineData("#GGGGGG")]
+        [InlineData("111/")]
+        [InlineData("1/2/3")]
+        [InlineData("livery")]
+        [InlineData("livery 0")]
+        [InlineData("livery -2")]
+        public void KeepsTheGamesLookForOtherValues(string value)
+        {
+            CarLook look = RivalName.Parse(new[] { "Keisuke = fast, sultanrs, " + value }).Single().Look;
+            Assert.Equal(new[] { value }, look.Unread);
+            Assert.True(look.Primary == null && look.Secondary == null && look.Livery == 0);
         }
 
         [Fact]
